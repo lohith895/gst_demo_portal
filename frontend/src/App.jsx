@@ -1,0 +1,405 @@
+import React, { useState, useEffect } from 'react';
+import Header from './components/common/Header';
+import Footer from './components/common/Footer';
+import LoginModal from './components/common/LoginModal';
+import LoginPage from './components/common/LoginPage';
+import LandingPage from './components/home/LandingPage';
+import Dashboard from './components/dashboard/Dashboard';
+import MyProfilePage from './components/dashboard/MyProfilePage';
+import ReturnsModule from './components/returns/ReturnsModule';
+import AnnualReturnModule from './components/returns/AnnualReturnModule';
+import ViewFiledReturns from './components/returns/ViewFiledReturns';
+import ImsDashboard from './components/returns/ImsDashboard';
+import LedgersView from './components/ledgers/LedgersView';
+import ElectronicCashLedger from './components/ledgers/ElectronicCashLedger';
+import ElectronicCreditLedger from './components/ledgers/ElectronicCreditLedger';
+import ElectronicLiabilityRegister from './components/ledgers/ElectronicLiabilityRegister';
+import PaymentsModule from './components/payments/PaymentsModule';
+import SearchTaxpayer from './components/search/SearchTaxpayer';
+import SearchHsn from './components/search/SearchHsn';
+import VerifyRfn from './components/search/VerifyRfn';
+import RegistrationWizard from './components/registration/RegistrationWizard';
+import MultiStateRegistration from './components/registration/MultiStateRegistration';
+import AmendmentCoreModule from './components/registration/AmendmentCoreModule';
+import AmendmentNonCoreModule from './components/registration/AmendmentNonCoreModule';
+import FilingClarificationsModule from './components/registration/FilingClarificationsModule';
+import UserServicesModule from './components/services/UserServicesModule';
+import EWayBillSystem from './components/services/EWayBillSystem';
+import GstLawPage from './components/law/GstLawPage';
+import DownloadsModule from './components/common/DownloadsModule';
+import GstStatisticsPage from './components/downloads/GstStatisticsPage';
+import TrackApplicationStatus from './components/services/TrackApplicationStatus';
+import HelpModule from './components/common/HelpModule';
+import EInvoicePage from './components/einvoice/EInvoicePage';
+import NewsAndUpdatesPage from './components/news/NewsAndUpdatesPage';
+import { api } from './services/api';
+
+export default function App() {
+  const [taxpayers, setTaxpayers] = useState([]);
+  const [currentTaxpayer, setCurrentTaxpayer] = useState(null);
+  const getInitialTab = () => {
+    const hash = window.location.hash.replace(/^#\/?/, '');
+    return hash || 'home';
+  };
+
+  const [activeTab, setActiveTab] = useState(getInitialTab);
+  const [navigationParams, setNavigationParams] = useState({});
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [accessibility, setAccessibility] = useState({ highContrast: false, fontSize: 'normal' });
+
+  useEffect(() => {
+    loadTaxpayers();
+    const handleHash = () => {
+      const hash = window.location.hash.replace(/^#\/?/, '');
+      if (hash) setActiveTab(hash);
+    };
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, []);
+
+  const loadTaxpayers = async () => {
+    try {
+      const data = await api.getTaxpayers();
+      setTaxpayers(Array.isArray(data) && data.length > 0 ? data : [
+        {
+          id: 'apex-global-tech',
+          gstin: '27AABCA1234F1Z8',
+          pan: 'AABCA1234F',
+          legalName: 'Apex Global Tech Solutions Private Limited',
+          tradeName: 'Apex Global Tech',
+          constitution: 'Private Limited Company',
+          regDate: '2017-07-01',
+          status: 'Active',
+          taxpayerType: 'Regular',
+          stateCode: '27',
+          stateName: 'Maharashtra',
+          centerJurisdiction: 'Commissionerate Mumbai South, Division V, Range II',
+          stateJurisdiction: 'Large Taxpayer Unit, LTU-1, Maharashtra',
+          address: 'Floor 14, Tower B, Peninsula Business Park, Lower Parel, Mumbai - 400013',
+          pincode: '400013',
+          email: 'compliance@apextech.in',
+          mobile: '9820012345',
+          annualAggregateTurnover: 185000000.0,
+          natureOfBusiness: 'IT Software Development & Digital Services'
+        }
+      ]);
+      setCurrentTaxpayer(null);
+    } catch (e) {
+      console.error('Failed to load taxpayers from backend:', e);
+    }
+  };
+
+  const handleNavigate = (tab, params = {}) => {
+    setActiveTab(tab);
+    setNavigationParams(params);
+    window.location.hash = tab;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectTaxpayer = (tp) => {
+    if (tp) {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const dynamicTimestamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const sessionTp = {
+        ...tp,
+        lastLogin: tp.lastLogin || dynamicTimestamp,
+        loginIp: tp.loginIp || '49.205.106.118'
+      };
+      setCurrentTaxpayer(sessionTp);
+      setActiveTab('dashboard');
+    } else {
+      setCurrentTaxpayer(null);
+      setActiveTab('home');
+    }
+  };
+
+  const handleRegistrationComplete = (newTp) => {
+    setTaxpayers(prev => [...prev, newTp]);
+    setCurrentTaxpayer(newTp);
+    setActiveTab('dashboard');
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      
+      {/* Header & Accessibility Bar */}
+      <Header 
+        currentTaxpayer={currentTaxpayer}
+        taxpayers={taxpayers}
+        onSelectTaxpayer={handleSelectTaxpayer}
+        activeTab={activeTab}
+        setActiveTab={handleNavigate}
+        onOpenLogin={() => handleNavigate('login')}
+        accessibility={accessibility}
+        setAccessibility={setAccessibility}
+      />
+
+
+
+      {/* Main Routed Content Area */}
+      <main style={{ flex: 1 }}>
+        {activeTab === 'home' && (
+          <LandingPage 
+            onNavigate={handleNavigate} 
+            onOpenLogin={() => handleNavigate('login')} 
+          />
+        )}
+
+        {activeTab === 'login' && (
+          <LoginPage 
+            taxpayers={taxpayers}
+            onLoginSuccess={(tp) => {
+              setCurrentTaxpayer(tp);
+              setActiveTab('dashboard');
+            }}
+            onNavigateHome={() => handleNavigate('home')}
+            onNavigateRegister={() => handleNavigate('registration')}
+          />
+        )}
+
+        {activeTab === 'dashboard' && (
+          <Dashboard 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <MyProfilePage 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+            initialTab={navigationParams?.subTab || 'profile'}
+          />
+        )}
+
+        {activeTab === 'returns' && (
+          <ReturnsModule 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+            initialSubTab={navigationParams.subTab || 'gstr1'} 
+          />
+        )}
+
+        {activeTab === 'annual-return' && (
+          <AnnualReturnModule 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+          />
+        )}
+
+        {activeTab === 'view-filed-returns' && (
+          <ViewFiledReturns 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+            onBackToWorkspace={() => handleNavigate('returns', { subTab: 'gstr1' })}
+          />
+        )}
+
+        {activeTab === 'ims' && (
+          <ImsDashboard 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+            onOpenInwardOnline={() => handleNavigate('returns', { subTab: 'ims' })}
+          />
+        )}
+
+        {activeTab === 'ledgers' && (
+          <LedgersView 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+            initialSubTab={navigationParams?.subTab || 'cash'}
+          />
+        )}
+
+        {activeTab === 'cash-ledger' && (
+          <ElectronicCashLedger 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+          />
+        )}
+
+        {activeTab === 'credit-ledger' && (
+          <ElectronicCreditLedger 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+          />
+        )}
+
+        {activeTab === 'liability-ledger' && (
+          <ElectronicLiabilityRegister 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+          />
+        )}
+
+        {activeTab === 'payments' && (
+          <PaymentsModule 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
+            autoFillAmounts={navigationParams.autoFill} 
+            initialSubTab={navigationParams?.subTab || 'create'}
+          />
+        )}
+
+        {['search-taxpayer', 'search-gstin'].includes(activeTab) && (
+          <SearchTaxpayer 
+            mode="gstin"
+            initialQuery={navigationParams.query} 
+            onNavigateHome={() => handleNavigate('home')}
+            onNavigateSearch={(target) => handleNavigate(target)}
+          />
+        )}
+
+        {activeTab === 'search-pan' && (
+          <SearchTaxpayer 
+            mode="pan"
+            onNavigateHome={() => handleNavigate('home')}
+            onNavigateSearch={(target) => handleNavigate(target)}
+          />
+        )}
+
+        {activeTab === 'search-temp-id' && (
+          <SearchTaxpayer 
+            mode="temp-id"
+            onNavigateHome={() => handleNavigate('home')}
+            onNavigateSearch={(target) => handleNavigate(target)}
+          />
+        )}
+
+        {activeTab === 'search-composition' && (
+          <SearchTaxpayer 
+            mode="composition"
+            onNavigateHome={() => handleNavigate('home')}
+            onNavigateSearch={(target) => handleNavigate(target)}
+          />
+        )}
+
+        {activeTab === 'search-hsn' && (
+          <SearchHsn />
+        )}
+
+        {activeTab === 'verify-rfn' && (
+          <VerifyRfn />
+        )}
+
+        {activeTab === 'registration' && (
+          <RegistrationWizard 
+            onRegistrationComplete={handleRegistrationComplete} 
+            onNavigateHome={() => handleNavigate('home')}
+          />
+        )}
+
+        {activeTab === 'multi-state-registration' && (
+          <MultiStateRegistration 
+            onRegistrationComplete={handleRegistrationComplete} 
+            onNavigateHome={() => handleNavigate('home')}
+          />
+        )}
+
+        {activeTab === 'amendment-core' && (
+          <AmendmentCoreModule 
+            currentTaxpayer={currentTaxpayer}
+            taxpayers={taxpayers}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {activeTab === 'amendment-non-core' && (
+          <AmendmentNonCoreModule 
+            currentTaxpayer={currentTaxpayer}
+            taxpayers={taxpayers}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {activeTab === 'filing-clarifications' && (
+          <FilingClarificationsModule 
+            currentTaxpayer={currentTaxpayer}
+            taxpayers={taxpayers}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {activeTab === 'user-services' && (
+          <UserServicesModule 
+            currentTaxpayer={currentTaxpayer} 
+            taxpayers={taxpayers}
+            initialSubTab={navigationParams?.subTab || 'certificate'}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {activeTab === 'ewaybill-system' && (
+          <EWayBillSystem 
+            onNavigateHome={() => handleNavigate('home')} 
+          />
+        )}
+
+        {activeTab === 'gst-law' && (
+          <GstLawPage 
+            onNavigateHome={() => handleNavigate('home')} 
+          />
+        )}
+
+        {activeTab === 'downloads' && (
+          <DownloadsModule 
+            onNavigateHome={() => handleNavigate('home')}
+            onNavigateStatistics={() => handleNavigate('gst-statistics')}
+          />
+        )}
+
+        {activeTab === 'gst-statistics' && (
+          <GstStatisticsPage 
+            onNavigateHome={() => handleNavigate('home')} 
+            onNavigateDownloads={() => handleNavigate('downloads')}
+          />
+        )}
+
+        {activeTab === 'track-status' && (
+          <TrackApplicationStatus 
+            currentTaxpayer={currentTaxpayer}
+            taxpayers={taxpayers}
+            initialModule={navigationParams?.module || ''}
+            onNavigate={handleNavigate}
+            onNavigateHome={() => handleNavigate('home')} 
+            onNavigateServices={() => handleNavigate('services')}
+          />
+        )}
+
+        {activeTab === 'help' && (
+          <HelpModule 
+            onNavigateHome={() => handleNavigate('home')} 
+          />
+        )}
+
+        {activeTab === 'e-invoice' && (
+          <EInvoicePage 
+            onNavigateHome={() => handleNavigate('home')} 
+          />
+        )}
+
+        {activeTab === 'news-and-updates' && (
+          <NewsAndUpdatesPage 
+            onNavigateHome={() => handleNavigate('home')} 
+          />
+        )}
+      </main>
+
+      {/* Official Government Footer */}
+      <Footer onNavigate={handleNavigate} />
+
+      {/* Login Modal */}
+      <LoginModal 
+        isOpen={isLoginOpen} 
+        onClose={() => setIsLoginOpen(false)} 
+        onLoginSuccess={(tp) => {
+          setCurrentTaxpayer(tp);
+          setActiveTab('dashboard');
+        }}
+        taxpayers={taxpayers}
+      />
+
+    </div>
+  );
+}
