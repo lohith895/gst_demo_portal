@@ -19,12 +19,24 @@ import { api } from '../../services/api';
 import AnnualReturnModule from './AnnualReturnModule';
 import ImsDashboard from './ImsDashboard';
 import ViewFiledReturns from './ViewFiledReturns';
+import FileReturnsDashboard from './FileReturnsDashboard';
+import Gstr1IffDashboard from './Gstr1IffDashboard';
+import Gstr1OfflineDownload from './Gstr1OfflineDownload';
+import Gstr2aDashboard from './Gstr2aDashboard';
+import Gstr2aOfflineDownload from './Gstr2aOfflineDownload';
+import Gstr2bDashboard from './Gstr2bDashboard';
+import Gstr2bOfflineDownload from './Gstr2bOfflineDownload';
+import Gstr3bDashboard from './Gstr3bDashboard';
+import Gstr3bOfflineUpload from './Gstr3bOfflineUpload';
 
-export default function ReturnsModule({ currentTaxpayer, onNavigate, initialSubTab = 'gstr1' }) {
+export default function ReturnsModule({ currentTaxpayer, onNavigate, initialSubTab = 'dashboard' }) {
   const [subTab, setSubTab] = useState(initialSubTab);
   const [imsViewMode, setImsViewMode] = useState('dashboard');
-  const [period, setPeriod] = useState('052026');
+  const [selectedQuarter, setSelectedQuarter] = useState('Quarter 2 (Jul - Sep)');
+  const [period, setPeriod] = useState('092026');
+  const [returnPeriodName, setReturnPeriodName] = useState('September');
   const [fy, setFy] = useState('2026-27');
+  const [offlineTab, setOfflineTab] = useState('upload');
 
   // GSTR-1 state
   const [outwardInvoices, setOutwardInvoices] = useState([]);
@@ -198,12 +210,162 @@ export default function ReturnsModule({ currentTaxpayer, onNavigate, initialSubT
     return <div className="container" style={{ padding: '40px 20px' }}>Please login or select a taxpayer persona first.</div>;
   }
 
+  if (subTab === 'dashboard') {
+    return (
+      <FileReturnsDashboard 
+        currentTaxpayer={currentTaxpayer} 
+        onNavigate={onNavigate} 
+        initialQuarter={selectedQuarter}
+        initialPeriod={returnPeriodName}
+        initialFy={fy}
+        onQuarterChange={(q, p) => {
+          setSelectedQuarter(q);
+          setReturnPeriodName(p);
+          const monthMap = {
+            'April': '042026', 'May': '052026', 'June': '062026',
+            'July': '072026', 'August': '082026', 'September': '092026',
+            'October': '102026', 'November': '112026', 'December': '122026',
+            'January': '012027', 'February': '022027', 'March': '032027'
+          };
+          if (monthMap[p]) setPeriod(monthMap[p]);
+        }}
+        onSelectReturnTab={(tab, params) => {
+          if (params?.quarter) setSelectedQuarter(params.quarter);
+          if (params?.period) {
+            setReturnPeriodName(params.period);
+            const monthMap = {
+              'April': '042026', 'May': '052026', 'June': '062026',
+              'July': '072026', 'August': '082026', 'September': '092026',
+              'October': '102026', 'November': '112026', 'December': '122026',
+              'January': '012027', 'February': '022027', 'March': '032027'
+            };
+            if (monthMap[params.period]) setPeriod(monthMap[params.period]);
+          }
+          if (params?.financialYear) setFy(params.financialYear);
+          if (params?.initialTab) setOfflineTab(params.initialTab);
+          setSubTab(tab);
+        }} 
+      />
+    );
+  }
+
+  if (subTab === 'gstr1') {
+    return (
+      <Gstr1IffDashboard 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        quarter={selectedQuarter}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+        onDownloadOffline={() => {
+          setOfflineTab('download');
+          setSubTab('gstr1_download');
+        }}
+      />
+    );
+  }
+
+  if (subTab === 'gstr1_download' || subTab === 'gstr1_offline') {
+    return (
+      <Gstr1OfflineDownload 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        quarter={selectedQuarter}
+        initialTab={offlineTab || 'upload'}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (subTab === 'gstr2a') {
+    return (
+      <Gstr2aDashboard 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        quarter={selectedQuarter}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+        onDownloadOffline={() => setSubTab('gstr2a_download')}
+      />
+    );
+  }
+
+  if (subTab === 'gstr2a_download') {
+    return (
+      <Gstr2aOfflineDownload 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        quarter={selectedQuarter}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (subTab === 'gstr2b') {
+    return (
+      <Gstr2bDashboard 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        quarter={selectedQuarter}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+        onOpenGstr3b={() => setSubTab('gstr3b')}
+        onOpenIms={() => setSubTab('ims')}
+      />
+    );
+  }
+
+  if (subTab === 'gstr2b_download') {
+    return (
+      <Gstr2bOfflineDownload 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        quarter={selectedQuarter}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (subTab === 'gstr3b') {
+    return (
+      <Gstr3bDashboard 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+        initialShowSummaryModal={true}
+      />
+    );
+  }
+
+  if (subTab === 'gstr3b_offline') {
+    return (
+      <Gstr3bOfflineUpload 
+        currentTaxpayer={currentTaxpayer}
+        period={returnPeriodName}
+        financialYear={fy}
+        onBack={() => setSubTab('dashboard')}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   if (subTab === 'filed') {
     return (
       <ViewFiledReturns 
         currentTaxpayer={currentTaxpayer} 
         onNavigate={onNavigate} 
-        onBackToWorkspace={() => setSubTab('gstr1')} 
+        onBackToWorkspace={() => setSubTab('dashboard')} 
       />
     );
   }
@@ -243,6 +405,25 @@ export default function ReturnsModule({ currentTaxpayer, onNavigate, initialSubT
 
       {/* Tabs Navigation */}
       <div style={{ display: 'flex', gap: '6px', borderBottom: '2px solid #D6E4F0', marginBottom: '25px', overflowX: 'auto' }}>
+        <button 
+          onClick={() => setSubTab('dashboard')}
+          style={{
+            padding: '10px 18px',
+            border: 'none',
+            background: '#F1F5F9',
+            color: '#1E3A8A',
+            fontWeight: 700,
+            fontSize: '0.88rem',
+            borderRadius: '6px 6px 0 0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px'
+          }}
+        >
+          &laquo; File Returns
+        </button>
+
         <button 
           onClick={() => setSubTab('gstr1')}
           style={{

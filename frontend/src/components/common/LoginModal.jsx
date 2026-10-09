@@ -3,7 +3,7 @@ import { Lock, User, RefreshCw, ShieldCheck, ArrowRight } from 'lucide-react';
 import NumericCaptchaBox, { generateNumericCaptchaCode } from './NumericCaptchaBox';
 
 export default function LoginModal({ isOpen, onClose, onLoginSuccess, taxpayers }) {
-  const [username, setUsername] = useState('apex_admin');
+  const [username, setUsername] = useState('gncs_admin');
   const [password, setPassword] = useState('password123');
   const [captchaInput, setCaptchaInput] = useState('');
   const [captchaCode, setCaptchaCode] = useState(() => generateNumericCaptchaCode());

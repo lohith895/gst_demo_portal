@@ -4,6 +4,7 @@ import Footer from './components/common/Footer';
 import LoginModal from './components/common/LoginModal';
 import LoginPage from './components/common/LoginPage';
 import LandingPage from './components/home/LandingPage';
+import WelcomeDashboard from './components/dashboard/WelcomeDashboard';
 import Dashboard from './components/dashboard/Dashboard';
 import MyProfilePage from './components/dashboard/MyProfilePage';
 import ReturnsModule from './components/returns/ReturnsModule';
@@ -57,35 +58,42 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
+  const GNCS_TAXPAYER = {
+    id: 'gncs-pvt-ltd',
+    gstin: '37AAICG1062F1ZT',
+    pan: 'AAICG1062F',
+    legalName: 'GNCS PRIVATE LIMITED',
+    tradeName: 'GNCS PRIVATE LIMITED',
+    constitution: 'Private Limited Company',
+    regDate: '2017-07-01',
+    status: 'Active',
+    taxpayerType: 'Regular',
+    stateCode: '37',
+    stateName: 'Andhra Pradesh',
+    centerJurisdiction: 'Visakhapatnam Commissionerate, Division II',
+    stateJurisdiction: 'Circle 1, Andhra Pradesh',
+    address: 'D.No. 48-14-112, Rama Talkies Road, Dwaraka Nagar, Visakhapatnam - 530016',
+    pincode: '530016',
+    email: 'compliance@gncspvt.com',
+    mobile: '9848011223',
+    annualAggregateTurnover: 42500000.0,
+    natureOfBusiness: 'Software Development & IT Consultancy Services',
+    lastLogin: '09/10/2026 14:01',
+    loginIp: '49.205.100.8'
+  };
+
   const loadTaxpayers = async () => {
     try {
       const data = await api.getTaxpayers();
-      setTaxpayers(Array.isArray(data) && data.length > 0 ? data : [
-        {
-          id: 'apex-global-tech',
-          gstin: '27AABCA1234F1Z8',
-          pan: 'AABCA1234F',
-          legalName: 'Apex Global Tech Solutions Private Limited',
-          tradeName: 'Apex Global Tech',
-          constitution: 'Private Limited Company',
-          regDate: '2017-07-01',
-          status: 'Active',
-          taxpayerType: 'Regular',
-          stateCode: '27',
-          stateName: 'Maharashtra',
-          centerJurisdiction: 'Commissionerate Mumbai South, Division V, Range II',
-          stateJurisdiction: 'Large Taxpayer Unit, LTU-1, Maharashtra',
-          address: 'Floor 14, Tower B, Peninsula Business Park, Lower Parel, Mumbai - 400013',
-          pincode: '400013',
-          email: 'compliance@apextech.in',
-          mobile: '9820012345',
-          annualAggregateTurnover: 185000000.0,
-          natureOfBusiness: 'IT Software Development & Digital Services'
-        }
-      ]);
+      const list = Array.isArray(data) && data.length > 0 ? data : [];
+      // Ensure GNCS PRIVATE LIMITED is at the top of the taxpayer list
+      const hasGncs = list.some(t => t.gstin === GNCS_TAXPAYER.gstin);
+      const combined = hasGncs ? list : [GNCS_TAXPAYER, ...list];
+      setTaxpayers(combined);
       setCurrentTaxpayer(null);
     } catch (e) {
       console.error('Failed to load taxpayers from backend:', e);
+      setTaxpayers([GNCS_TAXPAYER]);
     }
   };
 
@@ -98,16 +106,13 @@ export default function App() {
 
   const handleSelectTaxpayer = (tp) => {
     if (tp) {
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const dynamicTimestamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
       const sessionTp = {
         ...tp,
-        lastLogin: tp.lastLogin || dynamicTimestamp,
-        loginIp: tp.loginIp || '49.205.106.118'
+        lastLogin: tp.lastLogin || '09/10/2026 14:01',
+        loginIp: tp.loginIp || '49.205.100.8'
       };
       setCurrentTaxpayer(sessionTp);
-      setActiveTab('dashboard');
+      setActiveTab('welcome');
     } else {
       setCurrentTaxpayer(null);
       setActiveTab('home');
@@ -117,7 +122,7 @@ export default function App() {
   const handleRegistrationComplete = (newTp) => {
     setTaxpayers(prev => [...prev, newTp]);
     setCurrentTaxpayer(newTp);
-    setActiveTab('dashboard');
+    setActiveTab('welcome');
   };
 
   return (
@@ -151,10 +156,17 @@ export default function App() {
             taxpayers={taxpayers}
             onLoginSuccess={(tp) => {
               setCurrentTaxpayer(tp);
-              setActiveTab('dashboard');
+              setActiveTab('welcome');
             }}
             onNavigateHome={() => handleNavigate('home')}
             onNavigateRegister={() => handleNavigate('registration')}
+          />
+        )}
+
+        {activeTab === 'welcome' && (
+          <WelcomeDashboard 
+            currentTaxpayer={currentTaxpayer} 
+            onNavigate={handleNavigate} 
           />
         )}
 
@@ -177,7 +189,7 @@ export default function App() {
           <ReturnsModule 
             currentTaxpayer={currentTaxpayer} 
             onNavigate={handleNavigate} 
-            initialSubTab={navigationParams.subTab || 'gstr1'} 
+            initialSubTab={navigationParams.subTab || 'dashboard'} 
           />
         )}
 

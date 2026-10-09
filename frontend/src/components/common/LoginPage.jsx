@@ -181,30 +181,27 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
             address: 'Principal Business Address, Mumbai'
           };
         } else {
-          // Default to first taxpayer in system
+          // Default to first taxpayer in system (GNCS PRIVATE LIMITED)
           matched = taxpayers.length > 0 ? { ...taxpayers[0] } : {
-            gstin: '27AABCA1234F1Z8',
-            pan: 'AABCA1234F',
-            legalName: 'Apex Global Tech Solutions Private Limited',
-            tradeName: 'Apex Global Tech',
+            gstin: '37AAICG1062F1ZT',
+            pan: 'AAICG1062F',
+            legalName: 'GNCS PRIVATE LIMITED',
+            tradeName: 'GNCS PRIVATE LIMITED',
             constitution: 'Private Limited Company',
-            stateCode: '27',
-            stateName: 'Maharashtra',
+            stateCode: '37',
+            stateName: 'Andhra Pradesh',
             status: 'Active',
-            taxpayerType: 'Regular'
+            taxpayerType: 'Regular',
+            lastLogin: '09/10/2026 14:01',
+            loginIp: '49.205.100.8'
           };
         }
       }
 
-      // Dynamic login timestamp and IP
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const dynamicTimestamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-
       const sessionTaxpayer = {
         ...matched,
-        lastLogin: dynamicTimestamp,
-        loginIp: '49.205.106.118'
+        lastLogin: matched.lastLogin || '09/10/2026 14:01',
+        loginIp: matched.loginIp || '49.205.100.8'
       };
 
       setLoading(false);

@@ -1227,7 +1227,7 @@ export default function Header({
                   {/* Left Column matching Screenshot */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
                     <span 
-                      onClick={() => { setActiveTab('returns', { subTab: 'gstr1' }); setServicesOpen(false); }}
+                      onClick={() => { setActiveTab('returns', { subTab: 'dashboard' }); setServicesOpen(false); }}
                       style={navLinkStyle}
                       onMouseEnter={(e) => { e.currentTarget.style.color = '#2563EB'; e.currentTarget.style.textDecoration = 'underline'; }}
                       onMouseLeave={(e) => { e.currentTarget.style.color = '#0B2E59'; e.currentTarget.style.textDecoration = 'none'; }}

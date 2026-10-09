@@ -32,16 +32,13 @@ export default function WelcomeDashboard({
     if (currentTaxpayer?.lastLogin) {
       setLoginTime(currentTaxpayer.lastLogin);
     } else {
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const formatted = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-      setLoginTime(formatted);
+      setLoginTime('09/10/2026 14:01');
     }
 
     if (currentTaxpayer?.loginIp) {
       setLoginIp(currentTaxpayer.loginIp);
     } else {
-      setLoginIp('49.205.106.118');
+      setLoginIp('49.205.100.8');
     }
   }, [currentTaxpayer]);
 
@@ -65,8 +62,8 @@ export default function WelcomeDashboard({
     );
   }
 
-  const legalName = currentTaxpayer.legalName || currentTaxpayer.tradeName || 'Apex Global Tech Solutions Private Limited';
-  const gstin = currentTaxpayer.gstin || '27AABCA1234F1Z8';
+  const legalName = currentTaxpayer.legalName || currentTaxpayer.tradeName || 'GNCS PRIVATE LIMITED';
+  const gstin = currentTaxpayer.gstin || '37AAICG1062F1ZT';
 
   const openStatement = (title, description, statementId) => {
     setStatementModalData({ title, description, statementId });
@@ -77,14 +74,29 @@ export default function WelcomeDashboard({
       
       <div className="container" style={{ padding: '14px 15px 40px 15px' }}>
         
+        {/* Breadcrumb strip matching Screenshot */}
+        <div style={{
+          backgroundColor: '#DFE7EE',
+          padding: '8px 16px',
+          marginBottom: '10px',
+          borderRadius: '2px'
+        }}>
+          <span 
+            onClick={() => onNavigate ? onNavigate('dashboard') : null}
+            style={{ color: '#2563EB', fontSize: '13px', cursor: 'pointer', fontWeight: 500 }}
+          >
+            Dashboard
+          </span>
+        </div>
+
         {/* Info Line: Last logged in on & Currently logged in from IP */}
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          fontSize: '12.5px',
+          fontSize: '13px',
           color: '#1E293B',
-          padding: '4px 2px 14px 2px',
+          padding: '2px 2px 14px 2px',
           flexWrap: 'wrap',
           gap: '10px'
         }}>
@@ -184,13 +196,13 @@ export default function WelcomeDashboard({
                   GSTR-1 / IFF
                 </div>
 
-                {/* Row 1 Cells: GSTR-1 Months */}
+                {/* Row 1 Cells: GSTR-1 Months matching exact screenshot */}
                 {[
-                  { month: 'May - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { month: 'Jun - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { month: 'Jul - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { month: 'Aug - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { month: 'Sep - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF' }
+                  { line1: 'May - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
+                  { line1: 'Jun - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
+                  { line1: 'Jul - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
+                  { line1: 'Aug - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
+                  { line1: 'Filed on :', line2: '01/10/2026', bg: '#C5E1D4', text: '#1E3A2B', fontSmall: true }
                 ].map((item, idx) => (
                   <div
                     key={idx}
@@ -210,10 +222,10 @@ export default function WelcomeDashboard({
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.filter = 'brightness(1.05)'}
                     onMouseLeave={(e) => e.currentTarget.style.filter = 'brightness(1)'}
-                    title={`View Filed Return - ${item.month}`}
+                    title={`View Filed Return`}
                   >
-                    <span style={{ fontWeight: 700, fontSize: '12px', lineHeight: 1.25 }}>{item.month}</span>
-                    <span style={{ fontSize: '11px', marginTop: '2px', fontWeight: 500 }}>{item.status}</span>
+                    <span style={{ fontWeight: 700, fontSize: item.fontSmall ? '11px' : '12px', lineHeight: 1.25 }}>{item.line1}</span>
+                    <span style={{ fontSize: item.fontSmall ? '11px' : '11px', marginTop: '2px', fontWeight: item.fontSmall ? 700 : 500 }}>{item.line2}</span>
                   </div>
                 ))}
 
@@ -237,13 +249,13 @@ export default function WelcomeDashboard({
                   GSTR-3B
                 </div>
 
-                {/* Row 2 Cells: GSTR-3B Months matching Image 1 & 2 */}
+                {/* Row 2 Cells: GSTR-3B Months matching exact screenshot */}
                 {[
-                  { month: 'May - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
-                  { month: 'Jun - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
-                  { month: 'Jul - 2026', status: 'Filed', bg: '#C8E6C9', text: '#1E4620', action: 'filed' },
-                  { month: 'Aug - 2026', status: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
-                  { month: 'Sep - 2026', status: 'To be Filed', bg: '#E67E22', text: '#FFFFFF', action: 'gstr3b' }
+                  { line1: 'May - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
+                  { line1: 'Jun - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
+                  { line1: 'Jul - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
+                  { line1: 'Aug - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
+                  { line1: 'Sep - 2026', line2: 'To be Filed', bg: '#F39200', text: '#FFFFFF', action: 'gstr3b' }
                 ].map((item, idx) => (
                   <div
                     key={idx}
@@ -262,12 +274,10 @@ export default function WelcomeDashboard({
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.filter = 'brightness(1.05)'}
                     onMouseLeave={(e) => e.currentTarget.style.filter = 'brightness(1)'}
-                    title={item.status === 'Filed' ? `View Filed Return - ${item.month}` : `File GSTR-3B for ${item.month}`}
+                    title={`${item.line1} - ${item.line2}`}
                   >
-                    <span style={{ fontWeight: 700, fontSize: '12px', lineHeight: 1.25 }}>{item.month}</span>
-                    <span style={{ fontSize: '11px', marginTop: '2px', fontWeight: item.status === 'To be Filed' ? 700 : 500 }}>
-                      {item.status}
-                    </span>
+                    <span style={{ fontWeight: 700, fontSize: '12px', lineHeight: 1.25 }}>{item.line1}</span>
+                    <span style={{ fontSize: '11px', marginTop: '2px', fontWeight: 500 }}>{item.line2}</span>
                   </div>
                 ))}
               </div>
@@ -324,7 +334,7 @@ export default function WelcomeDashboard({
             {/* Action Buttons: Row 1 */}
             <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
               <button 
-                onClick={() => onNavigate('returns')}
+                onClick={() => onNavigate('returns', { subTab: 'dashboard' })}
                 style={{
                   background: '#204982',
                   color: '#FFFFFF',
@@ -379,9 +389,9 @@ export default function WelcomeDashboard({
             </div>
 
             {/* Action Buttons: Row 2 */}
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '38px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '24px' }}>
               <button 
-                onClick={() => onNavigate('returns', { subTab: 'annual' })}
+                onClick={() => onNavigate('annual-return')}
                 style={{
                   background: '#204982',
                   color: '#FFFFFF',
@@ -397,47 +407,6 @@ export default function WelcomeDashboard({
               >
                 ANNUAL RETURN &gt;
               </button>
-            </div>
-
-            {/* Else Go to >> CONTINUE TO DASHBOARD > with hover tooltip matching Screenshot */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: '20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>
-                  Else Go to &gt;&gt;
-                </span>
-                <button 
-                  onClick={onContinueToDashboard}
-                  style={{
-                    background: '#204982',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '2px',
-                    padding: '8px 24px',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    cursor: 'pointer',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
-                  }}
-                >
-                  CONTINUE TO DASHBOARD &gt;
-                </button>
-              </div>
-
-              {/* Tooltip bubble matching Screenshot */}
-              <div style={{
-                marginTop: '6px',
-                marginLeft: '100px',
-                background: '#E2E8F0',
-                color: '#334155',
-                padding: '3px 12px',
-                borderRadius: '4px',
-                fontSize: '11px',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.08)',
-                border: '1px solid #CBD5E1'
-              }}>
-                Continue to Dashboard
-              </div>
             </div>
 
           </div>
@@ -515,7 +484,7 @@ export default function WelcomeDashboard({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <span 
-                  onClick={() => onNavigate('ledgers')}
+                  onClick={() => onNavigate('cash-ledger')}
                   style={{ color: '#0284C7', fontSize: '13px', cursor: 'pointer', fontWeight: 500 }}
                   onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
                   onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
@@ -524,7 +493,7 @@ export default function WelcomeDashboard({
                 </span>
 
                 <span 
-                  onClick={() => onNavigate('ledgers')}
+                  onClick={() => onNavigate('liability-ledger')}
                   style={{ color: '#0284C7', fontSize: '13px', cursor: 'pointer', fontWeight: 500 }}
                   onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
                   onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
@@ -533,7 +502,7 @@ export default function WelcomeDashboard({
                 </span>
 
                 <span 
-                  onClick={() => onNavigate('ledgers')}
+                  onClick={() => onNavigate('credit-ledger')}
                   style={{ color: '#0284C7', fontSize: '13px', cursor: 'pointer', fontWeight: 500 }}
                   onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
                   onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
