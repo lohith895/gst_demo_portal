@@ -140,13 +140,13 @@ export default function Footer({ onNavigate }) {
       <div style={{ background: '#0C2640', padding: '12px 0', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '12px', color: '#94A3B8' }}>
         <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
           <div>
-            &copy; 2026-27 Goods and Services Tax Network
+            &copy; 2026-27 Goods and Services Tax Network <span style={{ fontSize: '11px', color: '#94A3B8' }}>(Subjected and Completely it is under <strong style={{ fontWeight: 800, color: '#FFFFFF' }}>EDUCATIONAL</strong> purpose only)</span>
           </div>
           <div>
             Site Last Updated on 28-09-2026
           </div>
           <div>
-            Designed & Developed by GSTN
+            Stepway Trainings
           </div>
         </div>
       </div>

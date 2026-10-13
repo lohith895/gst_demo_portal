@@ -10,6 +10,11 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { api } from '../../services/api';
+import GstRegistrationCertificatePages, { 
+  downloadRegistrationCertificatePdf, 
+  formatDisplayDate 
+} from './GstRegistrationCertificateTemplate';
+import GstRegistrationCertificateModal from './GstRegistrationCertificateModal';
 
 export default function UserServicesModule({ 
   currentTaxpayer, 
@@ -17,26 +22,27 @@ export default function UserServicesModule({
   initialSubTab = 'certificate',
   onNavigate 
 }) {
-  // Determine active taxpayer from props / DB
-  const tp = currentTaxpayer || taxpayers.find(t => t.gstin === '36CBLPB4378Q1ZY') || taxpayers[0] || {
-    gstin: '36CBLPB4378Q1ZY',
-    pan: 'CBLPB4378Q',
-    legalName: 'BHUKYA NAVEEN KUMAR',
-    tradeName: 'NP ENGINEERING WORKS',
-    constitution: 'Proprietorship',
+  // Determine active taxpayer strictly from logged-in session / props
+  const tp = currentTaxpayer || (taxpayers && taxpayers.find(t => t.gstin === '27AABCA1234F1Z8')) || (taxpayers && taxpayers[0]) || {
+    gstin: '27AABCA1234F1Z8',
+    pan: 'AABCA1234F',
+    legalName: 'Apex Global Tech Solutions Private Limited',
+    tradeName: 'Apex Global Tech',
+    constitution: 'Private Limited Company',
     taxpayerType: 'Regular',
-    regDate: '2019-12-04',
-    stateName: 'Telangana',
-    district: 'Khammam',
-    address: 'Plot No. 14, Industrial Area, Khammam - 507001',
-    pincode: '507001',
-    centerJurisdiction: 'Commissionerate Hyderabad, Division Khammam'
+    regDate: '2017-07-01',
+    stateName: 'Maharashtra',
+    district: 'Mumbai',
+    address: 'Floor 14, Tower B, Peninsula Business Park, Lower Parel, Mumbai',
+    pincode: '400013',
+    centerJurisdiction: 'Commissionerate Mumbai South, Division V, Range II'
   };
 
   const [activeTab, setActiveTab] = useState(initialSubTab);
   const [showCertificateModal, setShowCertificateModal] = useState(false);
   const [showTdsModal, setShowTdsModal] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [isDownloading, setIsDownloading] = useState(false);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -49,22 +55,25 @@ export default function UserServicesModule({
     }
   }, [initialSubTab]);
 
-  // Format registration date from database (e.g. 2019-12-04 -> 04/12/2019)
-  const formatRegDate = (rawDate) => {
-    if (!rawDate) return '04/12/2019';
-    if (rawDate.includes('/')) return rawDate;
-    const parts = rawDate.split('-');
-    if (parts.length === 3) {
-      return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+  // Dynamic Date of Issue from active profile's regDate (e.g. 2017-07-01 -> 01/07/2017)
+  const issueDateFormatted = formatDisplayDate(tp.regDate);
+
+  // Direct 1-Click PDF Download handler
+  const handleDirectDownload = async () => {
+    if (isDownloading) return;
+    setIsDownloading(true);
+    showToast(`Generating official Form GST REG-06 Certificate (3 Pages) for ${tp.gstin}...`);
+
+    try {
+      await downloadRegistrationCertificatePdf(tp, 'export-reg06');
+      showToast('Form GST REG-06 Registration Certificate downloaded successfully!');
+    } catch (err) {
+      console.error('Direct PDF download error:', err);
+      showToast('Opening certificate preview...');
+      setShowCertificateModal(true);
+    } finally {
+      setIsDownloading(false);
     }
-    return rawDate;
-  };
-
-  const issueDateFormatted = formatRegDate(tp.regDate);
-
-  const handleDownloadCertificate = () => {
-    showToast(`Downloading official Form GST REG-06 Certificate for ${tp.gstin}`);
-    setShowCertificateModal(true);
   };
 
   return (
@@ -81,7 +90,7 @@ export default function UserServicesModule({
           padding: '12px 20px',
           borderRadius: '4px',
           boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-          zIndex: 9999,
+          zIndex: 9999999,
           fontWeight: 600,
           fontSize: '14px',
           display: 'flex',
@@ -92,6 +101,69 @@ export default function UserServicesModule({
           {toastMessage}
         </div>
       )}
+
+      {/* Downloading Progress Indicator */}
+      {isDownloading && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.65)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 999999
+        }}>
+          <div style={{
+            backgroundColor: '#FFFFFF',
+            padding: '28px 36px',
+            borderRadius: '8px',
+            boxShadow: '0 20px 30px rgba(0,0,0,0.3)',
+            textAlign: 'center',
+            minWidth: '320px'
+          }}>
+            <div style={{
+              width: '42px',
+              height: '42px',
+              border: '3px solid #E2E8F0',
+              borderTopColor: '#0B5CAB',
+              borderRadius: '50%',
+              margin: '0 auto 16px auto',
+              animation: 'spin 0.8s linear infinite'
+            }} />
+            <style>{`
+              @keyframes spin {
+                0% { transform: rotate(0deg); }
+                100% { transform: rotate(360deg); }
+              }
+            `}</style>
+            <div style={{ fontWeight: 700, fontSize: '16px', color: '#002D62' }}>
+              Downloading Registration Certificate...
+            </div>
+            <div style={{ fontSize: '13px', color: '#64748B', marginTop: '6px' }}>
+              Form GST REG-06 (3 Pages) • {tp.gstin}
+            </div>
+            <div style={{ fontSize: '11.5px', color: '#94A3B8', marginTop: '4px' }}>
+              {tp.legalName}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Off-screen Document Container for Direct PDF Export (ALWAYS available in DOM) */}
+      <div 
+        id="gst-certificate-export-container"
+        style={{
+          position: 'absolute',
+          left: '-9999px',
+          top: 0,
+          width: '794px',
+          backgroundColor: '#FFFFFF',
+          pointerEvents: 'none'
+        }}
+        aria-hidden="true"
+      >
+        <GstRegistrationCertificatePages taxpayer={tp} idPrefix="export-reg06" />
+      </div>
 
       <div className="container" style={{ maxWidth: '1200px', margin: '0 auto', padding: '16px 20px 0 20px' }}>
         
@@ -215,10 +287,22 @@ export default function UserServicesModule({
                   <td style={{
                     padding: '12px 16px',
                     textAlign: 'center',
-                    color: '#1E293B',
                     borderRight: '1px solid #E2E8F0'
                   }}>
-                    Registration Certificate
+                    <span 
+                      onClick={() => setShowCertificateModal(true)}
+                      style={{
+                        color: '#0B5CAB',
+                        cursor: 'pointer',
+                        textDecoration: 'none',
+                        fontWeight: 500
+                      }}
+                      title="Click to view Registration Certificate"
+                      onMouseEnter={(e) => e.currentTarget.style.textDecoration = 'underline'}
+                      onMouseLeave={(e) => e.currentTarget.style.textDecoration = 'none'}
+                    >
+                      Registration Certificate
+                    </span>
                   </td>
                   <td style={{
                     padding: '12px 16px',
@@ -234,18 +318,23 @@ export default function UserServicesModule({
                   }}>
                     <button
                       type="button"
-                      onClick={handleDownloadCertificate}
-                      title="Download Form GST REG-06 Certificate"
+                      onClick={handleDirectDownload}
+                      disabled={isDownloading}
+                      title="Download Form GST REG-06 Certificate PDF"
                       style={{
                         background: 'none',
                         border: 'none',
-                        cursor: 'pointer',
-                        padding: '4px',
+                        cursor: isDownloading ? 'wait' : 'pointer',
+                        padding: '6px',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        color: '#0B5CAB'
+                        color: '#0B5CAB',
+                        borderRadius: '4px',
+                        transition: 'background-color 0.15s ease'
                       }}
+                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#EFF6FF'}
+                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                     >
                       {/* SVG Download Icon matching Screenshot */}
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -305,187 +394,13 @@ export default function UserServicesModule({
 
       </div>
 
-      {/* Official Form GST REG-06 Certificate Modal */}
+      {/* Official Form GST REG-06 3-Page Certificate Modal */}
       {showCertificateModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(15, 23, 42, 0.65)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 99999,
-          padding: '20px'
-        }}>
-          <div style={{
-            background: '#FFFFFF',
-            borderRadius: '4px',
-            maxWidth: '840px',
-            width: '100%',
-            maxHeight: '92vh',
-            overflowY: 'auto',
-            padding: '36px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
-            border: '6px double #18436B',
-            position: 'relative'
-          }}>
-            
-            {/* Modal Close Button */}
-            <button
-              onClick={() => setShowCertificateModal(false)}
-              style={{
-                position: 'absolute',
-                top: '16px',
-                right: '16px',
-                background: '#F1F5F9',
-                border: 'none',
-                borderRadius: '50%',
-                width: '32px',
-                height: '32px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                color: '#475569'
-              }}
-            >
-              <X size={18} />
-            </button>
-
-            {/* Certificate Header */}
-            <div style={{ textAlign: 'center', borderBottom: '2px solid #18436B', paddingBottom: '16px', marginBottom: '20px' }}>
-              <div style={{
-                width: '48px',
-                height: '56px',
-                margin: '0 auto 8px auto',
-                border: '1px solid #18436B',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
-                <ShieldCheck size={36} color="#18436B" />
-              </div>
-              <h4 style={{ color: '#18436B', fontSize: '13px', letterSpacing: '1px', textTransform: 'uppercase', margin: 0, fontWeight: 700 }}>
-                Government of India
-              </h4>
-              <h2 style={{ color: '#18436B', fontSize: '20px', margin: '4px 0', textTransform: 'uppercase', fontWeight: 800 }}>
-                Form GST REG-06
-              </h2>
-              <p style={{ fontSize: '12px', color: '#64748B', margin: 0 }}>[See Rule 10(1)]</p>
-              <h3 style={{ fontSize: '16px', color: '#0F2C47', marginTop: '6px', fontWeight: 800, letterSpacing: '0.5px' }}>
-                REGISTRATION CERTIFICATE
-              </h3>
-            </div>
-
-            {/* Certificate Table Details */}
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', marginBottom: '24px' }}>
-              <tbody>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', width: '38%', color: '#64748B' }}>1. Goods and Services Tax Identification Number (GSTIN)</td>
-                  <td style={{ padding: '8px 10px', fontWeight: 800, color: '#18436B', fontSize: '15px', letterSpacing: '0.5px' }}>
-                    {tp.gstin}
-                  </td>
-                </tr>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>2. Legal Name of Business</td>
-                  <td style={{ padding: '8px 10px', fontWeight: 700 }}>{tp.legalName}</td>
-                </tr>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>3. Trade Name, if any</td>
-                  <td style={{ padding: '8px 10px', fontWeight: 600 }}>{tp.tradeName}</td>
-                </tr>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>4. Constitution of Business</td>
-                  <td style={{ padding: '8px 10px' }}>{tp.constitution || 'Proprietorship'}</td>
-                </tr>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>5. Address of Principal Place of Business</td>
-                  <td style={{ padding: '8px 10px' }}>{tp.address || 'Plot No. 14, Industrial Area, Khammam'}, PIN: {tp.pincode || '507001'}</td>
-                </tr>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>6. Date of Liability</td>
-                  <td style={{ padding: '8px 10px' }}>01/07/2017</td>
-                </tr>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>7. Period of Validity</td>
-                  <td style={{ padding: '8px 10px' }}>From {issueDateFormatted} to <strong>Regular (Perpetual)</strong></td>
-                </tr>
-                <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>8. Type of Registration</td>
-                  <td style={{ padding: '8px 10px' }}><strong>{tp.taxpayerType || 'Regular'} Taxpayer</strong></td>
-                </tr>
-                <tr>
-                  <td style={{ padding: '8px 10px', color: '#64748B' }}>9. Jurisdictional Office</td>
-                  <td style={{ padding: '8px 10px' }}>{tp.centerJurisdiction || `${tp.district || 'Khammam'} Circle, ${tp.stateName || 'Telangana'}`}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* Signature & QR simulation */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '16px', paddingTop: '15px', borderTop: '1px solid #CBD5E1' }}>
-              <div style={{ border: '1px dashed #94A3B8', padding: '8px', borderRadius: '4px', textAlign: 'center', width: '100px' }}>
-                <div style={{ width: '64px', height: '64px', background: 'repeating-linear-gradient(45deg, #000, #000 3px, #FFF 3px, #FFF 6px)', margin: '0 auto' }}></div>
-                <span style={{ fontSize: '10px', color: '#64748B', display: 'block', marginTop: '4px' }}>Digitally Signed</span>
-              </div>
-              <div style={{ textAlign: 'right', fontSize: '12px', lineHeight: 1.5 }}>
-                <div style={{ fontWeight: 800, color: '#18436B' }}>Authorized Signatory</div>
-                <div>Goods and Services Tax Authority</div>
-                <div>Government of India</div>
-                <div style={{ fontSize: '11px', color: '#64748B' }}>Issued On: {issueDateFormatted}</div>
-              </div>
-            </div>
-
-            {/* Modal Bottom Controls */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #E2E8F0' }}>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                style={{
-                  background: '#FFFFFF',
-                  color: '#1E293B',
-                  border: '1px solid #CBD5E1',
-                  padding: '7px 18px',
-                  borderRadius: '3px',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                <Printer size={15} /> Print Certificate
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  showToast('Official Form GST REG-06 PDF downloaded successfully');
-                  setShowCertificateModal(false);
-                }}
-                style={{
-                  background: '#234982',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '7px 22px',
-                  borderRadius: '3px',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                <Download size={15} /> Download PDF
-              </button>
-            </div>
-
-          </div>
-        </div>
+        <GstRegistrationCertificateModal 
+          taxpayer={tp}
+          onClose={() => setShowCertificateModal(false)}
+          showToast={showToast}
+        />
       )}
 
       {/* TDS Certificate GSTR-7A Modal */}

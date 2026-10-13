@@ -1096,6 +1096,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                   const demoPan = formData.pan || 'AABCR1234M';
                   const demoLegal = formData.legalName || 'RELIANCE LOGISTICS & INFRASTRUCTURE PVT LTD';
                   const newTp = {
+                    username: formData.legalName || demoLegal,
                     gstin: `27${demoPan}1Z5`,
                     pan: demoPan,
                     legalName: demoLegal,

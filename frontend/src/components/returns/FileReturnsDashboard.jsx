@@ -22,22 +22,23 @@ export default function FileReturnsDashboard({
   currentTaxpayer, 
   onNavigate, 
   onSelectReturnTab,
-  initialQuarter = 'Quarter 2 (Jul - Sep)',
-  initialPeriod = 'September',
+  initialQuarter = 'Quarter 3 (Oct - Dec)',
+  initialPeriod = 'October',
   initialFy = '2026-27',
+  initialSearched = false,
   onQuarterChange
 }) {
   const [financialYear, setFinancialYear] = useState(initialFy);
   const [selectedQuarter, setSelectedQuarter] = useState(initialQuarter);
   const [selectedPeriod, setSelectedPeriod] = useState(initialPeriod);
-  const [hasSearched, setHasSearched] = useState(true);
+  const [hasSearched, setHasSearched] = useState(initialSearched);
   const [showFrequencyNotice, setShowFrequencyNotice] = useState(true);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [offlineReturnType, setOfflineReturnType] = useState('GSTR-1');
   const [downloadNotice, setDownloadNotice] = useState('');
 
   // Determine available months for currently selected quarter
-  const currentQuarterObj = QUARTERS.find(q => q.label === selectedQuarter) || QUARTERS[1];
+  const currentQuarterObj = QUARTERS.find(q => q.label === selectedQuarter) || QUARTERS[2];
   const availableMonths = currentQuarterObj.months;
 
   const isQuarter1 = 
@@ -67,10 +68,10 @@ export default function FileReturnsDashboard({
   // When quarter changes, update period to matching default or first month of that quarter
   const handleQuarterChange = (newQuarterLabel) => {
     setSelectedQuarter(newQuarterLabel);
-    setHasSearched(true);
+    setHasSearched(false);
     setShowFrequencyNotice(true);
     const qObj = QUARTERS.find(q => q.label === newQuarterLabel);
-    let newPeriod = 'September';
+    let newPeriod = 'October';
     if (qObj) {
       if (qObj.id === 'Q1') {
         newPeriod = 'June';
@@ -204,7 +205,7 @@ export default function FileReturnsDashboard({
         }}>
           {hasSearched 
             ? 'GSTR-2A can now be downloaded in excel/CSV format for your reference and further use. Nil return for GSTR-1, GSTR-3B and CMP-08 can now be filed through SMS.'
-            : 'Nil return for GSTR-1, GSTR-3B and CMP-08 can now be filed through SMS.'}
+            : 'Nil return for GSTR-1, GSTR-3B and CMP-08 can now be filed through SMS by typing NIL <space> Return Type <space> GSTIN <space> Tax Period.'}
         </div>
 
         {/* Mandatory Indicator Notice matching Image 1 & Image 2 */}
@@ -897,9 +898,9 @@ export default function FileReturnsDashboard({
                 {/* Standard / Other Quarters Layout */}
                 <div style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                  gridTemplateColumns: isQuarter3 ? 'repeat(3, 1fr)' : 'repeat(auto-fit, minmax(340px, 1fr))',
                   gap: '22px',
-                  marginBottom: '28px'
+                  marginBottom: isQuarter3 ? '10px' : '28px'
                 }}>
                   {/* CARD 1: GSTR-1 */}
                   <div style={{
@@ -1170,173 +1171,175 @@ export default function FileReturnsDashboard({
 
                 </div>
 
-                {/* Row 2: GSTR-3B & IMS */}
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-                  gap: '22px'
-                }}>
-                  {/* CARD 4: GSTR-3B */}
+                {/* Row 2: GSTR-3B & IMS (Hidden for Quarter 3) */}
+                {!isQuarter3 && (
                   <div style={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '2px',
-                    overflow: 'hidden',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-                    display: 'flex',
-                    flexDirection: 'column'
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                    gap: '22px'
                   }}>
+                    {/* CARD 4: GSTR-3B */}
                     <div style={{
-                      backgroundColor: '#0E3867',
-                      color: '#FFFFFF',
-                      padding: '16px 14px',
-                      textAlign: 'center',
-                      minHeight: '74px',
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '2px',
+                      overflow: 'hidden',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
                       display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'center',
-                      alignItems: 'center'
-                    }}>
-                      <div style={{ fontSize: '14.5px', fontWeight: 700, lineHeight: 1.35 }}>
-                        Monthly Return
-                      </div>
-                      <div style={{ fontSize: '13.5px', fontWeight: 700, marginTop: '3px' }}>
-                        GSTR-3B
-                      </div>
-                    </div>
-
-                    <div style={{
-                      padding: '24px 18px 22px 18px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flex: 1
+                      flexDirection: 'column'
                     }}>
                       <div style={{
-                        color: '#00838F',
-                        fontWeight: 700,
-                        fontSize: '13.5px',
-                        marginBottom: '20px',
-                        textAlign: 'center'
+                        backgroundColor: '#0E3867',
+                        color: '#FFFFFF',
+                        padding: '16px 14px',
+                        textAlign: 'center',
+                        minHeight: '74px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'center',
+                        alignItems: 'center'
                       }}>
-                        Due Date -&nbsp; {getDueDate('gstr3b')}
+                        <div style={{ fontSize: '14.5px', fontWeight: 700, lineHeight: 1.35 }}>
+                          Monthly Return
+                        </div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, marginTop: '3px' }}>
+                          GSTR-3B
+                        </div>
                       </div>
 
-                      <div style={{ display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          onClick={() => onSelectReturnTab ? onSelectReturnTab('gstr3b', { period: selectedPeriod, financialYear, quarter: selectedQuarter }) : null}
-                          style={{
-                            backgroundColor: '#204982',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            padding: '7px 18px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            borderRadius: '2px',
-                            cursor: 'pointer',
-                            letterSpacing: '0.3px'
-                          }}
-                          onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                          onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-                        >
-                          PREPARE ONLINE
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onSelectReturnTab) {
-                              onSelectReturnTab('gstr3b_offline', { period: selectedPeriod, financialYear, quarter: selectedQuarter });
-                            } else {
-                              setOfflineReturnType('GSTR-3B');
-                              setShowOfflineModal(true);
-                            }
-                          }}
-                          style={{
-                            backgroundColor: '#204982',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            padding: '7px 18px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            borderRadius: '2px',
-                            cursor: 'pointer',
-                            letterSpacing: '0.3px'
-                          }}
-                          onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                          onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-                        >
-                          PREPARE OFFLINE
-                        </button>
+                      <div style={{
+                        padding: '24px 18px 22px 18px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flex: 1
+                      }}>
+                        <div style={{
+                          color: '#00838F',
+                          fontWeight: 700,
+                          fontSize: '13.5px',
+                          marginBottom: '20px',
+                          textAlign: 'center'
+                        }}>
+                          Due Date -&nbsp; {getDueDate('gstr3b')}
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => onSelectReturnTab ? onSelectReturnTab('gstr3b', { period: selectedPeriod, financialYear, quarter: selectedQuarter }) : null}
+                            style={{
+                              backgroundColor: '#204982',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              padding: '7px 18px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              borderRadius: '2px',
+                              cursor: 'pointer',
+                              letterSpacing: '0.3px'
+                            }}
+                            onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                            onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+                          >
+                            PREPARE ONLINE
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onSelectReturnTab) {
+                                onSelectReturnTab('gstr3b_offline', { period: selectedPeriod, financialYear, quarter: selectedQuarter });
+                              } else {
+                                setOfflineReturnType('GSTR-3B');
+                                setShowOfflineModal(true);
+                              }
+                            }}
+                            style={{
+                              backgroundColor: '#204982',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              padding: '7px 18px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              borderRadius: '2px',
+                              cursor: 'pointer',
+                              letterSpacing: '0.3px'
+                            }}
+                            onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                            onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+                          >
+                            PREPARE OFFLINE
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* CARD 5: IMS */}
-                  <div style={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '2px',
-                    overflow: 'hidden',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-                    display: 'flex',
-                    flexDirection: 'column'
-                  }}>
+                    {/* CARD 5: IMS */}
                     <div style={{
-                      backgroundColor: '#0E3867',
-                      color: '#FFFFFF',
-                      padding: '16px 14px',
-                      textAlign: 'center',
-                      minHeight: '74px',
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '2px',
+                      overflow: 'hidden',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
                       display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'center',
-                      alignItems: 'center'
+                      flexDirection: 'column'
                     }}>
-                      <div style={{ fontSize: '14.5px', fontWeight: 700, lineHeight: 1.35 }}>
-                        Invoice Management System (IMS)
+                      <div style={{
+                        backgroundColor: '#0E3867',
+                        color: '#FFFFFF',
+                        padding: '16px 14px',
+                        textAlign: 'center',
+                        minHeight: '74px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'center',
+                        alignItems: 'center'
+                      }}>
+                        <div style={{ fontSize: '14.5px', fontWeight: 700, lineHeight: 1.35 }}>
+                          Invoice Management System (IMS)
+                        </div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, marginTop: '3px' }}>
+                          Action on Inward Supplies
+                        </div>
                       </div>
-                      <div style={{ fontSize: '13.5px', fontWeight: 700, marginTop: '3px' }}>
-                        Action on Inward Supplies
+
+                      <div style={{
+                        padding: '24px 18px 22px 18px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flex: 1
+                      }}>
+                        <div style={{ height: '20px', marginBottom: '20px' }}></div>
+
+                        <div style={{ display: 'flex', gap: '14px', justifyContent: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => onSelectReturnTab ? onSelectReturnTab('ims') : null}
+                            style={{
+                              backgroundColor: '#204982',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              padding: '7px 24px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              borderRadius: '2px',
+                              cursor: 'pointer',
+                              letterSpacing: '0.3px'
+                            }}
+                            onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                            onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+                          >
+                            VIEW IMS DASHBOARD
+                          </button>
+                        </div>
                       </div>
                     </div>
 
-                    <div style={{
-                      padding: '24px 18px 22px 18px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flex: 1
-                    }}>
-                      <div style={{ height: '20px', marginBottom: '20px' }}></div>
-
-                      <div style={{ display: 'flex', gap: '14px', justifyContent: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={() => onSelectReturnTab ? onSelectReturnTab('ims') : null}
-                          style={{
-                            backgroundColor: '#204982',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            padding: '7px 24px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            borderRadius: '2px',
-                            cursor: 'pointer',
-                            letterSpacing: '0.3px'
-                          }}
-                          onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                          onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-                        >
-                          VIEW IMS DASHBOARD
-                        </button>
-                      </div>
-                    </div>
                   </div>
-
-                </div>
+                )}
               </div>
             )}
 

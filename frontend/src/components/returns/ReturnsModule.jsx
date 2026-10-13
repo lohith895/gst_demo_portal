@@ -32,9 +32,9 @@ import Gstr3bOfflineUpload from './Gstr3bOfflineUpload';
 export default function ReturnsModule({ currentTaxpayer, onNavigate, initialSubTab = 'dashboard' }) {
   const [subTab, setSubTab] = useState(initialSubTab);
   const [imsViewMode, setImsViewMode] = useState('dashboard');
-  const [selectedQuarter, setSelectedQuarter] = useState('Quarter 2 (Jul - Sep)');
-  const [period, setPeriod] = useState('092026');
-  const [returnPeriodName, setReturnPeriodName] = useState('September');
+  const [selectedQuarter, setSelectedQuarter] = useState('Quarter 3 (Oct - Dec)');
+  const [period, setPeriod] = useState('102026');
+  const [returnPeriodName, setReturnPeriodName] = useState('October');
   const [fy, setFy] = useState('2026-27');
   const [offlineTab, setOfflineTab] = useState('upload');
 
@@ -634,121 +634,13 @@ export default function ReturnsModule({ currentTaxpayer, onNavigate, initialSubT
 
       {/* SUB-TAB 2: IMS (Invoice Management System) */}
       {subTab === 'ims' && (
-        imsViewMode === 'dashboard' ? (
-          <ImsDashboard 
-            currentTaxpayer={currentTaxpayer} 
-            onNavigate={onNavigate} 
-            onOpenInwardOnline={() => setImsViewMode('table')} 
-          />
-        ) : (
-          <div>
-            <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <span className="badge badge-warning" style={{ marginBottom: '6px' }}>LATEST STATUTORY FEATURE</span>
-                <h3 style={{ fontSize: '1.2rem', color: '#18436B', margin: 0 }}>Invoice Management System (IMS) - Inward Supplies (Online)</h3>
-                <p style={{ fontSize: '0.84rem', color: '#64748B', margin: '3px 0 0 0' }}>
-                  Review supplier-uploaded invoices before they flow into your GSTR-2B. Accepted invoices directly feed your Eligible Input Tax Credit.
-                </p>
-              </div>
-              <button 
-                onClick={() => setImsViewMode('dashboard')}
-                className="btn btn-outline btn-sm"
-                style={{ fontWeight: 600 }}
-              >
-                ← Back to IMS Dashboard
-              </button>
-            </div>
-
-          <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: '20px' }}>
-            <div className="table-responsive">
-              <table className="gov-table">
-                <thead>
-                  <tr>
-                    <th>Invoice No</th>
-                    <th>Date</th>
-                    <th>Supplier GSTIN & Name</th>
-                    <th>Description</th>
-                    <th>Taxable Value</th>
-                    <th>IGST</th>
-                    <th>CGST</th>
-                    <th>SGST</th>
-                    <th>Current IMS Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {inwardInvoices.length > 0 ? (
-                    inwardInvoices.map((inv) => (
-                      <tr key={inv.id || inv.invoiceNo}>
-                        <td><strong>{inv.invoiceNo}</strong></td>
-                        <td>{inv.invoiceDate}</td>
-                        <td>
-                          <div><strong>{inv.supplierTradeName}</strong></div>
-                          <div style={{ fontSize: '0.75rem', color: '#64748B' }}>{inv.supplierGstin}</div>
-                        </td>
-                        <td>{inv.itemDescription || 'Inward Goods/Services'}</td>
-                        <td>₹{(inv.taxableValue || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(inv.igst || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(inv.cgst || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(inv.sgst || 0).toLocaleString('en-IN')}</td>
-                        <td>
-                          <span className={`badge ${
-                            inv.imsStatus === 'ACCEPTED' ? 'badge-success' :
-                            inv.imsStatus === 'REJECTED' ? 'badge-danger' : 'badge-warning'
-                          }`}>
-                            {inv.imsStatus || 'PENDING'}
-                          </span>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <button 
-                              onClick={() => handleImsAction(inv.id, 'ACCEPTED')} 
-                              className="btn btn-sm"
-                              style={{ background: '#059669', color: '#FFF', padding: '3px 8px', fontSize: '0.72rem' }}
-                              title="Accept Invoice for ITC"
-                            >
-                              Accept
-                            </button>
-                            <button 
-                              onClick={() => handleImsAction(inv.id, 'REJECTED')} 
-                              className="btn btn-sm"
-                              style={{ background: '#DC2626', color: '#FFF', padding: '3px 8px', fontSize: '0.72rem' }}
-                              title="Reject Invoice"
-                            >
-                              Reject
-                            </button>
-                            <button 
-                              onClick={() => handleImsAction(inv.id, 'PENDING')} 
-                              className="btn btn-outline btn-sm"
-                              style={{ padding: '3px 8px', fontSize: '0.72rem' }}
-                              title="Keep Pending for next month"
-                            >
-                              Pending
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan="10" style={{ textAlign: 'center', padding: '30px', color: '#64748B' }}>
-                        No inward invoices pending in IMS for period May 2026.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div style={{ textAlign: 'right' }}>
-            <button onClick={() => setSubTab('gstr2b')} className="btn btn-primary btn-sm">
-              View Generated GSTR-2B Statement <ArrowRight size={14} />
-            </button>
-          </div>
-        </div>
-      )
-    )}
+        <ImsDashboard 
+          currentTaxpayer={currentTaxpayer} 
+          onNavigate={onNavigate} 
+          initialView="inward_supplies"
+          onBack={() => setSubTab('dashboard')}
+        />
+      )}
 
       {/* SUB-TAB 3: GSTR-2B */}
       {subTab === 'gstr2b' && (

@@ -932,88 +932,88 @@ export default function Gstr2bDashboard({
               </table>
             </div>
 
-            {/* ACTION BUTTONS AT BOTTOM OF SUMMARY (matching Images 3 & 5) */}
+            {/* ACTION BUTTONS AT BOTTOM OF SUMMARY (matching Image 1) */}
             <div style={{
               display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-              paddingTop: '4px'
+              justify: 'space-between',
+              alignItems: 'flex-start',
+              gap: '16px',
+              marginTop: '16px',
+              paddingTop: '4px',
+              flexWrap: 'wrap'
             }}>
-              {/* Row 1 buttons */}
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '12px'
-              }}>
-                <div>
-                  <button
-                    type="button"
-                    onClick={onBack}
-                    style={{
-                      backgroundColor: '#FFFFFF',
-                      color: '#1E293B',
-                      border: '1px solid #94A3B8',
-                      padding: '8px 26px',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
-                      borderRadius: '2px',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    BACK TO DASHBOARD
-                  </button>
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={handleDownloadPdf}
-                    style={{
-                      backgroundColor: '#204982',
-                      color: '#FFFFFF',
-                      border: 'none',
-                      padding: '8px 20px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      borderRadius: '2px',
-                      cursor: 'pointer'
-                    }}
-                    onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                    onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-                  >
-                    DOWNLOAD GSTR-2B SUMMARY (PDF)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleDownloadExcel}
-                    style={{
-                      backgroundColor: '#204982',
-                      color: '#FFFFFF',
-                      border: 'none',
-                      padding: '8px 20px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      borderRadius: '2px',
-                      cursor: 'pointer'
-                    }}
-                    onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                    onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-                  >
-                    DOWNLOAD GSTR-2B DETAILS (EXCEL)
-                  </button>
-                </div>
+              {/* Left Side: BACK TO DASHBOARD Button */}
+              <div>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    color: '#1E293B',
+                    border: '1px solid #94A3B8',
+                    padding: '8px 24px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    borderRadius: '2px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                  onMouseEnter={(e) => e.target.style.backgroundColor = '#F8FAFC'}
+                  onMouseLeave={(e) => e.target.style.backgroundColor = '#FFFFFF'}
+                >
+                  BACK TO DASHBOARD
+                </button>
               </div>
 
-              {/* Row 2 buttons */}
+              {/* Right Side: 2x2 Grid of dark blue buttons matching Image 1 */}
               <div style={{
-                display: 'flex',
-                justifyContent: 'center',
-                gap: '14px',
-                flexWrap: 'wrap'
+                display: 'grid',
+                gridTemplateColumns: 'auto auto',
+                gap: '10px 14px',
+                alignItems: 'center'
               }}>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  style={{
+                    backgroundColor: '#204982',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    padding: '8px 18px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    borderRadius: '2px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'center'
+                  }}
+                  onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                  onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+                >
+                  DOWNLOAD GSTR-2B SUMMARY (PDF)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadExcel}
+                  style={{
+                    backgroundColor: '#204982',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    padding: '8px 18px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    borderRadius: '2px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'center'
+                  }}
+                  onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                  onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+                >
+                  DOWNLOAD GSTR-2B DETAILS (EXCEL)
+                </button>
+
                 <button
                   type="button"
                   onClick={onOpenGstr3b}
@@ -1021,11 +1021,13 @@ export default function Gstr2bDashboard({
                     backgroundColor: '#204982',
                     color: '#FFFFFF',
                     border: 'none',
-                    padding: '8px 32px',
-                    fontSize: '12.5px',
+                    padding: '8px 18px',
+                    fontSize: '12px',
                     fontWeight: 700,
                     borderRadius: '2px',
-                    cursor: 'pointer'
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'center'
                   }}
                   onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
                   onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
@@ -1040,11 +1042,13 @@ export default function Gstr2bDashboard({
                     backgroundColor: '#204982',
                     color: '#FFFFFF',
                     border: 'none',
-                    padding: '8px 32px',
-                    fontSize: '12.5px',
+                    padding: '8px 18px',
+                    fontSize: '12px',
                     fontWeight: 700,
                     borderRadius: '2px',
-                    cursor: 'pointer'
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'center'
                   }}
                   onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
                   onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}

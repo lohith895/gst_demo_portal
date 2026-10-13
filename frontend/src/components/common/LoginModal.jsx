@@ -15,15 +15,37 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess, taxpayers 
     setCaptchaInput('');
   };
 
+  const validatePassword = (pass) => {
+    if (!pass || !pass.trim()) return 'Password is mandatory';
+    if (pass.length < 8) return 'Password must be at least 8 characters long';
+    if (!/[A-Z]/.test(pass)) return 'Password must contain at least one block letter (A-Z)';
+    if (!/[a-z]/.test(pass)) return 'Password must contain at least one small letter (a-z)';
+    if (!/[0-9]/.test(pass)) return 'Password must contain at least one numerical digit (0-9)';
+    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pass)) return 'Password must contain at least one special character (!@#$%^&*)';
+    return null;
+  };
+
   const handleLogin = (e) => {
     e.preventDefault();
+    const passErr = validatePassword(password);
+    if (passErr) {
+      alert(passErr);
+      return;
+    }
     if (captchaInput.trim() !== captchaCode) {
       alert('Invalid Captcha Code. Please re-enter.');
       refreshCaptcha();
       return;
     }
-    // Default login to first taxpayer if matches or select first
-    const selected = taxpayers[0];
+    const trimmedUser = username.trim().toLowerCase();
+    const selected = taxpayers.find(t => 
+      (t.username && t.username.toLowerCase() === trimmedUser) ||
+      (t.gstin && t.gstin.toLowerCase() === trimmedUser) ||
+      (t.pan && t.pan.toLowerCase() === trimmedUser) ||
+      (t.legalName && t.legalName.toLowerCase() === trimmedUser) ||
+      (t.tradeName && t.tradeName.toLowerCase() === trimmedUser) ||
+      (t.email && t.email.toLowerCase() === trimmedUser)
+    ) || taxpayers[0];
     onLoginSuccess(selected);
     onClose();
   };
@@ -45,7 +67,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess, taxpayers 
           {/* Quick Demo Personas */}
           <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: '12px', borderRadius: '8px', marginBottom: '18px' }}>
             <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#1E40AF', marginBottom: '8px' }}>
-              ⚡ ONE-CLICK DEMO LOGIN:
+              ⚡ ONE-CLICK EDUCATIONAL LOGIN:
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {taxpayers.map(tp => (

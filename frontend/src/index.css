@@ -450,3 +450,31 @@ body.high-contrast .gov-table tr:hover {
   }
 }
 
+/* Visible Horizontal Scrollbar for Wide Ledger Data Tables */
+.gst-table-scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #64748B #E2E8F0;
+}
+
+.gst-table-scroller::-webkit-scrollbar {
+  height: 10px;
+}
+
+.gst-table-scroller::-webkit-scrollbar-track {
+  background: #F1F5F9;
+  border-radius: 4px;
+}
+
+.gst-table-scroller::-webkit-scrollbar-thumb {
+  background: #94A3B8;
+  border-radius: 4px;
+  border: 2px solid #F1F5F9;
+}
+
+.gst-table-scroller::-webkit-scrollbar-thumb:hover {
+  background: #64748B;
+}
+
+

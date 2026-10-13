@@ -9,6 +9,7 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
   const [captchaInput, setCaptchaInput] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPasswordPopup, setShowPasswordPopup] = useState(false);
 
   const refreshCaptcha = () => {
     setCaptchaCode(generateNumericCaptchaCode());
@@ -34,6 +35,22 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
     }
   };
 
+  const validatePassword = (pass) => {
+    if (!pass || !pass.trim()) return 'Password is mandatory';
+    if (pass.length < 8) return 'Password must be at least 8 characters long';
+    if (!/[A-Z]/.test(pass)) return 'Password must contain at least one block letter (A-Z)';
+    if (!/[a-z]/.test(pass)) return 'Password must contain at least one small letter (a-z)';
+    if (!/[0-9]/.test(pass)) return 'Password must contain at least one numerical digit (0-9)';
+    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pass)) return 'Password must contain at least one special character (!@#$%^&*)';
+    return null;
+  };
+
+  const hasMinLength = password.length >= 8;
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
+
   const handleLoginSubmit = (e) => {
     e.preventDefault();
     setError('');
@@ -42,8 +59,9 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
       setError('Username is mandatory');
       return;
     }
-    if (!password.trim()) {
-      setError('Password is mandatory');
+    const passErr = validatePassword(password);
+    if (passErr) {
+      setError(passErr);
       return;
     }
     if (!captchaInput.trim()) {
@@ -60,11 +78,16 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
 
     setTimeout(() => {
       const trimmedUser = username.trim();
+      const lowerUser = trimmedUser.toLowerCase();
+
       let matched = taxpayers.find(t => 
-        (t.gstin && t.gstin.toLowerCase() === trimmedUser.toLowerCase()) ||
-        (t.pan && t.pan.toLowerCase() === trimmedUser.toLowerCase()) ||
-        (t.legalName && t.legalName.toLowerCase() === trimmedUser.toLowerCase()) ||
-        (t.tradeName && t.tradeName.toLowerCase() === trimmedUser.toLowerCase())
+        (t.username && t.username.toLowerCase() === lowerUser) ||
+        (t.gstin && t.gstin.toLowerCase() === lowerUser) ||
+        (t.pan && t.pan.toLowerCase() === lowerUser) ||
+        (t.legalName && t.legalName.toLowerCase() === lowerUser) ||
+        (t.tradeName && t.tradeName.toLowerCase() === lowerUser) ||
+        (t.email && t.email.toLowerCase() === lowerUser) ||
+        (t.id && t.id.toLowerCase() === lowerUser)
       );
 
       // If no exact match found, dynamically create or adopt taxpayer based on user input
@@ -282,14 +305,44 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
             </div>
 
             {/* Field 2: Password• matching Screenshot */}
-            <div style={{ marginBottom: '22px' }}>
+            <div style={{ marginBottom: '22px', position: 'relative' }}>
               <label style={{ display: 'block', fontSize: '13px', color: '#334155', fontWeight: 600, marginBottom: '6px' }}>
                 Password <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
               </label>
+
+              {/* Small Floating Popup on Password Entry */}
+              {showPasswordPopup && (
+                <div style={{
+                  position: 'absolute',
+                  bottom: '100%',
+                  left: '0',
+                  marginBottom: '6px',
+                  backgroundColor: '#0F172A',
+                  color: '#FFFFFF',
+                  padding: '8px 12px',
+                  borderRadius: '4px',
+                  fontSize: '11.5px',
+                  lineHeight: '1.4',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
+                  zIndex: 30,
+                  width: 'calc(100% - 24px)',
+                  animation: 'gstFadeInSlide 0.2s ease-out'
+                }}>
+                  <div style={{ fontWeight: 700, marginBottom: '3px', color: '#38BDF8' }}>
+                    Password Rules:
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#E2E8F0' }}>
+                    Must be 8+ characters long and contain a block letter (A-Z), small letter (a-z), digit (0-9), &amp; special character (!@#$%^&*).
+                  </div>
+                </div>
+              )}
+
               <input 
                 type="password" 
                 placeholder="Enter Password"
                 value={password}
+                onFocus={() => setShowPasswordPopup(true)}
+                onBlur={() => setShowPasswordPopup(false)}
                 onChange={(e) => setPassword(e.target.value)}
                 style={{
                   width: '100%',
@@ -416,7 +469,7 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
             <Key size={16} color="#1E427B" />
             <h3 style={{ margin: 0, fontSize: '13.5px', fontWeight: 700, color: '#1E427B' }}>
-              Fresh Demo Taxpayer Credentials (Click Any to Auto-Fill & Test)
+              Fresh Educational Taxpayer Credentials (Click Any to Auto-Fill & Test)
             </h3>
           </div>
           

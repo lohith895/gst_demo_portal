@@ -75,7 +75,7 @@ export default function Header({
   };
 
   return (
-    <header className="main-header" style={{ position: 'sticky', top: 0, zIndex: 1000, width: '100%', background: '#0B2E59' }}>
+    <header className="main-header" style={{ position: 'sticky', top: 0, zIndex: 99999, width: '100%', background: '#0B2E59' }}>
       
       {/* Top Accessibility & Persona Bar */}
       <div style={{ background: '#082140', color: '#CBD5E1', padding: '4px 0', fontSize: '11px', borderBottom: '1px solid #0F2C47' }}>
@@ -122,7 +122,7 @@ export default function Header({
           {/* Discreet Demo Persona Switcher */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: '12px', borderLeft: '1px solid rgba(255,255,255,0.2)', paddingLeft: '12px' }}>
             <span style={{ color: '#FCD34D', fontSize: '11px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '3px' }}>
-              <ArrowRightLeft size={11} /> Demo Persona:
+              <ArrowRightLeft size={11} /> Educational Persona:
             </span>
             <select 
               value={currentTaxpayer ? currentTaxpayer.gstin : ''} 
@@ -156,20 +156,20 @@ export default function Header({
       <div style={{ background: '#0B2E59', color: '#FFFFFF', padding: '10px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '15px' }}>
           
-          {/* Logo & Portal Site Title */}
+          {/* Portal Site Title */}
           <div 
             onClick={() => setActiveTab(currentTaxpayer ? 'dashboard' : 'home')}
             style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', textDecoration: 'none' }}
           >
-            <img 
-              src="/images/emblem_white.png" 
-              alt="National Emblem of India" 
-              style={{ width: '50px', height: '68px', objectFit: 'contain', verticalAlign: 'middle', marginRight: '16px' }} 
-            />
             <div>
-              <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#FFFFFF', margin: 0, lineHeight: 1.15, fontFamily: 'Helvetica, Arial, sans-serif' }}>
-                Goods and Services Tax
-              </h1>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#FFFFFF', margin: 0, lineHeight: 1.25, fontFamily: 'Helvetica, Arial, sans-serif' }}>
+                  Goods and Service Tax
+                </h1>
+                <span style={{ fontSize: '11px', fontWeight: 400, color: '#CBD5E1' }}>
+                  (Subjected and Completely it is under <strong style={{ fontWeight: 800, color: '#FFFFFF' }}>EDUCATIONAL</strong> purpose only)
+                </span>
+              </div>
               <p style={{ fontSize: '13px', color: '#E2E8F0', margin: '4px 0 0 0', fontWeight: 400, fontFamily: 'Helvetica, Arial, sans-serif' }}>
                 Government of India, States and Union Territories
               </p>
@@ -182,7 +182,7 @@ export default function Header({
               <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
                 
                 {/* Profile Trigger matching Screenshot (Image 2) */}
-                <div style={{ position: 'relative' }}>
+                <div style={{ position: 'relative', zIndex: 99999 }}>
                   <div 
                     onClick={() => setProfileOpen(!profileOpen)}
                     style={{
@@ -216,10 +216,10 @@ export default function Header({
                       width: '235px',
                       background: '#FFFFFF',
                       borderRadius: '5px',
-                      boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+                      boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
                       border: '1px solid #E2E8F0',
                       color: '#0F172A',
-                      zIndex: 250,
+                      zIndex: 99999,
                       padding: '16px 18px',
                       fontFamily: 'Helvetica, Arial, sans-serif'
                     }}>

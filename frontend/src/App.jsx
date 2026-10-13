@@ -37,7 +37,14 @@ import { api } from './services/api';
 
 export default function App() {
   const [taxpayers, setTaxpayers] = useState([]);
-  const [currentTaxpayer, setCurrentTaxpayer] = useState(null);
+  const [currentTaxpayer, setCurrentTaxpayer] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('gst_active_taxpayer');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const getInitialTab = () => {
     const hash = window.location.hash.replace(/^#\/?/, '');
     return hash || 'home';
@@ -90,7 +97,16 @@ export default function App() {
       const hasGncs = list.some(t => t.gstin === GNCS_TAXPAYER.gstin);
       const combined = hasGncs ? list : [GNCS_TAXPAYER, ...list];
       setTaxpayers(combined);
-      setCurrentTaxpayer(null);
+      
+      // If no session taxpayer is currently selected, restore from sessionStorage if available
+      setCurrentTaxpayer(prev => {
+        if (prev) return prev;
+        try {
+          const saved = sessionStorage.getItem('gst_active_taxpayer');
+          if (saved) return JSON.parse(saved);
+        } catch {}
+        return null;
+      });
     } catch (e) {
       console.error('Failed to load taxpayers from backend:', e);
       setTaxpayers([GNCS_TAXPAYER]);
@@ -111,9 +127,15 @@ export default function App() {
         lastLogin: tp.lastLogin || '09/10/2026 14:01',
         loginIp: tp.loginIp || '49.205.100.8'
       };
+      try {
+        sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(sessionTp));
+      } catch {}
       setCurrentTaxpayer(sessionTp);
       setActiveTab('welcome');
     } else {
+      try {
+        sessionStorage.removeItem('gst_active_taxpayer');
+      } catch {}
       setCurrentTaxpayer(null);
       setActiveTab('home');
     }
@@ -212,6 +234,7 @@ export default function App() {
           <ImsDashboard 
             currentTaxpayer={currentTaxpayer} 
             onNavigate={handleNavigate} 
+            initialView={navigationParams?.initialView || 'inward_supplies'}
             onOpenInwardOnline={() => handleNavigate('returns', { subTab: 'ims' })}
           />
         )}

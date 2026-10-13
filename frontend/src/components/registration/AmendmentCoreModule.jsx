@@ -3123,7 +3123,7 @@ export default function AmendmentCoreModule({ currentTaxpayer, taxpayers = [], o
                   }}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', fontSize: '12px' }}>
-                  <span style={{ color: '#059669', fontWeight: 600 }}>Default demo OTP: 123456</span>
+                  <span style={{ color: '#059669', fontWeight: 600 }}>Default educational OTP: 123456</span>
                   <span style={{ color: evcCountdown > 0 ? '#64748B' : '#0B5CAB', cursor: evcCountdown === 0 ? 'pointer' : 'default', fontWeight: 600 }}>
                     {evcCountdown > 0 ? `Resend OTP in 00:${evcCountdown.toString().padStart(2, '0')}` : 'Resend OTP'}
                   </span>
@@ -3250,7 +3250,7 @@ export default function AmendmentCoreModule({ currentTaxpayer, taxpayers = [], o
                   />
                 </div>
                 <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px' }}>
-                  Default demo PIN: 123456
+                  Default educational PIN: 123456
                 </div>
               </div>
 
