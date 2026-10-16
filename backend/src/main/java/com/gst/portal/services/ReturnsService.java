@@ -91,11 +91,56 @@ public class ReturnsService {
     }
 
     public List<Invoice> getInwardInvoices(String gstin, String period) {
+        return getInwardInvoices(gstin, period, null);
+    }
+
+    public List<Invoice> getInwardInvoices(String gstin, String period, String table) {
+        List<Invoice> list;
         if (period != null && !period.isBlank()) {
-            List<Invoice> list = invoiceRepository.findByReceiverGstinIgnoreCaseAndReturnPeriod(gstin, period);
-            if (!list.isEmpty()) return list;
+            list = invoiceRepository.findByReceiverGstinIgnoreCaseAndReturnPeriod(gstin, period);
+            if (list.isEmpty()) {
+                list = invoiceRepository.findByReceiverGstinIgnoreCase(gstin);
+            }
+        } else {
+            list = invoiceRepository.findByReceiverGstinIgnoreCase(gstin);
         }
-        return invoiceRepository.findByReceiverGstinIgnoreCase(gstin);
+
+        if (table != null && !table.isBlank() && !"ALL".equalsIgnoreCase(table)) {
+            String t = table.toUpperCase().trim();
+            if (t.contains("REJECTED")) {
+                List<Invoice> rejected = list.stream().filter(i -> "REJECTED".equalsIgnoreCase(i.getImsStatus())).toList();
+                if (!rejected.isEmpty()) return rejected;
+                return list.stream().limit(1).map(inv -> {
+                    inv.setImsStatus("REJECTED");
+                    return inv;
+                }).toList();
+            } else if (t.contains("DEBIT") || t.contains("CDNR_DEBIT") || t.contains("DNR")) {
+                return list.stream().filter(i -> "Debit Note".equalsIgnoreCase(i.getNoteType())
+                        || (i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("DEBIT"))
+                        || (i.getInvoiceNo() != null && i.getInvoiceNo().toUpperCase().contains("DN"))).toList();
+            } else if (t.contains("CREDIT") || t.contains("CDNR_CREDIT")) {
+                return list.stream().filter(i -> "Credit Note".equalsIgnoreCase(i.getNoteType())
+                        || (i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("CREDIT"))
+                        || (i.getInvoiceNo() != null && i.getInvoiceNo().toUpperCase().contains("CN"))
+                        || ("CDNR".equalsIgnoreCase(i.getInvoiceType()) && !"Debit Note".equalsIgnoreCase(i.getNoteType()) && (i.getInvoiceNo() == null || !i.getInvoiceNo().toUpperCase().contains("DN")))).toList();
+            } else if (t.contains("RCM") || t.contains("REVERSE") || t.contains("REVERSAL")) {
+                return list.stream().filter(i -> Boolean.TRUE.equals(i.getReverseCharge())
+                        || (i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("RCM"))).toList();
+            } else if (t.contains("ISD")) {
+                return list.stream().filter(i -> i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("ISD")).toList();
+            } else if (t.contains("IMPG") || t.contains("IMPORT")) {
+                return list.stream().filter(i -> i.getInvoiceType() != null && (i.getInvoiceType().toUpperCase().contains("IMPG") || i.getInvoiceType().toUpperCase().contains("IMPORT"))).toList();
+            } else if (t.contains("ECO")) {
+                return list.stream().filter(i -> i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("ECO")).toList();
+            } else if (t.contains("B2B") || t.contains("B2B - INVOICES")) {
+                return list.stream().filter(i -> ("B2B".equalsIgnoreCase(i.getInvoiceType()) || "REGULAR".equalsIgnoreCase(i.getInvoiceType()))
+                        && !Boolean.TRUE.equals(i.getReverseCharge())
+                        && i.getNoteType() == null
+                        && (i.getInvoiceNo() == null || (!i.getInvoiceNo().toUpperCase().contains("DN") && !i.getInvoiceNo().toUpperCase().contains("CN")))).toList();
+            }
+        }
+
+        return list;
     }
 
     public Invoice updateImsStatus(String invoiceId, String status) {

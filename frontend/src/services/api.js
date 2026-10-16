@@ -316,10 +316,10 @@ export const api = {
     return res.json();
   },
 
-  getGstr2bInvoices: async (gstin, period) => {
-    const url = period
-      ? `${API_BASE}/returns/gstr2b?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
-      : `${API_BASE}/returns/gstr2b?gstin=${encodeURIComponent(gstin)}`;
+  getGstr2bInvoices: async (gstin, period, table) => {
+    let url = `${API_BASE}/returns/gstr2b?gstin=${encodeURIComponent(gstin)}`;
+    if (period) url += `&period=${encodeURIComponent(period)}`;
+    if (table) url += `&table=${encodeURIComponent(table)}`;
     const res = await fetch(url);
     return res.json();
   },

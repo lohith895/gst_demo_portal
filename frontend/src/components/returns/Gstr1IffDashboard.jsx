@@ -7,6 +7,7 @@ import {
   ChevronUp, 
   ChevronDown, 
   CheckCircle2, 
+  AlertCircle,
   Info, 
   X,
   Download,
@@ -927,6 +928,9 @@ export default function Gstr1IffDashboard({
   const [declarationAgreed, setDeclarationAgreed] = useState(false);
   const [filingArn, setFilingArn] = useState(() => getMonthArn(period, gstin));
   const [summaryGenerated, setSummaryGenerated] = useState(false);
+  const [showErrorRecordsModal, setShowErrorRecordsModal] = useState(false);
+  const [showSummaryBanner, setShowSummaryBanner] = useState(false);
+  const [hasSummaryErrors, setHasSummaryErrors] = useState(false);
 
   // Form state for Add Record Modal
   const [newInvGstin, setNewInvGstin] = useState('');
@@ -946,6 +950,9 @@ export default function Gstr1IffDashboard({
       setExportInvoices([]);
       setFilingArn(null);
       setSummaryGenerated(false);
+      setShowErrorRecordsModal(false);
+      setShowSummaryBanner(false);
+      setHasSummaryErrors(false);
       return;
     }
 
@@ -955,6 +962,9 @@ export default function Gstr1IffDashboard({
     setExportInvoices(getUserExportInvoices(period, gstin));
     setFilingArn(getMonthArn(period, gstin));
     setSummaryGenerated(false);
+    setShowErrorRecordsModal(false);
+    setShowSummaryBanner(false);
+    setHasSummaryErrors(false);
   }, [period, gstin]);
 
   useEffect(() => {
@@ -10896,6 +10906,48 @@ export default function Gstr1IffDashboard({
           </div>
         </div>
 
+        {/* Green Summary Request Received Banner matching Image 3 */}
+        {showSummaryBanner && (
+          <div style={{
+            backgroundColor: '#D4EDDA',
+            border: '1px solid #C3E6CB',
+            color: '#155724',
+            padding: '9px 14px',
+            borderRadius: '2px',
+            marginBottom: '14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: '12.5px',
+            lineHeight: 1.4
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CheckCircle2 size={16} color="#28A745" style={{ flexShrink: 0 }} />
+              <span>
+                Your Generate Summary request has been received. Please check the status in sometime by clicking on 'Refresh' to view consolidated summary and file GSTR-1
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSummaryBanner(false)}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#155724',
+                fontSize: '15px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                padding: '0 4px',
+                lineHeight: 1,
+                marginLeft: '12px'
+              }}
+              title="Dismiss"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Nil Return Bar matching Image 3 */}
         <div style={{
           backgroundColor: '#FFFFFF',
@@ -11002,9 +11054,9 @@ export default function Gstr1IffDashboard({
                     e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.06)';
                   }}
                 >
-                  {/* Blue Top Title */}
+                  {/* Blue or Red Top Title */}
                   <div style={{
-                    backgroundColor: '#204982',
+                    backgroundColor: (tile.id === 'b2b' && hasSummaryErrors) ? '#A51D24' : '#204982',
                     color: '#FFFFFF',
                     padding: '11px 12px',
                     fontSize: '12px',
@@ -11028,17 +11080,31 @@ export default function Gstr1IffDashboard({
                     backgroundColor: '#FFFFFF',
                     flex: 1
                   }}>
-                    <div style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      color: '#16A34A',
-                      fontWeight: 700,
-                      fontSize: '14px'
-                    }}>
-                      <CheckCircle2 size={16} color="#16A34A" />
-                      <span>{tile.count}</span>
-                    </div>
+                    {tile.id === 'b2b' && hasSummaryErrors ? (
+                      <div style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        color: '#DC2626',
+                        fontWeight: 700,
+                        fontSize: '14px'
+                      }}>
+                        <AlertCircle size={16} color="#DC2626" />
+                        <span>1</span>
+                      </div>
+                    ) : (
+                      <div style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        color: '#16A34A',
+                        fontWeight: 700,
+                        fontSize: '14px'
+                      }}>
+                        <CheckCircle2 size={16} color="#16A34A" />
+                        <span>{tile.count}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -11312,70 +11378,73 @@ export default function Gstr1IffDashboard({
               DOWNLOAD DETAILS FROM E-INVOICES (EXCEL)
             </button>
 
-            <button
-              type="button"
-              onClick={async () => {
-                if (window.confirm(`Do you want to reset all draft and saved data for ${displayPeriodName(period)}? All tile records will become 0.`)) {
-                  // 1. Immediately reset all component states to zero/empty
-                  setUserInvoices([]);
-                  setB2clInvoices([]);
-                  setExportInvoices([]);
-                  setB2csRecords([]);
-                  setCdnrNotes([]);
-                  setCdnurNotes([]);
-                  setAdvanceTaxRecords([]);
-                  setAdvanceAdjustments([]);
-                  setHsnRecords([]);
-                  setDocRowsByCategory({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [], 10: [], 11: [], 12: [] });
-                  setNilValues({
-                    intraRegNil: '0.00', intraRegEx: '0.00', intraRegNon: '0.00',
-                    intraUnregNil: '0.00', intraUnregEx: '0.00', intraUnregNon: '0.00',
-                    interRegNil: '0.00', interRegEx: '0.00', interRegNon: '0.00',
-                    interUnregNil: '0.00', interUnregEx: '0.00', interUnregNon: '0.00'
-                  });
-                  setIsFiledPeriod(false);
-                  setSummaryGenerated(false);
+            {!isFiledPeriod && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (window.confirm(`Do you want to reset all draft and saved data for ${displayPeriodName(period)}? All tile records will become 0.`)) {
+                    // 1. Immediately reset all component states to zero/empty
+                    setUserInvoices([]);
+                    setB2clInvoices([]);
+                    setExportInvoices([]);
+                    setB2csRecords([]);
+                    setCdnrNotes([]);
+                    setCdnurNotes([]);
+                    setAdvanceTaxRecords([]);
+                    setAdvanceAdjustments([]);
+                    setHsnRecords([]);
+                    setDocRowsByCategory({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [], 10: [], 11: [], 12: [] });
+                    setNilValues({
+                      intraRegNil: '0.00', intraRegEx: '0.00', intraRegNon: '0.00',
+                      intraUnregNil: '0.00', intraUnregEx: '0.00', intraUnregNon: '0.00',
+                      interRegNil: '0.00', interRegEx: '0.00', interRegNon: '0.00',
+                      interUnregNil: '0.00', interUnregEx: '0.00', interUnregNon: '0.00'
+                    });
+                    setIsFiledPeriod(false);
+                    setSummaryGenerated(false);
+                    setShowErrorRecordsModal(false);
+                    setShowSummaryBanner(false);
+                    setHasSummaryErrors(false);
 
-                  // 2. Clear all persistent localStorage for this period and set permanent reset marker
-                  resetAllGstr1PeriodData(period, gstin);
+                    // 2. Clear all persistent localStorage for this period and set permanent reset marker
+                    resetAllGstr1PeriodData(period, gstin);
 
-                  // 3. Clear database records from MongoDB backend
-                  try {
-                    const periodCode = getMonthCode(period);
-                    await api.resetGstr1(gstin, periodCode).catch(() => {});
-                    await api.resetGstr1(gstin, period).catch(() => {});
-                  } catch (err) {
-                    console.warn('Backend reset sync error:', err.message);
+                    // 3. Clear database records from MongoDB backend
+                    try {
+                      const periodCode = getMonthCode(period);
+                      await api.resetGstr1(gstin, periodCode).catch(() => {});
+                      await api.resetGstr1(gstin, period).catch(() => {});
+                    } catch (err) {
+                      console.warn('Backend reset sync error:', err.message);
+                    }
+
+                    setRefreshToast(`GSTR-1 for ${displayPeriodName(period)} has been reset successfully. All records are 0.`);
+                    setTimeout(() => setRefreshToast(''), 3500);
                   }
-
-                  setRefreshToast(`GSTR-1 for ${displayPeriodName(period)} has been reset successfully. All records are 0.`);
-                  setTimeout(() => setRefreshToast(''), 3500);
-                }
-              }}
-              style={{
-                backgroundColor: '#204982',
-                color: '#FFFFFF',
-                border: 'none',
-                padding: '7px 22px',
-                fontSize: '12px',
-                fontWeight: 700,
-                borderRadius: '2px',
-                cursor: 'pointer',
-                transition: 'background-color 0.15s ease'
-              }}
-              onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-              onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-            >
-              RESET
-            </button>
+                }}
+                style={{
+                  backgroundColor: '#204982',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 22px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.15s ease'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+              >
+                RESET
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => {
                 if (!isFiledPeriod) {
-                  setSummaryGenerated(true);
-                  setRefreshToast('Generate summary request has been accepted. Summary generated successfully.');
-                  setTimeout(() => setRefreshToast(''), 3500);
+                  setShowErrorRecordsModal(true);
                 } else {
                   setShowSummaryModal(true);
                 }
@@ -12300,6 +12369,138 @@ export default function Gstr1IffDashboard({
                   FILE WITH EVC
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ERROR RECORDS CONFIRMATION MODAL MATCHING IMAGE 1 */}
+      {showErrorRecordsModal && (
+        <div 
+          id="errorRecordsModalBackdrop"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            padding: '16px'
+          }}
+          onClick={(e) => {
+            if (e.target.id === 'errorRecordsModalBackdrop') {
+              setShowErrorRecordsModal(false);
+            }
+          }}
+        >
+          <div style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '2px',
+            boxShadow: '0 8px 30px rgba(0, 0, 0, 0.28)',
+            width: '100%',
+            maxWidth: '460px',
+            padding: '28px 24px 22px 24px',
+            textAlign: 'center',
+            boxSizing: 'border-box'
+          }}>
+            {/* Warning Icon matching Image 1 */}
+            <div style={{
+              width: '54px',
+              height: '54px',
+              borderRadius: '50%',
+              border: '3px solid #FDBA74',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px auto'
+            }}>
+              <div style={{
+                width: '3.5px',
+                height: '18px',
+                backgroundColor: '#FB923C',
+                borderRadius: '2px',
+                marginBottom: '4px'
+              }} />
+              <div style={{
+                width: '3.5px',
+                height: '3.5px',
+                backgroundColor: '#FB923C',
+                borderRadius: '50%'
+              }} />
+            </div>
+
+            {/* Message Text matching Image 1 */}
+            <p style={{
+              fontSize: '13.5px',
+              color: '#334155',
+              lineHeight: 1.5,
+              margin: '0 0 24px 0',
+              fontWeight: 500,
+              padding: '0 6px'
+            }}>
+              There are some records which are errored out and has not been considered for GSTR-1/IFF summary.
+            </p>
+
+            {/* Action Buttons matching Image 1 */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '12px'
+            }}>
+              <button
+                type="button"
+                onClick={() => setShowErrorRecordsModal(false)}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  color: '#1E293B',
+                  border: '1px solid #64748B',
+                  padding: '7px 22px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  minWidth: '88px',
+                  letterSpacing: '0.3px'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#F1F5F9'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#FFFFFF'}
+              >
+                CANCEL
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowErrorRecordsModal(false);
+                  setSummaryGenerated(true);
+                  setShowSummaryBanner(true);
+                  setHasSummaryErrors(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                style={{
+                  backgroundColor: '#204982',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 24px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  minWidth: '94px',
+                  letterSpacing: '0.3px',
+                  transition: 'background-color 0.15s ease'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+              >
+                PROCEED
+              </button>
             </div>
           </div>
         </div>

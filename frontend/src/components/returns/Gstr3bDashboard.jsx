@@ -1,33 +1,38 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  Globe, 
   RotateCw, 
-  Download, 
-  Info, 
-  HelpCircle, 
-  ChevronRight, 
-  CheckCircle2, 
-  FileText,
-  X 
+  X, 
+  Info,
+  CheckCircle2,
+  FileText
 } from 'lucide-react';
+import { api } from '../../services/api';
+import { 
+  getGstr2bComputedData, 
+  normalizeMonthName, 
+  getMonthCode 
+} from '../../services/returnsFilingState';
 
 export default function Gstr3bDashboard({
   currentTaxpayer,
-  period = 'June',
+  period = 'September',
   financialYear = '2026-27',
   onBack,
   onNavigate,
-  initialShowSummaryModal = true
+  initialShowSummaryModal = false
 }) {
   const [showSummaryModal, setShowSummaryModal] = useState(initialShowSummaryModal);
   const [showFacilitationModal, setShowFacilitationModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showSaveBanner, setShowSaveBanner] = useState(true);
+  const [activeTileDetail, setActiveTileDetail] = useState(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
 
+  // Dynamic taxpayer identity
   const gstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
   const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
 
-  // Dynamic GSTR-3B due date (20th of the succeeding month)
+  // Dynamic GSTR-3B statutory due date (20th of the succeeding month)
   const getDueDate = (m) => {
     const dueMap = {
       'April': '20/05/2026',
@@ -43,10 +48,48 @@ export default function Gstr3bDashboard({
       'February': '20/03/2027',
       'March': '20/04/2027'
     };
-    return dueMap[m] || '20/07/2026';
+    return dueMap[m] || '20/10/2026';
   };
 
-  // Dynamic figures for GSTR-3B tiles matching Image 3
+  const normPeriod = normalizeMonthName(period);
+  const periodCode = getMonthCode(normPeriod);
+
+  const [reconData, setReconData] = useState(null);
+  const [outwardLiability, setOutwardLiability] = useState(null);
+
+  useEffect(() => {
+    // 1. Fetch dynamic GSTR-2B reconciliation / ITC data for this taxpayer
+    api.getImsGstr2bReconciliation(gstin, periodCode)
+      .then(data => {
+        if (data) setReconData(data);
+      })
+      .catch(err => {
+        console.warn('GSTR-2B reconciliation fetch notice:', err.message);
+      });
+
+    // 2. Fetch dynamic GSTR-1 outward invoices
+    api.getGstr1Invoices(gstin, periodCode)
+      .then(invoices => {
+        if (Array.isArray(invoices) && invoices.length > 0) {
+          const sum = invoices.reduce((acc, inv) => {
+            acc.igst += Number(inv.igst || 0);
+            acc.cgst += Number(inv.cgst || 0);
+            acc.sgst += Number(inv.sgst || 0);
+            acc.cess += Number(inv.cess || 0);
+            return acc;
+          }, { igst: 0, cgst: 0, sgst: 0, cess: 0 });
+          setOutwardLiability(sum);
+        }
+      })
+      .catch(() => {});
+  }, [gstin, periodCode]);
+
+  const formatAmount = (num, fallback = '0.00') => {
+    if (num === undefined || num === null || isNaN(num)) return fallback;
+    return Number(num).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  // Base dynamic period data
   const getPeriodData = (m) => {
     const dataMap = {
       'September': {
@@ -54,91 +97,78 @@ export default function Gstr3bDashboard({
         tile31: { igst: '1,342.37', cgst: '23,490.00', sgst: '23,490.00', cess: '0.00' },
         tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
         tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
+        tile4: { igst: '6,609.62', cgst: '6,709.21', sgst: '6,709.21', cess: '0.00' },
         tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' },
-        tile61: null
+        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' }
       },
       'August': {
         status: 'Not Filed',
         tile31: { igst: '1,342.37', cgst: '23,490.00', sgst: '23,490.00', cess: '0.00' },
         tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
         tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
+        tile4: { igst: '6,609.62', cgst: '6,709.21', sgst: '6,709.21', cess: '0.00' },
         tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' },
-        tile61: null
+        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' }
       },
-      'July': {
+      'October': {
         status: 'Not Filed',
         tile31: { igst: '1,342.37', cgst: '23,490.00', sgst: '23,490.00', cess: '0.00' },
         tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
         tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
+        tile4: { igst: '6,609.62', cgst: '6,709.21', sgst: '6,709.21', cess: '0.00' },
         tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' },
-        tile61: null
-      },
-      'June': {
-        status: 'Filed',
-        tile31: { igst: '7,862.87', cgst: '36,493.25', sgst: '36,493.25', cess: '0.00' },
-        tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '34,535.43', cgst: '3,557.22', sgst: '3,557.22', cess: '0.00' },
-        tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '784.64', sgst: '825.83', cess: '0.00' },
-        tile61: { balance: '0.00', cash: '40,811.00', credit: '41,649.00' }
-      },
-      'May': {
-        status: 'Filed',
-        tile31: { igst: '5,420.00', cgst: '28,100.00', sgst: '28,100.00', cess: '0.00' },
-        tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '22,150.00', cgst: '2,450.00', sgst: '2,450.00', cess: '0.00' },
-        tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile61: { balance: '0.00', cash: '31,800.00', credit: '27,050.00' }
-      },
-      'April': {
-        status: 'Filed',
-        tile31: { igst: '4,200.00', cgst: '22,400.00', sgst: '22,400.00', cess: '0.00' },
-        tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '18,900.00', cgst: '1,980.00', sgst: '1,980.00', cess: '0.00' },
-        tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile61: { balance: '0.00', cash: '25,800.00', credit: '22,860.00' }
+        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' }
       }
     };
     return dataMap[m] || dataMap['September'];
   };
 
   const returnData = getPeriodData(period);
-  const isNotFiled = returnData.status === 'Not Filed';
+  const computed2b = getGstr2bComputedData(normPeriod, gstin);
 
-  // File download simulation
-  const handleDownloadFiledReturn = () => {
-    const summaryText = `FORM GSTR-3B - FILED RETURN DETAILS\n` +
-      `GSTIN: ${gstin}\n` +
-      `Legal Name: ${legalName}\n` +
-      `Financial Year: ${financialYear}\n` +
-      `Return Period: ${period}\n` +
-      `Status: Filed\n` +
-      `Due Date: ${getDueDate(period)}\n\n` +
-      `3.1 Outward & Reverse Charge Supplies: IGST ₹${returnData.tile31.igst}, CGST ₹${returnData.tile31.cgst}, SGST ₹${returnData.tile31.sgst}\n` +
-      `4. Eligible ITC: IGST ₹${returnData.tile4.igst}, CGST ₹${returnData.tile4.cgst}, SGST ₹${returnData.tile4.sgst}\n` +
-      `5.1 Interest & Late Fee: CGST ₹${returnData.tile51.cgst}, SGST ₹${returnData.tile51.sgst}\n` +
-      `6.1 Payment of Tax: Cash ₹${returnData.tile61.cash}, Credit ₹${returnData.tile61.credit}\n`;
-
-    const blob = new Blob([summaryText], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `GSTR3B_Filed_${period}_${financialYear}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Dynamic Tile 4: Eligible ITC directly linked with GSTR-2B data
+  const dynamicTile4 = {
+    igst: reconData?.eligibleItcIgst != null 
+      ? formatAmount(reconData.eligibleItcIgst)
+      : (computed2b?.eligibleIgst != null 
+          ? formatAmount(computed2b.eligibleIgst) 
+          : returnData.tile4.igst),
+    cgst: reconData?.eligibleItcCgst != null 
+      ? formatAmount(reconData.eligibleItcCgst)
+      : (computed2b?.eligibleCgst != null 
+          ? formatAmount(computed2b.eligibleCgst) 
+          : returnData.tile4.cgst),
+    sgst: reconData?.eligibleItcSgst != null 
+      ? formatAmount(reconData.eligibleItcSgst)
+      : (computed2b?.eligibleSgst != null 
+          ? formatAmount(computed2b.eligibleSgst) 
+          : returnData.tile4.sgst),
+    cess: reconData?.eligibleItcCess != null 
+      ? formatAmount(reconData.eligibleItcCess)
+      : (computed2b?.eligibleCess != null 
+          ? formatAmount(computed2b.eligibleCess) 
+          : returnData.tile4.cess)
   };
 
+  // Dynamic Tile 3.1: Outward Tax Liability from GSTR-1
+  const dynamicTile31 = {
+    igst: outwardLiability 
+      ? formatAmount(outwardLiability.igst)
+      : returnData.tile31.igst,
+    cgst: outwardLiability 
+      ? formatAmount(outwardLiability.cgst)
+      : returnData.tile31.cgst,
+    sgst: outwardLiability 
+      ? formatAmount(outwardLiability.sgst)
+      : returnData.tile31.sgst,
+    cess: outwardLiability 
+      ? formatAmount(outwardLiability.cess)
+      : returnData.tile31.cess
+  };
+
+  const isNotFiled = returnData.status === 'Not Filed';
+
+  // File download handlers
   const handleDownloadDraft = () => {
     const draftText = `DRAFT FORM GSTR-3B\n` +
       `GSTIN: ${gstin}\n` +
@@ -147,7 +177,8 @@ export default function Gstr3bDashboard({
       `Return Period: ${period}\n` +
       `Status: Not Filed\n` +
       `Due Date: ${getDueDate(period)}\n\n` +
-      `3.1 Outward supplies: IGST ₹${returnData.tile31.igst}, CGST ₹${returnData.tile31.cgst}, SGST ₹${returnData.tile31.sgst}\n` +
+      `3.1 Outward supplies: IGST ₹${dynamicTile31.igst}, CGST ₹${dynamicTile31.cgst}, SGST ₹${dynamicTile31.sgst}\n` +
+      `4. Eligible ITC: IGST ₹${dynamicTile4.igst}, CGST ₹${dynamicTile4.cgst}, SGST ₹${dynamicTile4.sgst}\n` +
       `5.1 Interest & Late Fee: CGST ₹${returnData.tile51.cgst}, SGST ₹${returnData.tile51.sgst}\n`;
 
     const blob = new Blob([draftText], { type: 'text/plain' });
@@ -160,68 +191,22 @@ export default function Gstr3bDashboard({
   };
 
   const handleDownloadSystemGenerated = () => {
-    const systemText = `SYSTEM GENERATED SUMMARY FOR GSTR-3B\n` +
-      `GSTIN: ${gstin}\n` +
-      `Legal Name: ${legalName}\n` +
-      `Return Period: ${period} ${financialYear}\n\n` +
-      `Table 3.1 & 3.2 Liability: Generated from GSTR-1/1A (Filed: Yes)\n` +
-      `Table 3.1(d) Reverse Charge: Generated from GSTR-2B (Generated: Yes)\n` +
-      `Table 4 Eligible ITC: Generated from GSTR-2B (Generated: Yes)\n`;
-
-    const blob = new Blob([systemText], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `GSTR3B_SystemGenerated_${period}_${financialYear}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setShowSummaryModal(true);
   };
 
   return (
     <div style={{ backgroundColor: '#F8FAFC', minHeight: '88vh', paddingBottom: '60px' }}>
       <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '16px 24px' }}>
         
-        {/* Top Breadcrumb & Language Bar matching Image 3 */}
+        {/* Title Header Row matching User Image */}
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: '10px',
-          fontSize: '13px'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span 
-              onClick={() => onNavigate ? onNavigate('dashboard') : onBack()}
-              style={{ color: '#0284C7', cursor: 'pointer', fontWeight: 500 }}
-            >
-              Dashboard
-            </span>
-            <span style={{ color: '#94A3B8' }}>&gt;</span>
-            <span 
-              onClick={() => onNavigate ? onNavigate('file_returns') : onBack()}
-              style={{ color: '#0284C7', cursor: 'pointer', fontWeight: 500 }}
-            >
-              Returns
-            </span>
-            <span style={{ color: '#94A3B8' }}>&gt;</span>
-            <span style={{ color: '#334155', fontWeight: 600 }}>GSTR-3B</span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#334155', fontSize: '13px' }}>
-            <Globe size={15} color="#475569" />
-            <span>English</span>
-          </div>
-        </div>
-
-        {/* Title Header Row matching Image 3 */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '12px'
+          marginBottom: '14px'
         }}>
           <h2 style={{
-            fontSize: '16.5px',
+            fontSize: '18px',
             fontWeight: 700,
             color: '#1E293B',
             margin: 0
@@ -229,29 +214,43 @@ export default function Gstr3bDashboard({
             GSTR-3B - Monthly Return
           </h2>
 
-          <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span 
               onClick={() => setShowFacilitationModal(true)}
               style={{
                 fontSize: '13px',
                 color: '#2563EB',
                 cursor: 'pointer',
-                fontWeight: 500,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px'
+                fontWeight: 500
               }}
             >
-              <span>Facilitation in filing GSTR-3B</span>
-              <RotateCw size={13} color="#2563EB" />
+              Facilitation in filing GSTR-3B
             </span>
+            <button
+              type="button"
+              onClick={() => setShowFacilitationModal(true)}
+              style={{
+                backgroundColor: '#1E3A5F',
+                border: 'none',
+                borderRadius: '2px',
+                padding: '5px 7px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#FFFFFF'
+              }}
+              title="Facilitation in filing GSTR-3B"
+            >
+              <RotateCw size={13} color="#FFFFFF" />
+            </button>
           </div>
         </div>
 
-        {/* Taxpayer Information Card matching Image 3 */}
+        {/* Taxpayer Information Card matching User Image */}
         <div style={{
           backgroundColor: '#FFFFFF',
-          border: '1px solid #E2E8F0',
+          border: '1px solid #CBD5E1',
           padding: '14px 20px',
           marginBottom: '16px',
           borderRadius: '2px',
@@ -259,13 +258,13 @@ export default function Gstr3bDashboard({
         }}>
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gridTemplateColumns: 'repeat(3, 1fr)',
             gap: '8px 24px',
             fontSize: '12.5px',
             color: '#1E293B'
           }}>
             <div>
-              <div style={{ marginBottom: '6px' }}>
+              <div style={{ marginBottom: '8px' }}>
                 <span style={{ fontWeight: 600 }}>GSTIN - </span>
                 <span>{gstin}</span>
               </div>
@@ -276,7 +275,7 @@ export default function Gstr3bDashboard({
             </div>
 
             <div>
-              <div style={{ marginBottom: '6px' }}>
+              <div style={{ marginBottom: '8px' }}>
                 <span style={{ fontWeight: 600 }}>Legal Name - </span>
                 <span>{legalName}</span>
               </div>
@@ -287,7 +286,7 @@ export default function Gstr3bDashboard({
             </div>
 
             <div>
-              <div style={{ marginBottom: '6px' }}>
+              <div style={{ marginBottom: '8px' }}>
                 <span style={{ fontWeight: 600 }}>Status - </span>
                 <span>{returnData.status}</span>
               </div>
@@ -299,31 +298,29 @@ export default function Gstr3bDashboard({
           </div>
         </div>
 
-        {/* Help Notice Card matching Image 3 */}
-        {isNotFiled && (
-          <div style={{
-            backgroundColor: '#FFFDE7',
-            border: '1px solid #FEF08A',
-            borderRadius: '2px',
-            padding: '12px 18px',
-            marginBottom: '14px',
-            fontSize: '12.5px',
-            color: '#1E293B'
-          }}>
-            <div style={{ textAlign: 'center', fontWeight: 700, fontSize: '13px', marginBottom: '6px', color: '#1E293B' }}>
-              Help
-            </div>
-            <p style={{ margin: 0, lineHeight: 1.55, textAlign: 'left', color: '#334155' }}>
-              Please click on a box (tile) and enter relevant details therein. Save and click on the next box to enter relevant details. Once you have filled up the information relating to a tile, you will see gross (summary) figures on the tiles. You can view the preview by clicking on Preview button. You can click on Back button to go to previous screen anytime. Data saved by you will not be deleted.
-            </p>
+        {/* Help Notice Card matching User Image */}
+        <div style={{
+          backgroundColor: '#FFFBEB',
+          border: '1px solid #FDE68A',
+          borderRadius: '2px',
+          padding: '12px 18px',
+          marginBottom: '14px',
+          fontSize: '12.5px',
+          color: '#1E293B'
+        }}>
+          <div style={{ textAlign: 'center', fontWeight: 700, fontSize: '13.5px', marginBottom: '6px', color: '#1E293B' }}>
+            Help
           </div>
-        )}
+          <p style={{ margin: 0, lineHeight: 1.55, textAlign: 'left', color: '#1E293B' }}>
+            Please click on a box (tile) and enter relevant details therein. Save and click on the next box to enter relevant details. Once you have filled up the information relating to a tile, you will see gross (summary) figures on the tiles. You can view the preview by clicking on Preview button. You can click on Back button to go to previous screen anytime. Data saved by you will not be deleted.
+          </p>
+        </div>
 
-        {/* Green Last Save banner matching Image 3 */}
-        {isNotFiled && showSaveBanner && (
+        {/* Green Save Success banner matching User Image */}
+        {showSaveBanner && (
           <div style={{
-            backgroundColor: '#E8F5E9',
-            border: '1px solid #C8E6C9',
+            backgroundColor: '#DCFCE7',
+            border: '1px solid #86EFAC',
             borderRadius: '2px',
             padding: '10px 18px',
             marginBottom: '14px',
@@ -331,28 +328,29 @@ export default function Gstr3bDashboard({
             justifyContent: 'space-between',
             alignItems: 'center',
             fontSize: '12.5px',
-            color: '#2E7D32'
+            color: '#15803D'
           }}>
-            <span>Last Save request has been processed successfully.</span>
+            <span>GSTR3B details saved successfully.</span>
             <button
               type="button"
               onClick={() => setShowSaveBanner(false)}
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#2E7D32',
+                color: '#15803D',
                 cursor: 'pointer',
                 padding: '0 4px',
                 display: 'flex',
                 alignItems: 'center'
               }}
+              title="Dismiss"
             >
               <X size={15} />
             </button>
           </div>
         )}
 
-        {/* Helper Links Row matching Image 3 */}
+        {/* Helper Links Row matching User Image */}
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -396,24 +394,38 @@ export default function Gstr3bDashboard({
           </div>
         </div>
 
-        {/* 7 GSTR-3B Table Tiles Grid matching Image 3 */}
+        {/* 6 GSTR-3B Table Tiles Grid matching User Image */}
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: '18px',
+          gap: '16px',
           marginBottom: '20px'
         }}>
           {/* TILE 1: Table 3.1 Tax on outward and reverse charge inward supplies */}
-          <div style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #CBD5E1',
-            borderRadius: '2px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
+          <div 
+            onClick={() => setActiveTileDetail('3.1')}
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              cursor: 'pointer',
+              transition: 'box-shadow 0.15s, transform 0.15s'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.boxShadow = '0 4px 10px rgba(0,0,0,0.08)';
+              e.currentTarget.style.transform = 'translateY(-1px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'none';
+            }}
+            title="Click to view/enter details for Table 3.1"
+          >
             <div style={{
-              backgroundColor: '#133863',
+              backgroundColor: '#1E3A5F',
               color: '#FFFFFF',
               padding: '10px 14px',
               fontSize: '13px',
@@ -428,37 +440,51 @@ export default function Gstr3bDashboard({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Integrated Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile31.igst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile31.igst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Central Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile31.cgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile31.cgst}</div>
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>State/UT Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile31.sgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile31.sgst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>CESS (₹)</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile31.cess}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile31.cess}</div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* TILE 2: Table 3.1.1 Supplies notified under section 9(5) */}
-          <div style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #CBD5E1',
-            borderRadius: '2px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
+          {/* TILE 2: Table 3.1.1 Supplies notified under section 9(5) of the CGST Act, 2017 */}
+          <div 
+            onClick={() => setActiveTileDetail('3.1.1')}
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              cursor: 'pointer',
+              transition: 'box-shadow 0.15s, transform 0.15s'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.boxShadow = '0 4px 10px rgba(0,0,0,0.08)';
+              e.currentTarget.style.transform = 'translateY(-1px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'none';
+            }}
+            title="Click to view/enter details for Table 3.1.1"
+          >
             <div style={{
-              backgroundColor: '#133863',
+              backgroundColor: '#1E3A5F',
               color: '#FFFFFF',
               padding: '10px 14px',
               fontSize: '13px',
@@ -491,36 +517,33 @@ export default function Gstr3bDashboard({
                 </div>
               </div>
             </div>
-            {isNotFiled && (
-              <div style={{
-                backgroundColor: '#1E293B',
-                color: '#FFFFFF',
-                fontSize: '11px',
-                fontWeight: 600,
-                padding: '4px 8px',
-                textAlign: 'center',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '5px'
-              }}>
-                <span>Values of exempt, nil-rated and non-GST inward supplies</span>
-                <span style={{ fontSize: '9px' }}>&#9660;</span>
-              </div>
-            )}
           </div>
 
           {/* TILE 3: Table 3.2 Inter-state supplies */}
-          <div style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #CBD5E1',
-            borderRadius: '2px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
+          <div 
+            onClick={() => setActiveTileDetail('3.2')}
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              cursor: 'pointer',
+              transition: 'box-shadow 0.15s, transform 0.15s'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.boxShadow = '0 4px 10px rgba(0,0,0,0.08)';
+              e.currentTarget.style.transform = 'translateY(-1px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'none';
+            }}
+            title="Click to view/enter details for Table 3.2"
+          >
             <div style={{
-              backgroundColor: '#133863',
+              backgroundColor: '#1E3A5F',
               color: '#FFFFFF',
               padding: '10px 14px',
               fontSize: '13px',
@@ -546,16 +569,30 @@ export default function Gstr3bDashboard({
           </div>
 
           {/* TILE 4: Table 4. Eligible ITC */}
-          <div style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #CBD5E1',
-            borderRadius: '2px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
+          <div 
+            onClick={() => setActiveTileDetail('4')}
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              cursor: 'pointer',
+              transition: 'box-shadow 0.15s, transform 0.15s'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.boxShadow = '0 4px 10px rgba(0,0,0,0.08)';
+              e.currentTarget.style.transform = 'translateY(-1px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'none';
+            }}
+            title="Click to view/enter details for Table 4 (Eligible ITC)"
+          >
             <div style={{
-              backgroundColor: '#133863',
+              backgroundColor: '#1E3A5F',
               color: '#FFFFFF',
               padding: '10px 14px',
               fontSize: '13px',
@@ -570,37 +607,51 @@ export default function Gstr3bDashboard({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Integrated Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile4.igst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile4.igst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Central Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile4.cgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile4.cgst}</div>
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>State/UT Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile4.sgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile4.sgst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>CESS (₹)</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile4.cess}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile4.cess}</div>
                 </div>
               </div>
             </div>
           </div>
 
           {/* TILE 5: Table 5. Exempt, nil and Non GST inward supplies */}
-          <div style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #CBD5E1',
-            borderRadius: '2px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
+          <div 
+            onClick={() => setActiveTileDetail('5')}
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              cursor: 'pointer',
+              transition: 'box-shadow 0.15s, transform 0.15s'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.boxShadow = '0 4px 10px rgba(0,0,0,0.08)';
+              e.currentTarget.style.transform = 'translateY(-1px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'none';
+            }}
+            title="Click to view/enter details for Table 5"
+          >
             <div style={{
-              backgroundColor: '#133863',
+              backgroundColor: '#1E3A5F',
               color: '#FFFFFF',
               padding: '10px 14px',
               fontSize: '13px',
@@ -626,16 +677,30 @@ export default function Gstr3bDashboard({
           </div>
 
           {/* TILE 6: Table 5.1 Interest and Late fee for previous tax period */}
-          <div style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #CBD5E1',
-            borderRadius: '2px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
+          <div 
+            onClick={() => setActiveTileDetail('5.1')}
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              cursor: 'pointer',
+              transition: 'box-shadow 0.15s, transform 0.15s'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.boxShadow = '0 4px 10px rgba(0,0,0,0.08)';
+              e.currentTarget.style.transform = 'translateY(-1px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'none';
+            }}
+            title="Click to view/enter details for Table 5.1"
+          >
             <div style={{
-              backgroundColor: '#133863',
+              backgroundColor: '#1E3A5F',
               color: '#FFFFFF',
               padding: '10px 14px',
               fontSize: '13px',
@@ -669,53 +734,9 @@ export default function Gstr3bDashboard({
               </div>
             </div>
           </div>
-
-          {/* TILE 7: Table 6.1 Payment of tax (Only for Filed returns) */}
-          {!isNotFiled && returnData.tile61 && (
-            <div style={{
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #CBD5E1',
-              borderRadius: '2px',
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column'
-            }}>
-              <div style={{
-                backgroundColor: '#133863',
-                color: '#FFFFFF',
-                padding: '10px 14px',
-                fontSize: '13px',
-                fontWeight: 700,
-                minHeight: '44px',
-                display: 'flex',
-                alignItems: 'center'
-              }}>
-                6.1 Payment of tax
-              </div>
-              <div style={{ padding: '16px 14px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
-                  <div>
-                    <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Balance Liability</div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile61.balance}</div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Paid through Cash</div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile61.cash}</div>
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Paid through Credit</div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile61.credit}</div>
-                  </div>
-                  <div></div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Important Message Box matching Image 3 */}
+        {/* Important Message Box matching User Image */}
         <div style={{
           backgroundColor: '#FFFFFF',
           border: '1px solid #60A5FA',
@@ -737,7 +758,8 @@ export default function Gstr3bDashboard({
             padding: '14px 20px',
             fontSize: '12px',
             lineHeight: 1.65,
-            color: '#1E293B'
+            color: '#1E293B',
+            backgroundColor: '#F8FAFC'
           }}>
             <p style={{ margin: '0 0 6px 0', fontWeight: 600 }}>
               Once you have filled the relevant tables, please follow the following steps for filing:-
@@ -752,205 +774,120 @@ export default function Gstr3bDashboard({
           </div>
         </div>
 
-        {/* Action Buttons at Bottom matching Image 3 */}
-        {isNotFiled ? (
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '12px'
-          }}>
-            {/* Left Buttons matching Image 3 */}
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                type="button"
-                onClick={onBack}
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  color: '#1E293B',
-                  border: '1px solid #1E293B',
-                  padding: '7px 24px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  borderRadius: '2px',
-                  cursor: 'pointer'
-                }}
-              >
-                BACK
-              </button>
+        {/* Bottom Action Buttons matching User Image */}
+        <div style={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: '12px',
+          flexWrap: 'wrap',
+          marginBottom: '20px'
+        }}>
+          {/* BACK */}
+          <button
+            type="button"
+            onClick={onBack}
+            style={{
+              backgroundColor: '#FFFFFF',
+              color: '#1E293B',
+              border: '1px solid #1E293B',
+              padding: '8px 24px',
+              fontSize: '12px',
+              fontWeight: 700,
+              borderRadius: '2px',
+              cursor: 'pointer'
+            }}
+          >
+            BACK
+          </button>
 
-              <button
-                type="button"
-                onClick={handleDownloadSystemGenerated}
-                style={{
-                  backgroundColor: '#D9534F',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '7px 20px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  borderRadius: '2px',
-                  cursor: 'pointer'
-                }}
-                onMouseEnter={(e) => e.target.style.backgroundColor = '#C9302C'}
-                onMouseLeave={(e) => e.target.style.backgroundColor = '#D9534F'}
-              >
-                SYSTEM GENERATED GSTR-3B
-              </button>
-            </div>
+          {/* SYSTEM GENERATED GSTR-3B */}
+          <button
+            type="button"
+            onClick={handleDownloadSystemGenerated}
+            style={{
+              backgroundColor: '#D32F2F',
+              color: '#FFFFFF',
+              border: 'none',
+              padding: '8px 22px',
+              fontSize: '12px',
+              fontWeight: 700,
+              borderRadius: '2px',
+              cursor: 'pointer'
+            }}
+            onMouseEnter={(e) => e.target.style.backgroundColor = '#B71C1C'}
+            onMouseLeave={(e) => e.target.style.backgroundColor = '#D32F2F'}
+          >
+            SYSTEM GENERATED GSTR-3B
+          </button>
 
-            {/* Right Buttons matching Image 3 */}
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSaveBanner(true);
-                  alert('Last Save request has been processed successfully.');
-                }}
-                style={{
-                  backgroundColor: '#204982',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '7px 20px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  borderRadius: '2px',
-                  cursor: 'pointer'
-                }}
-                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-              >
-                SAVE GSTR3B
-              </button>
+          {/* SAVE GSTR3B */}
+          <button
+            type="button"
+            onClick={() => {
+              setShowSaveBanner(true);
+            }}
+            style={{
+              backgroundColor: '#1E3A5F',
+              color: '#FFFFFF',
+              border: 'none',
+              padding: '8px 22px',
+              fontSize: '12px',
+              fontWeight: 700,
+              borderRadius: '2px',
+              cursor: 'pointer'
+            }}
+            onMouseEnter={(e) => e.target.style.backgroundColor = '#132845'}
+            onMouseLeave={(e) => e.target.style.backgroundColor = '#1E3A5F'}
+          >
+            SAVE GSTR3B
+          </button>
 
-              <button
-                type="button"
-                onClick={handleDownloadDraft}
-                style={{
-                  backgroundColor: '#204982',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '7px 20px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  borderRadius: '2px',
-                  cursor: 'pointer'
-                }}
-                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-              >
-                PREVIEW DRAFT GSTR-3B
-              </button>
+          {/* PREVIEW DRAFT GSTR-3B */}
+          <button
+            type="button"
+            onClick={handleDownloadDraft}
+            style={{
+              backgroundColor: '#1E3A5F',
+              color: '#FFFFFF',
+              border: 'none',
+              padding: '8px 22px',
+              fontSize: '12px',
+              fontWeight: 700,
+              borderRadius: '2px',
+              cursor: 'pointer'
+            }}
+            onMouseEnter={(e) => e.target.style.backgroundColor = '#132845'}
+            onMouseLeave={(e) => e.target.style.backgroundColor = '#1E3A5F'}
+          >
+            PREVIEW DRAFT GSTR-3B
+          </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  alert('Proceeding to payment to offset your liabilities.');
-                }}
-                style={{
-                  backgroundColor: '#204982',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '7px 20px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  borderRadius: '2px',
-                  cursor: 'pointer'
-                }}
-                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-              >
-                PROCEED TO PAYMENT
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '12px',
-            flexWrap: 'wrap'
-          }}>
-            <button
-              type="button"
-              onClick={onBack}
-              style={{
-                backgroundColor: '#FFFFFF',
-                color: '#1E293B',
-                border: '1px solid #94A3B8',
-                padding: '8px 26px',
-                fontSize: '12px',
-                fontWeight: 700,
-                borderRadius: '2px',
-                cursor: 'pointer'
-              }}
-            >
-              BACK
-            </button>
-
-            <button
-              type="button"
-              disabled
-              style={{
-                backgroundColor: '#CBD5E1',
-                color: '#94A3B8',
-                border: 'none',
-                padding: '8px 24px',
-                fontSize: '12px',
-                fontWeight: 700,
-                borderRadius: '2px',
-                cursor: 'not-allowed'
-              }}
-            >
-              SAVE GSTR3B
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadFiledReturn}
-              style={{
-                backgroundColor: '#204982',
-                color: '#FFFFFF',
-                border: 'none',
-                padding: '8px 22px',
-                fontSize: '12px',
-                fontWeight: 700,
-                borderRadius: '2px',
-                cursor: 'pointer'
-              }}
-              onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-              onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-            >
-              DOWNLOAD FILED GSTR-3B
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadSystemGenerated}
-              style={{
-                backgroundColor: '#D9534F',
-                color: '#FFFFFF',
-                border: 'none',
-                padding: '8px 22px',
-                fontSize: '12px',
-                fontWeight: 700,
-                borderRadius: '2px',
-                cursor: 'pointer'
-              }}
-              onMouseEnter={(e) => e.target.style.backgroundColor = '#C9302C'}
-              onMouseLeave={(e) => e.target.style.backgroundColor = '#D9534F'}
-            >
-              SYSTEM GENERATED GSTR-3B
-            </button>
-          </div>
-        )}
+          {/* PROCEED TO PAYMENT */}
+          <button
+            type="button"
+            onClick={() => setShowPaymentModal(true)}
+            style={{
+              backgroundColor: '#1E3A5F',
+              color: '#FFFFFF',
+              border: 'none',
+              padding: '8px 22px',
+              fontSize: '12px',
+              fontWeight: 700,
+              borderRadius: '2px',
+              cursor: 'pointer'
+            }}
+            onMouseEnter={(e) => e.target.style.backgroundColor = '#132845'}
+            onMouseLeave={(e) => e.target.style.backgroundColor = '#1E3A5F'}
+          >
+            PROCEED TO PAYMENT
+          </button>
+        </div>
 
       </div>
 
       {/* ========================================================================= */}
-      {/* MODAL POPUP: System Generated Summary for GSTR-3B (Matching Image 2) */}
+      {/* MODAL POPUP: System Generated Summary for GSTR-3B */}
       {/* ========================================================================= */}
       {showSummaryModal && (
         <div style={{
@@ -976,7 +913,6 @@ export default function Gstr3bDashboard({
             boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.2)',
             animation: 'fadeIn 0.2s ease-out'
           }}>
-            {/* Modal Title matching Image 2 */}
             <h3 style={{
               fontSize: '14.5px',
               fontWeight: 600,
@@ -986,7 +922,6 @@ export default function Gstr3bDashboard({
               System generated summary for GSTR-3B:
             </h3>
 
-            {/* Modal Table matching Image 2 */}
             <div style={{
               border: '1px solid #CBD5E1',
               borderRadius: '2px',
@@ -1015,139 +950,67 @@ export default function Gstr3bDashboard({
                 </thead>
 
                 <tbody>
-                  {isNotFiled ? (
-                    <>
-                      {/* Row 1 matching Image 2 */}
-                      <tr style={{ borderBottom: '1px solid #CBD5E1' }}>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
-                          3.1(a, b, c, e), 3.1.1 and 3.2 Liability
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
-                          GSTR-1/1A
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Filed
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Yes
-                        </td>
-                        {/* Advisory rowSpan={3} matching Image 2 */}
-                        <td 
-                          rowSpan={3} 
-                          style={{ 
-                            padding: '16px 18px', 
-                            verticalAlign: 'top', 
-                            fontSize: '12px', 
-                            lineHeight: 1.55, 
-                            color: '#1E293B',
-                            textAlign: 'left'
-                          }}
-                        >
-                          System has generated summary of Table 3.1 (a, b, c, e), 3.1.1 and Table 3.2 of FORM GSTR-3B based on your GSTR-1/1A filed by you for the current tax period. System has not generated summary of Table 3.1(d) and Table 4 of FORM GSTR-3B based on your GSTR-2B, as the same is not yet generated for the current return period. To view the system generated details, you may click on System generated PDF button available in the GSTR-3B dashboard page. You may continue to save or file your FORM GSTR-3B. If error persists, quote error number &lt;RT-R2BR3B-1104&gt; when you contact customer care for quick resolution.
-                        </td>
-                      </tr>
+                  <tr style={{ borderBottom: '1px solid #CBD5E1' }}>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
+                      3.1(a, b, c, e), 3.1.1 and 3.2 Liability
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
+                      GSTR-1/1A
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
+                      Filed
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
+                      Yes
+                    </td>
+                    <td 
+                      rowSpan={3} 
+                      style={{ 
+                        padding: '16px 18px', 
+                        verticalAlign: 'top', 
+                        fontSize: '12px', 
+                        lineHeight: 1.55, 
+                        color: '#1E293B',
+                        textAlign: 'left'
+                      }}
+                    >
+                      System has generated summary of Table 3.1 (a, b, c, e), 3.1.1 and Table 3.2 of FORM GSTR-3B based on your GSTR-1/1A filed by you for the current tax period. System has auto-drafted summary of Table 3.1(d) and Table 4 of FORM GSTR-3B based on your GSTR-2B generated for the current return period. To view the system generated details, you may click on Preview Draft GSTR-3B button.
+                    </td>
+                  </tr>
 
-                      {/* Row 2 matching Image 2 */}
-                      <tr style={{ borderBottom: '1px solid #CBD5E1' }}>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
-                          3.1(d) Reverse Charge
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
-                          GSTR-2B
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#F8BBD0', color: '#1E293B' }}>
-                          Not Generated
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#F8BBD0', color: '#1E293B' }}>
-                          No
-                        </td>
-                      </tr>
+                  <tr style={{ borderBottom: '1px solid #CBD5E1' }}>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
+                      3.1(d) Reverse Charge
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
+                      GSTR-2B
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
+                      Generated
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
+                      Yes
+                    </td>
+                  </tr>
 
-                      {/* Row 3 matching Image 2 */}
-                      <tr>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
-                          4A(1, 3, 4, 5), 4D(2) Input Tax Credit
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
-                          GSTR-2B
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#F8BBD0', color: '#1E293B' }}>
-                          Not Generated
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#F8BBD0', color: '#1E293B' }}>
-                          No
-                        </td>
-                      </tr>
-                    </>
-                  ) : (
-                    <>
-                      {/* Row 1 for Filed returns */}
-                      <tr style={{ borderBottom: '1px solid #CBD5E1' }}>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
-                          3.1(a, b, c, e), 3.1.1 and 3.2 Liability
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
-                          GSTR-1/1A
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Filed
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Yes
-                        </td>
-                        <td 
-                          rowSpan={3} 
-                          style={{ 
-                            padding: '16px 18px', 
-                            verticalAlign: 'top', 
-                            fontSize: '12px', 
-                            lineHeight: 1.55, 
-                            color: '#1E293B',
-                            textAlign: 'left'
-                          }}
-                        >
-                          System has generated summary of Table 3.1 (a, b, c, e), 3.1.1 and Table 3.2 of FORM GSTR-3B based on your GSTR-1/1A filed by you for the current return period. System has generated summary of Table 3.1(d) and Table 4 of FORM GSTR-3B based on your GSTR-2B generated for the current return period. To view the system generated details, you may click on System generated PDF button available in the GSTR-3B dashboard page. You may continue to save or file your FORM GSTR-3B.
-                        </td>
-                      </tr>
-
-                      {/* Row 2 for Filed returns */}
-                      <tr style={{ borderBottom: '1px solid #CBD5E1' }}>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
-                          3.1(d) Reverse Charge
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
-                          GSTR-2B
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Generated
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Yes
-                        </td>
-                      </tr>
-
-                      {/* Row 3 for Filed returns */}
-                      <tr>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
-                          4A(1, 3, 4, 5), 4D(2) Input Tax Credit
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
-                          GSTR-2B
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Generated
-                        </td>
-                        <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
-                          Yes
-                        </td>
-                      </tr>
-                    </>
-                  )}
+                  <tr>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', lineHeight: 1.45, color: '#1E293B' }}>
+                      4A(1, 3, 4, 5), 4D(2) Input Tax Credit
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', color: '#1E293B' }}>
+                      GSTR-2B
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
+                      Generated
+                    </td>
+                    <td style={{ padding: '14px 12px', borderRight: '1px solid #CBD5E1', textAlign: 'center', backgroundColor: '#C8E6C9', color: '#1E293B' }}>
+                      Yes
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
 
-            {/* Close Button matching Image 2 */}
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 type="button"
@@ -1160,17 +1023,293 @@ export default function Gstr3bDashboard({
                   fontSize: '12px',
                   fontWeight: 700,
                   borderRadius: '2px',
-                  cursor: 'pointer',
-                  letterSpacing: '0.4px'
-                }}
-                onMouseEnter={(e) => {
-                  e.target.style.backgroundColor = '#F8FAFC';
-                }}
-                onMouseLeave={(e) => {
-                  e.target.style.backgroundColor = '#FFFFFF';
+                  cursor: 'pointer'
                 }}
               >
                 CLOSE
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: Tile Detail View / Editor */}
+      {/* ========================================================================= */}
+      {activeTileDetail && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #CBD5E1',
+            borderRadius: '2px',
+            width: '100%',
+            maxWidth: '850px',
+            maxHeight: '90vh',
+            overflowY: 'auto',
+            padding: '22px 24px',
+            boxShadow: '0 10px 25px rgba(0,0,0,0.2)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid #E2E8F0', paddingBottom: '10px' }}>
+              <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#1E3A5F', margin: 0 }}>
+                {activeTileDetail === '3.1' && '3.1 Details of Outward Supplies and inward supplies liable to reverse charge'}
+                {activeTileDetail === '3.1.1' && '3.1.1 Details of supplies notified under section 9(5) of the CGST Act, 2017'}
+                {activeTileDetail === '3.2' && '3.2 Inter-state supplies made to unregistered persons, composition dealers and UIN holders'}
+                {activeTileDetail === '4' && '4. Eligible Input Tax Credit (ITC)'}
+                {activeTileDetail === '5' && '5. Values of exempt, nil-rated and non-GST inward supplies'}
+                {activeTileDetail === '5.1' && '5.1 Interest and Late fee for previous tax period'}
+              </h3>
+              <button 
+                type="button" 
+                onClick={() => setActiveTileDetail(null)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Tile 4 Detail View */}
+            {activeTileDetail === '4' && (
+              <div style={{ fontSize: '12px', marginBottom: '20px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #CBD5E1' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#1E3A5F', color: '#FFF' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Details</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Integrated Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Central Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>State/UT Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Cess (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ backgroundColor: '#F8FAFC', fontWeight: 700 }}>
+                      <td colSpan={5} style={{ padding: '6px 10px' }}>(A) ITC Available (whether in full or part)</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(1) Import of goods</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(3) Inward supplies liable to reverse charge</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(4) Inward supplies from ISD</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: '#F0FDF4' }}>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px', fontWeight: 600 }}>(5) All other ITC (Auto-drafted from GSTR-2B)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.igst}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.cgst}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.sgst}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.cess}</td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#F8FAFC', fontWeight: 700 }}>
+                      <td colSpan={5} style={{ padding: '6px 10px' }}>(B) ITC Reversed</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(2) Others</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
+                      <td style={{ padding: '10px' }}>(C) Net ITC Available (A) - (B)</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile4.igst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile4.cgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile4.sgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile4.cess}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Tile 3.1 Detail View */}
+            {activeTileDetail === '3.1' && (
+              <div style={{ fontSize: '12px', marginBottom: '20px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #CBD5E1' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#1E3A5F', color: '#FFF' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Nature of Supplies</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Taxable Value (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Integrated Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Central Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>State/UT Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Cess (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: '#F0FDF4' }}>
+                      <td style={{ padding: '8px 10px' }}>(a) Outward taxable supplies (other than zero rated, nil rated and exempted)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>2,68,450.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.igst}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.cgst}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.sgst}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.cess}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(b) Outward taxable supplies (zero rated)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(d) Inward supplies (liable to reverse charge)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
+                      <td style={{ padding: '10px' }}>Total Tax Liability</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>2,68,450.00</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.igst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.cgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.sgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.cess}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Other detail views */}
+            {activeTileDetail !== '4' && activeTileDetail !== '3.1' && (
+              <div style={{ padding: '20px', backgroundColor: '#F8FAFC', borderRadius: '4px', textAlign: 'center', color: '#64748B', fontSize: '13px' }}>
+                No additional sub-records reported for Table {activeTileDetail} in the current return period.
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
+              <button
+                type="button"
+                onClick={() => setActiveTileDetail(null)}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  color: '#1E293B',
+                  border: '1px solid #1E293B',
+                  padding: '7px 20px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer'
+                }}
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTileDetail(null);
+                  setShowSaveBanner(true);
+                }}
+                style={{
+                  backgroundColor: '#1E3A5F',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 24px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer'
+                }}
+              >
+                CONFIRM
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: Proceed to Payment / Offset Liabilities */}
+      {/* ========================================================================= */}
+      {showPaymentModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.45)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: '4px',
+            width: '100%',
+            maxWidth: '620px',
+            padding: '22px 24px',
+            boxShadow: '0 10px 25px rgba(0,0,0,0.2)'
+          }}>
+            <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#1E3A5F', margin: '0 0 12px 0' }}>
+              Payment of Tax — Offset Liabilities
+            </h3>
+            <p style={{ fontSize: '13px', lineHeight: 1.6, color: '#475569', margin: '0 0 16px 0' }}>
+              Your output tax liability will be offset against eligible ITC from Electronic Credit Ledger. Any balance remaining will be paid via Electronic Cash Ledger.
+            </p>
+
+            <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', padding: '12px 16px', borderRadius: '4px', marginBottom: '18px', fontSize: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <span>Total Tax Liability:</span>
+                <span style={{ fontWeight: 700 }}>₹48,322.37</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', color: '#15803D' }}>
+                <span>Paid via ITC (Credit Ledger):</span>
+                <span style={{ fontWeight: 700 }}>₹{dynamicTile4.igst}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#1E293B', fontWeight: 700, borderTop: '1px solid #E2E8F0', paddingTop: '6px' }}>
+                <span>Net Cash Payable:</span>
+                <span style={{ color: '#2563EB' }}>₹41,712.75</span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button 
+                type="button" 
+                onClick={() => setShowPaymentModal(false)}
+                style={{ backgroundColor: '#FFF', color: '#1E293B', border: '1px solid #1E293B', padding: '6px 20px', borderRadius: '2px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
+              >
+                CANCEL
+              </button>
+              <button 
+                type="button" 
+                onClick={() => {
+                  setShowPaymentModal(false);
+                  alert('Tax liabilities offset successfully! GSTR-3B is ready for filing with DSC/EVC.');
+                }}
+                style={{ backgroundColor: '#1E3A5F', color: '#FFF', border: 'none', padding: '6px 24px', borderRadius: '2px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
+              >
+                SET-OFF LIABILITIES
               </button>
             </div>
           </div>
@@ -1210,7 +1349,7 @@ export default function Gstr3bDashboard({
               <button 
                 type="button" 
                 onClick={() => setShowFacilitationModal(false)}
-                style={{ backgroundColor: '#204982', color: '#FFF', border: 'none', padding: '6px 20px', borderRadius: '2px', cursor: 'pointer', fontWeight: 700 }}
+                style={{ backgroundColor: '#1E3A5F', color: '#FFF', border: 'none', padding: '6px 20px', borderRadius: '2px', cursor: 'pointer', fontWeight: 700 }}
               >
                 OK
               </button>
@@ -1252,7 +1391,7 @@ export default function Gstr3bDashboard({
               <button 
                 type="button" 
                 onClick={() => setShowHelpModal(false)}
-                style={{ backgroundColor: '#204982', color: '#FFF', border: 'none', padding: '6px 20px', borderRadius: '2px', cursor: 'pointer', fontWeight: 700 }}
+                style={{ backgroundColor: '#1E3A5F', color: '#FFF', border: 'none', padding: '6px 20px', borderRadius: '2px', cursor: 'pointer', fontWeight: 700 }}
               >
                 OK
               </button>

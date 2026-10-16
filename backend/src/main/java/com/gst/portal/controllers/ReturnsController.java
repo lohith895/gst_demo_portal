@@ -296,8 +296,9 @@ public class ReturnsController {
     @GetMapping("/gstr2b")
     public List<Invoice> getGstr2bInvoices(
             @RequestParam String gstin,
-            @RequestParam(required = false) String period) {
-        return returnsService.getInwardInvoices(gstin, period);
+            @RequestParam(required = false) String period,
+            @RequestParam(required = false) String table) {
+        return returnsService.getInwardInvoices(gstin, period, table);
     }
 
     @PostMapping("/ims/{invoiceId}/status")

@@ -154,7 +154,7 @@ export default function ReturnsModule({
         financialYear={fy}
         onBack={() => setSubTab('dashboard')}
         onNavigate={onNavigate}
-        initialShowSummaryModal={true}
+        initialShowSummaryModal={false}
       />
     );
   }
