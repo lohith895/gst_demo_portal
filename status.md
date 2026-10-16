@@ -83,11 +83,13 @@ Filing GSTR-1 for one company showed as filed for every company.
 ## 5. Open Items / Known Gaps
 
 1. ~~**Implicit GSTIN in `Gstr1IffDashboard` draft saves/deletes.**~~ ✅ **Done (16 Oct).** All 21 save/delete calls and the remaining 1-argument getters now pass `gstin` explicitly. The CDNR/B2CS effects re-run when the taxpayer changes and ignore other taxpayers' events.
-2. **GSTR-3B card in `FileReturnsDashboard`** is hardcoded. Q1/Q2 always show "Filed" and Q3 always shows a due date. It does not read filing status per GSTIN the way GSTR-1 now does.
-3. **GSTR-1 filing amounts are hardcoded** in `api.fileGstr1` (`200000` taxable, `36000` tax). They should come from the computed summary.
-4. **`ImsDashboard` compute** also marks `September` as computed when computing another period. Confirm this is intended.
-5. **Seeder log text** still says "all 3 taxpayers"; there are now 4. Cosmetic only.
-6. **Bundle size:** the main JS chunk is about 3 MB (Vite warns above 500 kB). Code-splitting is recommended.
+2. ~~**GSTR-1 : Remove Reset after Filing completion, When status is “Filed”.**~~ ✅ **Done (16 Oct).** `RESET` button on the main GSTR-1 dashboard is now conditionally rendered only when `!isFiledPeriod`. Once GSTR-1 is filed (Status: "Filed"), the `RESET` button is removed.
+3. ~~**GSTR-2B : PDF Download was working as Text File download.**~~ ✅ **Done (16 Oct).** Replaced plain text file export in `Gstr2bDashboard.jsx` with an authentic, multi-section Form GSTR-2B PDF generated via `jsPDF` containing Taxpayer Profile, Part A (ITC Available), Part B (ITC Not Available / Ineligible), and B2B Inward Supply Invoices.
+4. **GSTR-3B card in `FileReturnsDashboard`** is hardcoded. Q1/Q2 always show "Filed" and Q3 always shows a due date. It does not read filing status per GSTIN the way GSTR-1 now does.
+5. **GSTR-1 filing amounts are hardcoded** in `api.fileGstr1` (`200000` taxable, `36000` tax). They should come from the computed summary.
+6. **`ImsDashboard` compute** also marks `September` as computed when computing another period. Confirm this is intended.
+7. **Seeder log text** still says "all 3 taxpayers"; there are now 4. Cosmetic only.
+8. **Bundle size:** the main JS chunk is about 3 MB (Vite warns above 500 kB). Code-splitting is recommended.
 
 ---
 

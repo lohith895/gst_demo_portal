@@ -11312,62 +11312,64 @@ export default function Gstr1IffDashboard({
               DOWNLOAD DETAILS FROM E-INVOICES (EXCEL)
             </button>
 
-            <button
-              type="button"
-              onClick={async () => {
-                if (window.confirm(`Do you want to reset all draft and saved data for ${displayPeriodName(period)}? All tile records will become 0.`)) {
-                  // 1. Immediately reset all component states to zero/empty
-                  setUserInvoices([]);
-                  setB2clInvoices([]);
-                  setExportInvoices([]);
-                  setB2csRecords([]);
-                  setCdnrNotes([]);
-                  setCdnurNotes([]);
-                  setAdvanceTaxRecords([]);
-                  setAdvanceAdjustments([]);
-                  setHsnRecords([]);
-                  setDocRowsByCategory({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [], 10: [], 11: [], 12: [] });
-                  setNilValues({
-                    intraRegNil: '0.00', intraRegEx: '0.00', intraRegNon: '0.00',
-                    intraUnregNil: '0.00', intraUnregEx: '0.00', intraUnregNon: '0.00',
-                    interRegNil: '0.00', interRegEx: '0.00', interRegNon: '0.00',
-                    interUnregNil: '0.00', interUnregEx: '0.00', interUnregNon: '0.00'
-                  });
-                  setIsFiledPeriod(false);
-                  setSummaryGenerated(false);
+            {!isFiledPeriod && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (window.confirm(`Do you want to reset all draft and saved data for ${displayPeriodName(period)}? All tile records will become 0.`)) {
+                    // 1. Immediately reset all component states to zero/empty
+                    setUserInvoices([]);
+                    setB2clInvoices([]);
+                    setExportInvoices([]);
+                    setB2csRecords([]);
+                    setCdnrNotes([]);
+                    setCdnurNotes([]);
+                    setAdvanceTaxRecords([]);
+                    setAdvanceAdjustments([]);
+                    setHsnRecords([]);
+                    setDocRowsByCategory({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [], 10: [], 11: [], 12: [] });
+                    setNilValues({
+                      intraRegNil: '0.00', intraRegEx: '0.00', intraRegNon: '0.00',
+                      intraUnregNil: '0.00', intraUnregEx: '0.00', intraUnregNon: '0.00',
+                      interRegNil: '0.00', interRegEx: '0.00', interRegNon: '0.00',
+                      interUnregNil: '0.00', interUnregEx: '0.00', interUnregNon: '0.00'
+                    });
+                    setIsFiledPeriod(false);
+                    setSummaryGenerated(false);
 
-                  // 2. Clear all persistent localStorage for this period and set permanent reset marker
-                  resetAllGstr1PeriodData(period, gstin);
+                    // 2. Clear all persistent localStorage for this period and set permanent reset marker
+                    resetAllGstr1PeriodData(period, gstin);
 
-                  // 3. Clear database records from MongoDB backend
-                  try {
-                    const periodCode = getMonthCode(period);
-                    await api.resetGstr1(gstin, periodCode).catch(() => {});
-                    await api.resetGstr1(gstin, period).catch(() => {});
-                  } catch (err) {
-                    console.warn('Backend reset sync error:', err.message);
+                    // 3. Clear database records from MongoDB backend
+                    try {
+                      const periodCode = getMonthCode(period);
+                      await api.resetGstr1(gstin, periodCode).catch(() => {});
+                      await api.resetGstr1(gstin, period).catch(() => {});
+                    } catch (err) {
+                      console.warn('Backend reset sync error:', err.message);
+                    }
+
+                    setRefreshToast(`GSTR-1 for ${displayPeriodName(period)} has been reset successfully. All records are 0.`);
+                    setTimeout(() => setRefreshToast(''), 3500);
                   }
-
-                  setRefreshToast(`GSTR-1 for ${displayPeriodName(period)} has been reset successfully. All records are 0.`);
-                  setTimeout(() => setRefreshToast(''), 3500);
-                }
-              }}
-              style={{
-                backgroundColor: '#204982',
-                color: '#FFFFFF',
-                border: 'none',
-                padding: '7px 22px',
-                fontSize: '12px',
-                fontWeight: 700,
-                borderRadius: '2px',
-                cursor: 'pointer',
-                transition: 'background-color 0.15s ease'
-              }}
-              onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-              onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-            >
-              RESET
-            </button>
+                }}
+                style={{
+                  backgroundColor: '#204982',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 22px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.15s ease'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+              >
+                RESET
+              </button>
+            )}
 
             <button
               type="button"

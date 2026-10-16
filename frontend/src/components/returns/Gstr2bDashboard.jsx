@@ -24,6 +24,7 @@ import {
   normalizeMonthName,
   getMonthCode
 } from '../../services/returnsFilingState';
+import { jsPDF } from 'jspdf';
 
 export default function Gstr2bDashboard({
   currentTaxpayer,
@@ -292,23 +293,340 @@ export default function Gstr2bDashboard({
   };
 
   const handleDownloadPdf = () => {
-    const summaryText = `FORM GSTR-2B AUTO-DRAFTED ITC STATEMENT\n` +
-      `GSTIN: ${gstin}\n` +
-      `Legal Name: ${legalName}\n` +
-      `Return Period: ${period} ${financialYear}\n` +
-      `Generation Date: ${getGenerationDate()}\n\n` +
-      `PART A: ITC Available\n` +
-      `All other ITC - Supplies from registered persons: IGST ₹${formatAmount(effectiveEligibleIgst)}, CGST ₹${formatAmount(effectiveEligibleCgst)}, SGST ₹${formatAmount(effectiveEligibleSgst)}, CESS ₹0.00\n` +
-      `Others (Credit Notes Net Off): IGST ₹${formatAmount(effectivePartBOthersIgst)}, CGST ₹0.00, SGST ₹0.00, CESS ₹0.00\n` +
-      `Total Net Eligible ITC: IGST ₹${formatAmount(effectiveTotalEligibleIgst)}, CGST ₹${formatAmount(effectiveEligibleCgst)}, SGST ₹${formatAmount(effectiveEligibleSgst)}\n`;
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth(); // 210
+      const pageHeight = doc.internal.pageSize.getHeight(); // 297
+      const margin = 12;
+      const contentWidth = pageWidth - (margin * 2); // 186
+      let currentY = 14;
 
-    const blob = new Blob([summaryText], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `GSTR2B_Summary_${period}_${financialYear}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+      const drawHeader = () => {
+        // Top banner matching GST Portal theme
+        doc.setFillColor(32, 73, 130);
+        doc.rect(0, 0, pageWidth, 20, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.text('FORM GSTR-2B', pageWidth / 2, 8.5, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.text('[See Rule 60(7)] - Auto-drafted ITC Statement', pageWidth / 2, 14.5, { align: 'center' });
+        doc.setTextColor(0, 0, 0);
+      };
+
+      const addFooter = (pageNo, totalPages) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(120, 120, 120);
+        doc.setDrawColor(210, 215, 220);
+        doc.line(margin, pageHeight - 9, pageWidth - margin, pageHeight - 9);
+        doc.text('Goods and Services Tax Portal • Auto-drafted ITC Statement (Form GSTR-2B)', margin, pageHeight - 5);
+        doc.text(`Page ${pageNo} of ${totalPages}`, pageWidth - margin, pageHeight - 5, { align: 'right' });
+      };
+
+      drawHeader();
+      currentY = 25;
+
+      // Sub-header details
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(7.5);
+      doc.setTextColor(90, 100, 110);
+      doc.text('(Auto drafted from GSTR-1, GSTR-5, GSTR-6 and import data filed by suppliers)', pageWidth / 2, currentY, { align: 'center' });
+      currentY += 5;
+
+      // Taxpayer Profile Box
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(margin, currentY, contentWidth, 23, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(30, 41, 59);
+
+      // Row 1
+      doc.text('1. GSTIN:', margin + 3, currentY + 5.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(gstin, margin + 22, currentY + 5.5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('2. Legal Name:', margin + 68, currentY + 5.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(legalName.length > 30 ? legalName.substring(0, 30) + '...' : legalName, margin + 92, currentY + 5.5);
+
+      // Row 2
+      doc.setFont('helvetica', 'bold');
+      doc.text('3. Trade Name:', margin + 3, currentY + 12);
+      doc.setFont('helvetica', 'normal');
+      doc.text(tradeName.length > 28 ? tradeName.substring(0, 28) + '...' : tradeName, margin + 25, currentY + 12);
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('4. Financial Year:', margin + 68, currentY + 12);
+      doc.setFont('helvetica', 'normal');
+      doc.text(financialYear, margin + 95, currentY + 12);
+
+      // Row 3
+      doc.setFont('helvetica', 'bold');
+      doc.text('5. Tax Period:', margin + 3, currentY + 18.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`${period} ${financialYear}`, margin + 25, currentY + 18.5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('6. Date of Generation:', margin + 68, currentY + 18.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(getGenerationDate(), margin + 101, currentY + 18.5);
+
+      currentY += 28;
+
+      // Section: PART A - ITC Available
+      doc.setFillColor(0, 191, 165); // Teal header
+      doc.rect(margin, currentY, contentWidth, 6, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text('PART A: ITC Available as on generation date', margin + 3, currentY + 4.2);
+      currentY += 6;
+
+      // Table Header
+      const colW = [86, 25, 25, 25, 25]; // total 186
+      const drawTableHead = (y) => {
+        doc.setFillColor(235, 241, 248);
+        doc.setDrawColor(203, 213, 225);
+        doc.rect(margin, y, contentWidth, 7, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(30, 41, 59);
+
+        let cx = margin;
+        doc.text('Heading / Credit Category', cx + 2, y + 4.8);
+        cx += colW[0];
+        doc.text('Integrated (₹)', cx + colW[1] - 2, y + 4.8, { align: 'right' });
+        cx += colW[1];
+        doc.text('Central (₹)', cx + colW[2] - 2, y + 4.8, { align: 'right' });
+        cx += colW[2];
+        doc.text('State/UT (₹)', cx + colW[3] - 2, y + 4.8, { align: 'right' });
+        cx += colW[3];
+        doc.text('Cess (₹)', cx + colW[4] - 2, y + 4.8, { align: 'right' });
+      };
+
+      drawTableHead(currentY);
+      currentY += 7;
+
+      const partARows = [
+        ['I. All other ITC - Supplies from registered persons (B2B, SEZ)', formatAmount(effectiveEligibleIgst), formatAmount(effectiveEligibleCgst), formatAmount(effectiveEligibleSgst), formatAmount(effectiveEligibleCess)],
+        ['II. Inward supplies from Input Service Distributor (ISD)', '0.00', '0.00', '0.00', '0.00'],
+        ['III. Inward supplies liable for reverse charge', '0.00', '0.00', '0.00', '0.00'],
+        ['IV. Import of Goods from SEZ / Overseas on Bill of Entry', '0.00', '0.00', '0.00', '0.00'],
+        ['V. Others (Credit Notes Net Off / Amendments)', formatAmount(effectivePartBOthersIgst), '0.00', '0.00', '0.00']
+      ];
+
+      partARows.forEach((r, idx) => {
+        const bg = idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
+        doc.setFillColor(bg[0], bg[1], bg[2]);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(margin, currentY, contentWidth, 6, 'FD');
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(30, 41, 59);
+
+        let cx = margin;
+        doc.text(r[0], cx + 2, currentY + 4.2);
+        cx += colW[0];
+        doc.text(r[1], cx + colW[1] - 2, currentY + 4.2, { align: 'right' });
+        cx += colW[1];
+        doc.text(r[2], cx + colW[2] - 2, currentY + 4.2, { align: 'right' });
+        cx += colW[2];
+        doc.text(r[3], cx + colW[3] - 2, currentY + 4.2, { align: 'right' });
+        cx += colW[3];
+        doc.text(r[4], cx + colW[4] - 2, currentY + 4.2, { align: 'right' });
+
+        currentY += 6;
+      });
+
+      // Part A Total
+      doc.setFillColor(224, 238, 250);
+      doc.setDrawColor(180, 205, 230);
+      doc.rect(margin, currentY, contentWidth, 6.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+
+      let cxA = margin;
+      doc.text('Sub-total: Net Eligible ITC (Part A)', cxA + 2, currentY + 4.5);
+      cxA += colW[0];
+      doc.text(formatAmount(effectiveTotalEligibleIgst), cxA + colW[1] - 2, currentY + 4.5, { align: 'right' });
+      cxA += colW[1];
+      doc.text(formatAmount(effectiveEligibleCgst), cxA + colW[2] - 2, currentY + 4.5, { align: 'right' });
+      cxA += colW[2];
+      doc.text(formatAmount(effectiveEligibleSgst), cxA + colW[3] - 2, currentY + 4.5, { align: 'right' });
+      cxA += colW[3];
+      doc.text(formatAmount(effectiveEligibleCess), cxA + colW[4] - 2, currentY + 4.5, { align: 'right' });
+
+      currentY += 10;
+
+      // Section: PART B - ITC Not Available
+      doc.setFillColor(239, 68, 68); // Red header
+      doc.rect(margin, currentY, contentWidth, 6, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text('PART B: ITC Not Available (Ineligible / Rejected Invoices)', margin + 3, currentY + 4.2);
+      currentY += 6;
+
+      drawTableHead(currentY);
+      currentY += 7;
+
+      const partBRows = [
+        ['I. All other ITC - Supplies from registered persons (Ineligible / Rejected)', formatAmount(effectiveIneligibleIgst), formatAmount(effectiveIneligibleCgst), formatAmount(effectiveIneligibleSgst), formatAmount(effectiveIneligibleCess)],
+        ['II. Inward supplies from Input Service Distributor (ISD)', '0.00', '0.00', '0.00', '0.00']
+      ];
+
+      partBRows.forEach((r, idx) => {
+        const bg = idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
+        doc.setFillColor(bg[0], bg[1], bg[2]);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(margin, currentY, contentWidth, 6, 'FD');
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(30, 41, 59);
+
+        let cx = margin;
+        doc.text(r[0], cx + 2, currentY + 4.2);
+        cx += colW[0];
+        doc.text(r[1], cx + colW[1] - 2, currentY + 4.2, { align: 'right' });
+        cx += colW[1];
+        doc.text(r[2], cx + colW[2] - 2, currentY + 4.2, { align: 'right' });
+        cx += colW[2];
+        doc.text(r[3], cx + colW[3] - 2, currentY + 4.2, { align: 'right' });
+        cx += colW[3];
+        doc.text(r[4], cx + colW[4] - 2, currentY + 4.2, { align: 'right' });
+
+        currentY += 6;
+      });
+
+      // Part B Total
+      doc.setFillColor(254, 242, 242);
+      doc.setDrawColor(254, 202, 202);
+      doc.rect(margin, currentY, contentWidth, 6.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(153, 27, 27);
+
+      let cxB = margin;
+      doc.text('Sub-total: Ineligible ITC (Part B)', cxB + 2, currentY + 4.5);
+      cxB += colW[0];
+      doc.text(formatAmount(effectiveIneligibleIgst), cxB + colW[1] - 2, currentY + 4.5, { align: 'right' });
+      cxB += colW[1];
+      doc.text(formatAmount(effectiveIneligibleCgst), cxB + colW[2] - 2, currentY + 4.5, { align: 'right' });
+      cxB += colW[2];
+      doc.text(formatAmount(effectiveIneligibleSgst), cxB + colW[3] - 2, currentY + 4.5, { align: 'right' });
+      cxB += colW[3];
+      doc.text(formatAmount(effectiveIneligibleCess), cxB + colW[4] - 2, currentY + 4.5, { align: 'right' });
+
+      currentY += 10;
+
+      // Section: B2B Invoices Itemized Details
+      if (invoicesData && invoicesData.length > 0) {
+        const invCols = [8, 34, 42, 26, 18, 20, 20, 18]; // total 186
+
+        const drawInvoiceTableHeader = (y) => {
+          doc.setFillColor(32, 73, 130);
+          doc.rect(margin, y, contentWidth, 6, 'F');
+          doc.setTextColor(255, 255, 255);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8);
+          doc.text(`DETAILS OF INWARD SUPPLIES (B2B INVOICES) - Total: ${invoicesData.length} records`, margin + 3, y + 4.2);
+
+          y += 6;
+          doc.setFillColor(235, 241, 248);
+          doc.setDrawColor(203, 213, 225);
+          doc.rect(margin, y, contentWidth, 6.5, 'FD');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7);
+          doc.setTextColor(30, 41, 59);
+
+          let cx = margin;
+          doc.text('#', cx + 2, y + 4.5);
+          cx += invCols[0];
+          doc.text('Supplier GSTIN', cx + 2, y + 4.5);
+          cx += invCols[1];
+          doc.text('Supplier Name', cx + 2, y + 4.5);
+          cx += invCols[2];
+          doc.text('Invoice No', cx + 2, y + 4.5);
+          cx += invCols[3];
+          doc.text('Date', cx + 2, y + 4.5);
+          cx += invCols[4];
+          doc.text('Value (₹)', cx + invCols[5] - 2, y + 4.5, { align: 'right' });
+          cx += invCols[5];
+          doc.text('IGST (₹)', cx + invCols[6] - 2, y + 4.5, { align: 'right' });
+          cx += invCols[6];
+          doc.text('CGST/SGST (₹)', cx + invCols[7] - 2, y + 4.5, { align: 'right' });
+
+          return y + 6.5;
+        };
+
+        if (currentY > 210) {
+          doc.addPage();
+          drawHeader();
+          currentY = 26;
+        }
+
+        currentY = drawInvoiceTableHeader(currentY);
+
+        invoicesData.forEach((inv, index) => {
+          if (currentY > 275) {
+            doc.addPage();
+            drawHeader();
+            currentY = drawInvoiceTableHeader(24);
+          }
+
+          const bg = index % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
+          doc.setFillColor(bg[0], bg[1], bg[2]);
+          doc.setDrawColor(226, 232, 240);
+          doc.rect(margin, currentY, contentWidth, 5.5, 'FD');
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(6.5);
+          doc.setTextColor(30, 41, 59);
+
+          let cx = margin;
+          doc.text(String(inv.sNo || index + 1), cx + 2, currentY + 3.8);
+          cx += invCols[0];
+          doc.text(String(inv.gstin || ''), cx + 2, currentY + 3.8);
+          cx += invCols[1];
+          const nameStr = String(inv.name || 'Supplier');
+          doc.text(nameStr.length > 24 ? nameStr.substring(0, 24) + '...' : nameStr, cx + 2, currentY + 3.8);
+          cx += invCols[2];
+          const invNoStr = String(inv.invNo || '');
+          doc.text(invNoStr.length > 16 ? invNoStr.substring(0, 16) + '...' : invNoStr, cx + 2, currentY + 3.8);
+          cx += invCols[3];
+          doc.text(String(inv.date || ''), cx + 2, currentY + 3.8);
+          cx += invCols[4];
+          doc.text(formatAmount(inv.val), cx + invCols[5] - 2, currentY + 3.8, { align: 'right' });
+          cx += invCols[5];
+          doc.text(formatAmount(inv.igst), cx + invCols[6] - 2, currentY + 3.8, { align: 'right' });
+          cx += invCols[6];
+          const taxCgSg = Number(inv.cgst || 0) > 0 ? formatAmount(inv.cgst) : '0.00';
+          doc.text(taxCgSg, cx + invCols[7] - 2, currentY + 3.8, { align: 'right' });
+
+          currentY += 5.5;
+        });
+      }
+
+      // Add page numbers on all pages
+      const totalPages = doc.internal.getNumberOfPages();
+      for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        addFooter(p, totalPages);
+      }
+
+      doc.save(`GSTR2B_Summary_${gstin}_${period}_${financialYear}.pdf`);
+    } catch (err) {
+      console.error('Error generating GSTR-2B PDF:', err);
+      alert('Failed to generate GSTR-2B PDF. Please try again.');
+    }
   };
 
   return (
