@@ -211,7 +211,9 @@ export default function App() {
           <ReturnsModule 
             currentTaxpayer={currentTaxpayer} 
             onNavigate={handleNavigate} 
-            initialSubTab={navigationParams.subTab || 'dashboard'} 
+            initialSubTab={navigationParams?.subTab || 'dashboard'} 
+            initialPeriod={navigationParams?.period || null}
+            initialQuarter={navigationParams?.quarter || null}
           />
         )}
 
@@ -235,7 +237,9 @@ export default function App() {
             currentTaxpayer={currentTaxpayer} 
             onNavigate={handleNavigate} 
             initialView={navigationParams?.initialView || 'inward_supplies'}
+            period={navigationParams?.period || 'September'}
             onOpenInwardOnline={() => handleNavigate('returns', { subTab: 'ims' })}
+            onOpenGstr2b={(p) => handleNavigate('returns', { subTab: 'gstr2b', period: p || 'September', quarter: 'Quarter 2 (Jul - Sep)' })}
           />
         )}
 

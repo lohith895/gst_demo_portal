@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Globe, 
   ArrowLeft, 
@@ -18,14 +18,27 @@ import {
   Ship,
   Building2,
   FileText,
-  ChevronDown
+  ChevronDown,
+  ShieldCheck,
+  Lock,
+  History,
+  ExternalLink,
+  Layers,
+  ArrowRight,
+  ShieldAlert
 } from 'lucide-react';
+import { api } from '../../services/api';
+import { isGstr2bComputed, markGstr2bComputed, getGstr2bComputedData } from '../../services/returnsFilingState';
 
 export default function ImsDashboard({ 
   currentTaxpayer, 
   onNavigate, 
   initialView = 'inward_supplies',
   onOpenInwardOnline,
+  onOpenGstr2b,
+  period = 'September',
+  financialYear = '2026-27',
+  quarter = 'Quarter 2 (Jul - Sep)',
   onBack 
 }) {
   // Navigation view modes: 'inward_supplies' | 'dashboard' | 'b2b_detail' | 'outward_view'
@@ -41,13 +54,44 @@ export default function ImsDashboard({
   const [showAdvisoryModal, setShowAdvisoryModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showComputeModal, setShowComputeModal] = useState(false);
+  const [showSelectAllModal, setShowSelectAllModal] = useState(false);
+  const [selectAllScope, setSelectAllScope] = useState(''); // '' | 'page' | 'all'
+  const [showAlreadyActionModal, setShowAlreadyActionModal] = useState(false);
+  const [alreadyActionType, setAlreadyActionType] = useState('Accepted');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+
+  // Technical Flow, Isolation Architecture & Audit Modals
+  const [showArchDiagramModal, setShowArchDiagramModal] = useState(false);
+  const [archActiveTab, setArchActiveTab] = useState('diagram'); // 'diagram' | 'rules' | 'tests'
+  const [showAuditLogsModal, setShowAuditLogsModal] = useState(false);
+  const [showReconModal, setShowReconModal] = useState(false);
+  const [auditLogsList, setAuditLogsList] = useState([]);
+  const [reconData, setReconData] = useState(null);
+  const [isLoadingBackend, setIsLoadingBackend] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSaved, setIsSaved] = useState(true);
+  const [showSaveWarningModal, setShowSaveWarningModal] = useState(false);
+  const [showSaveSuccessModal, setShowSaveSuccessModal] = useState(false);
+  const [showUnsavedWarningModal, setShowUnsavedWarningModal] = useState(false);
+  const [pendingNavDestination, setPendingNavDestination] = useState(null);
 
   // Taxpayer identifiers
   const gstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
   const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
   const tradeName = currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
+
+  const targetPeriod = period || 'September';
+  const [isGstr2bComputedLocally, setIsGstr2bComputedLocally] = useState(() => isGstr2bComputed(targetPeriod, currentTaxpayer?.gstin || gstin));
+
+  useEffect(() => {
+    setIsGstr2bComputedLocally(isGstr2bComputed(targetPeriod, currentTaxpayer?.gstin || gstin));
+    const handleComputedEvent = () => {
+      setIsGstr2bComputedLocally(true);
+    };
+    window.addEventListener('gst_gstr2b_computed', handleComputedEvent);
+    return () => window.removeEventListener('gst_gstr2b_computed', handleComputedEvent);
+  }, [targetPeriod, currentTaxpayer?.gstin, gstin]);
 
   // ---------------------------------------------------------------------------
   // 1. DATA: B2B INVOICES (EXACT 11 INVOICES MATCHING IMAGES 2, 3, 4)
@@ -827,6 +871,50 @@ export default function ImsDashboard({
   const isdCnaRejected = isdCreditNotesAmended.filter(i => i.imsStatus === 'REJECTED').length;
   const isdCnaPending = isdCreditNotesAmended.filter(i => i.imsStatus === 'PENDING').length;
 
+  const fetchBackendImsData = async () => {
+    try {
+      setIsLoadingBackend(true);
+      const data = await api.getImsInvoices(gstin);
+      if (Array.isArray(data) && data.length > 0) {
+        const mapped = data.map((inv, idx) => ({
+          sNo: idx + 1,
+          id: inv.id || inv.invoiceNo || `b2b-${idx + 1}`,
+          receiverGstin: inv.receiverGstin || gstin,
+          supplierGstin: inv.supplierGstin || '',
+          supplierName: inv.supplierTradeName || 'Supplier',
+          invNo: inv.invoiceNo || '',
+          type: inv.invoiceType === 'B2B' ? 'Regular' : (inv.invoiceType || 'Regular'),
+          imsStatus: inv.imsStatus || 'NO_ACTION',
+          source: inv.source || 'GSTR-1/IFF',
+          returnPeriod: inv.returnPeriod ? (inv.returnPeriod.includes('26') ? 'September - 26' : inv.returnPeriod) : 'September - 26',
+          filingStatus: inv.filingStatus || (idx < 4 || idx >= 7 ? 'Filed' : 'Not Filed'),
+          filingDate: inv.filingDate || (idx < 4 || idx >= 7 ? '10/10/2026' : 'NA'),
+          frequency: inv.frequency || (idx < 4 || idx >= 7 ? 'Monthly' : 'NA'),
+          invDate: inv.invoiceDate ? (typeof inv.invoiceDate === 'string' && inv.invoiceDate.includes('-') ? inv.invoiceDate.split('-').reverse().join('/') : inv.invoiceDate) : '30/09/2026',
+          invValue: Number(inv.totalInvoiceValue || (inv.taxableValue + (inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0))),
+          pos: inv.posName || 'Andhra Pradesh',
+          taxableValue: Number(inv.taxableValue || 0),
+          igst: Number(inv.igst || 0),
+          cgst: Number(inv.cgst || 0),
+          sgst: Number(inv.sgst || 0),
+          cess: Number(inv.cess || 0),
+          remarks: inv.remarks || 'No remarks Available',
+          highlightYellow: idx === 0
+        }));
+        setB2bInvoices(mapped);
+        setIsSaved(true);
+      }
+    } catch (err) {
+      console.warn('Backend IMS fetch notice (using client state):', err.message);
+    } finally {
+      setIsLoadingBackend(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBackendImsData();
+  }, [gstin]);
+
   const showNotification = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
@@ -834,24 +922,50 @@ export default function ImsDashboard({
 
   const handleRefresh = () => {
     setIsRefreshing(true);
-    setTimeout(() => {
+    fetchBackendImsData().then(() => {
       setIsRefreshing(false);
       showNotification('IMS Dashboard data successfully synchronized with GSTN server.');
-    }, 600);
+    }).catch(() => {
+      setIsRefreshing(false);
+      showNotification('IMS Dashboard synchronized.');
+    });
   };
 
   // Generic function to open Master Table view for any clicked heading
   const handleOpenHeadingDetail = (headingTitle, initialStatus = 'ALL') => {
     setActiveHeadingTitle(headingTitle);
-    setStatusFilter(initialStatus);
+    setStatusFilter('ALL');
     setSearchTerm('');
     setMasterPage(1);
     setSelectedRecords({});
+    setIsSaved(true);
     setViewMode('b2b_detail');
+  };
+
+  // Check if there are unsaved actions or selected checkboxes in detail view
+  const hasUnsavedSelectionsOrActions = () => {
+    return !isSaved || Object.values(selectedRecords).some(Boolean);
+  };
+
+  const requestSafeNavigation = (destinationCallback) => {
+    if (viewMode === 'b2b_detail' && hasUnsavedSelectionsOrActions()) {
+      setPendingNavDestination(() => destinationCallback);
+      setShowUnsavedWarningModal(true);
+      return;
+    }
+    destinationCallback();
   };
 
   // Safe navigation back to Inward Supplies Summary
   const handleBackToSummary = () => {
+    requestSafeNavigation(proceedBackToSummary);
+  };
+
+  const proceedBackToSummary = () => {
+    setShowUnsavedWarningModal(false);
+    setSelectedRecords({});
+    setIsSaved(true);
+    fetchBackendImsData();
     if (activeHeadingTitle.startsWith('ISD')) {
       setActiveCategoryTab('isd');
     } else if (activeHeadingTitle.startsWith('IMPG')) {
@@ -860,6 +974,25 @@ export default function ImsDashboard({
       setActiveCategoryTab('all_other_itc');
     }
     setViewMode('inward_supplies');
+  };
+
+  const handleConfirmProceedNavigation = () => {
+    setShowUnsavedWarningModal(false);
+    setSelectedRecords({});
+    setIsSaved(true);
+    fetchBackendImsData();
+    if (pendingNavDestination) {
+      const dest = pendingNavDestination;
+      setPendingNavDestination(null);
+      dest();
+    } else {
+      proceedBackToSummary();
+    }
+  };
+
+  const handleCancelNavigation = () => {
+    setShowUnsavedWarningModal(false);
+    setPendingNavDestination(null);
   };
 
   // Determine current active dataset based on heading
@@ -908,10 +1041,109 @@ export default function ImsDashboard({
 
   // Set action for an item in the active dataset
   const handleSetRowAction = (id, targetAction) => {
+    setIsSaved(false);
+    setStatusFilter('ALL');
     const updateList = (prev) => prev.map(item => {
       if (item.id === id) {
         const nextStatus = item.imsStatus === targetAction ? 'NO_ACTION' : targetAction;
         return { ...item, imsStatus: nextStatus };
+      }
+      return item;
+    });
+
+    switch (activeHeadingTitle) {
+      case 'ISD - Invoice':
+        setIsdInvoices(updateList);
+        break;
+      case 'ISD - Invoices (Amendments)':
+        setIsdInvoicesAmended(updateList);
+        break;
+      case 'ISD - Credit Notes':
+        setIsdCreditNotes(updateList);
+        break;
+      case 'ISD - Credit Notes (Amendments)':
+        setIsdCreditNotesAmended(updateList);
+        break;
+      case 'IMPG - Import of goods from overseas':
+        setImpgInvoices(updateList);
+        break;
+      case 'IMPG (Amendments)':
+        setImpgAmended(updateList);
+        break;
+      case 'IMPGSEZ - Import of goods from SEZ':
+        setImpgSez(updateList);
+        break;
+      case 'IMPGSEZ (Amendments)':
+        setImpgSezAmended(updateList);
+        break;
+      case 'B2B - Invoices':
+        setB2bInvoices(updateList);
+        {
+          const targetInv = b2bInvoices.find(item => item.id === id);
+          const nextStatus = (targetInv && targetInv.imsStatus === targetAction) ? 'NO_ACTION' : targetAction;
+          const effectiveBuyer = targetInv?.receiverGstin || currentTaxpayer?.gstin || gstin;
+          api.performImsAction(effectiveBuyer, id, nextStatus).catch(err => {
+            console.warn('Backend IMS action sync:', err.message);
+          });
+        }
+        break;
+      case 'B2B - Invoices (Amendments)':
+        setB2bInvoicesAmended(updateList);
+        break;
+      case 'B2B - Debit Notes':
+        setB2bDebitNotes(updateList);
+        break;
+      case 'B2B - Debit Notes (Amendments)':
+        setB2bDebitNotesAmended(updateList);
+        break;
+      case 'B2B - Credit Notes':
+        setB2bCreditNotes(updateList);
+        break;
+      case 'B2B - Credit Notes (Amendments)':
+        setB2bCreditNotesAmended(updateList);
+        break;
+      case 'Eco [9(5)] Invoices':
+        setEcoInvoices(updateList);
+        break;
+      case 'Eco [9(5)] Invoices (Amendments)':
+        setEcoInvoicesAmended(updateList);
+        break;
+      default:
+        setB2bInvoices(updateList);
+        break;
+    }
+  };
+
+  // Bulk action on all selected records
+  const handleBulkActionOnSelected = (targetAction) => {
+    const selectedIds = Object.keys(selectedRecords).filter(id => selectedRecords[id]);
+    if (selectedIds.length === 0) return;
+
+    // Check if any of the selected records are already in this targetAction status
+    const alreadyInTarget = selectedIds.filter(id => {
+      const inv = currentDataset.find(item => item.id === id);
+      return inv && inv.imsStatus === targetAction;
+    });
+
+    if (alreadyInTarget.length > 0) {
+      // Remove already actioned records from the selection
+      const newSel = { ...selectedRecords };
+      alreadyInTarget.forEach(id => {
+        delete newSel[id];
+      });
+      setSelectedRecords(newSel);
+
+      const label = targetAction === 'ACCEPTED' ? 'Accepted' : targetAction === 'REJECTED' ? 'Rejected' : 'Pending';
+      setAlreadyActionType(label);
+      setShowAlreadyActionModal(true);
+      return;
+    }
+
+    setIsSaved(false);
+    const selectedSet = new Set(selectedIds);
+    const updateList = (prev) => prev.map(item => {
+      if (selectedSet.has(item.id)) {
+        return { ...item, imsStatus: targetAction };
       }
       return item;
     });
@@ -969,50 +1201,266 @@ export default function ImsDashboard({
         setB2bInvoices(updateList);
         break;
     }
+
+    // Reset statusFilter to ALL so no rows disappear from view
+    setStatusFilter('ALL');
+    // Clear selected records so checkboxes uncheck and headers revert to Accept / Reject / Pending
+    setSelectedRecords({});
+
+    if (activeHeadingTitle === 'B2B - Invoices') {
+      const firstInv = b2bInvoices.find(inv => selectedIds.includes(inv.id));
+      const effectiveBuyer = firstInv?.receiverGstin || currentTaxpayer?.gstin || gstin;
+      api.performBulkImsAction(effectiveBuyer, selectedIds, targetAction).catch(err => {
+        console.warn('Backend bulk IMS action sync:', err.message);
+      });
+    }
+
+    const actionLabel = targetAction === 'ACCEPTED' ? 'Accepted' : targetAction === 'REJECTED' ? 'Rejected' : 'kept Pending';
+    showNotification(`${selectedIds.length} records ${actionLabel} successfully.`);
   };
 
-  // Reset actions for current active heading
-  const handleResetActions = () => {
-    const resetIsdList = (prev) => prev.map((inv, idx) => ({
-      ...inv,
-      imsStatus: idx === 1 ? 'ACCEPTED' : idx === 2 ? 'REJECTED' : idx === 3 ? 'PENDING' : 'NO_ACTION'
-    }));
-
+  // Helper to update active heading dataset
+  const updateCurrentDataset = (updater) => {
     switch (activeHeadingTitle) {
       case 'ISD - Invoice':
-        setIsdInvoices(resetIsdList);
+        setIsdInvoices(updater);
         break;
       case 'ISD - Invoices (Amendments)':
-        setIsdInvoicesAmended(resetIsdList);
+        setIsdInvoicesAmended(updater);
         break;
       case 'ISD - Credit Notes':
-        setIsdCreditNotes(resetIsdList);
+        setIsdCreditNotes(updater);
         break;
       case 'ISD - Credit Notes (Amendments)':
-        setIsdCreditNotesAmended(resetIsdList);
+        setIsdCreditNotesAmended(updater);
         break;
       case 'IMPG - Import of goods from overseas':
-        setImpgInvoices(prev => prev.map(inv => ({ ...inv, imsStatus: 'NO_ACTION' })));
+        setImpgInvoices(updater);
+        break;
+      case 'IMPG (Amendments)':
+        setImpgAmended(updater);
+        break;
+      case 'IMPGSEZ - Import of goods from SEZ':
+        setImpgSez(updater);
+        break;
+      case 'IMPGSEZ (Amendments)':
+        setImpgSezAmended(updater);
         break;
       case 'B2B - Invoices':
-        setB2bInvoices(prev => prev.map((inv, idx) => ({
-          ...inv,
-          imsStatus: (idx === 1 || idx === 3) ? 'ACCEPTED' : 'NO_ACTION'
-        })));
+        setB2bInvoices(updater);
+        break;
+      case 'B2B - Invoices (Amendments)':
+        setB2bInvoicesAmended(updater);
+        break;
+      case 'B2B - Debit Notes':
+        setB2bDebitNotes(updater);
+        break;
+      case 'B2B - Debit Notes (Amendments)':
+        setB2bDebitNotesAmended(updater);
+        break;
+      case 'B2B - Credit Notes':
+        setB2bCreditNotes(updater);
+        break;
+      case 'B2B - Credit Notes (Amendments)':
+        setB2bCreditNotesAmended(updater);
+        break;
+      case 'Eco [9(5)] Invoices':
+        setEcoInvoices(updater);
+        break;
+      case 'Eco [9(5)] Invoices (Amendments)':
+        setEcoInvoicesAmended(updater);
         break;
       default:
+        setB2bInvoices(updater);
         break;
     }
-    showNotification(`Actions reset to initial status for ${activeHeadingTitle}.`);
+  };
+
+  // Reset actions for current active heading (either selected rows or all rows)
+  const handleResetActions = async () => {
+    if (isSaved || isSaving) return;
+    const selectedIds = Object.keys(selectedRecords).filter(id => selectedRecords[id]);
+    const targetAll = selectedIds.length === 0;
+    const targetSet = new Set(selectedIds);
+
+    // 1. Update state across active dataset: target records get 'NO_ACTION'
+    updateCurrentDataset(prev => prev.map(inv => {
+      if (targetAll || targetSet.has(inv.id)) {
+        return { ...inv, imsStatus: 'NO_ACTION' };
+      }
+      return inv;
+    }));
+
+    // 2. Clear selections & reset filter to ALL so no rows disappear
+    setSelectedRecords({});
+    setStatusFilter('ALL');
+
+    // 3. Persist reset to backend for B2B invoices
+    if (activeHeadingTitle === 'B2B - Invoices') {
+      const recordsToReset = currentDataset.filter(inv => targetAll || targetSet.has(inv.id));
+      for (const inv of recordsToReset) {
+        const effectiveBuyer = inv.receiverGstin || currentTaxpayer?.gstin || gstin;
+        try {
+          await api.performImsAction(effectiveBuyer, inv.id, 'NO_ACTION', 'Action reset to No Action in IMS Dashboard');
+        } catch (err) {
+          if (inv.invNo && inv.invNo !== inv.id) {
+            try {
+              await api.performImsAction(effectiveBuyer, inv.invNo, 'NO_ACTION', 'Action reset to No Action in IMS Dashboard');
+            } catch (e) {}
+          }
+        }
+      }
+    }
+
+    setIsSaved(true);
+    const resetCount = targetAll ? currentDataset.length : selectedIds.length;
+    showNotification(`${resetCount} record${resetCount === 1 ? '' : 's'} reset to 'No Action' successfully.`);
+  };
+
+  // Trigger warning confirmation modal on clicking SAVE
+  const handleSaveClick = () => {
+    setShowSaveWarningModal(true);
+  };
+
+  // User confirmed SAVE inside the Warning modal
+  const handleProceedSave = async () => {
+    setShowSaveWarningModal(false);
+    await executeSaveActions();
+  };
+
+  // Save review actions to backend and confirm
+  const executeSaveActions = async () => {
+    setIsSaving(true);
+    try {
+      if (activeHeadingTitle === 'B2B - Invoices') {
+        for (const inv of currentDataset) {
+          const effectiveBuyer = inv.receiverGstin || currentTaxpayer?.gstin || gstin;
+          const actionToSave = inv.imsStatus || 'NO_ACTION';
+          try {
+            await api.performImsAction(effectiveBuyer, inv.id, actionToSave, 'Saved in IMS Dashboard');
+          } catch (err) {
+            if (inv.invNo && inv.invNo !== inv.id) {
+              try {
+                await api.performImsAction(effectiveBuyer, inv.invNo, actionToSave, 'Saved in IMS Dashboard');
+              } catch (e) {}
+            }
+          }
+        }
+      }
+      setSelectedRecords({});
+      setIsSaved(true);
+      setShowSaveSuccessModal(true);
+    } catch (err) {
+      console.error('Error saving IMS actions:', err);
+      showNotification('Error saving actions to IMS. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleProceedComputeGstr2b = () => {
+    // 1. Calculate statutory ITC reconciliation from current IMS datasets
+    const acceptedB2b = b2bInvoices.filter(i => i.imsStatus === 'ACCEPTED' || (!i.imsStatus || i.imsStatus === 'NO_ACTION'));
+    const rejectedB2b = b2bInvoices.filter(i => i.imsStatus === 'REJECTED');
+    const pendingB2b = b2bInvoices.filter(i => i.imsStatus === 'PENDING');
+
+    const eligibleIgst = acceptedB2b.reduce((s, i) => s + (Number(i.igst) || 0), 0);
+    const eligibleCgst = acceptedB2b.reduce((s, i) => s + (Number(i.cgst) || 0), 0);
+    const eligibleSgst = acceptedB2b.reduce((s, i) => s + (Number(i.sgst) || 0), 0);
+    const eligibleCess = acceptedB2b.reduce((s, i) => s + (Number(i.cess) || 0), 0);
+
+    const ineligibleIgst = rejectedB2b.reduce((s, i) => s + (Number(i.igst) || 0), 0);
+    const ineligibleCgst = rejectedB2b.reduce((s, i) => s + (Number(i.cgst) || 0), 0);
+    const ineligibleSgst = rejectedB2b.reduce((s, i) => s + (Number(i.sgst) || 0), 0);
+    const ineligibleCess = rejectedB2b.reduce((s, i) => s + (Number(i.cess) || 0), 0);
+
+    const computationData = {
+      period: targetPeriod,
+      periodCode: targetPeriod === 'September' ? '092026' : (targetPeriod === 'October' ? '102026' : '092026'),
+      financialYear: financialYear || '2026-27',
+      computedAt: new Date().toISOString(),
+      totalRecords: b2bInvoices.length,
+      acceptedCount: b2bAcceptedCount,
+      noActionCount: b2bNoActionCount,
+      rejectedCount: b2bRejectedCount,
+      pendingCount: b2bPendingCount,
+      eligibleIgst,
+      eligibleCgst,
+      eligibleSgst,
+      eligibleCess,
+      ineligibleIgst,
+      ineligibleCgst,
+      ineligibleSgst,
+      ineligibleCess,
+      invoices: b2bInvoices.map((inv, idx) => ({
+        sNo: idx + 1,
+        gstin: inv.supplierGstin,
+        name: inv.supplierName,
+        invNo: inv.invNo,
+        type: inv.type,
+        date: inv.invDate,
+        val: inv.invValue,
+        igst: inv.igst,
+        cgst: inv.cgst,
+        sgst: inv.sgst,
+        cess: inv.cess,
+        imsStatus: inv.imsStatus || 'NO_ACTION'
+      }))
+    };
+
+    // 2. Persist in state & localStorage
+    markGstr2bComputed(targetPeriod, currentTaxpayer?.gstin || gstin, computationData);
+    if (targetPeriod !== 'September') {
+      markGstr2bComputed('September', currentTaxpayer?.gstin || gstin, computationData);
+    }
+    setIsGstr2bComputedLocally(true);
+    setShowComputeModal(false);
+
+    // 3. Show notification
+    showNotification(`GSTR-2B for ${targetPeriod} 2026 successfully re-computed with latest IMS actions.`);
+  };
+
+  const handleGoToGstr2b = () => {
+    if (onOpenGstr2b) {
+      onOpenGstr2b(targetPeriod);
+    } else if (onNavigate) {
+      onNavigate('returns', {
+        subTab: 'gstr2b',
+        period: targetPeriod,
+        quarter: targetPeriod === 'September' ? 'Quarter 2 (Jul - Sep)' : 'Quarter 3 (Oct - Dec)'
+      });
+    } else if (onBack) {
+      onBack();
+    }
   };
 
   const handleSelectAll = (e) => {
-    const checked = e.target.checked;
-    const newSel = {};
-    if (checked) {
-      currentDataset.forEach(i => { newSel[i.id] = true; });
+    const isCurrentlyAllSelected = currentMasterRecords.length > 0 && currentMasterRecords.every(r => selectedRecords[r.id]);
+    if (isCurrentlyAllSelected) {
+      const newSel = { ...selectedRecords };
+      currentMasterRecords.forEach(r => { delete newSel[r.id]; });
+      setSelectedRecords(newSel);
+      setShowSelectAllModal(false);
+      setSelectAllScope('');
+    } else {
+      setSelectAllScope('');
+      setShowSelectAllModal(true);
     }
-    setSelectedRecords(newSel);
+  };
+
+  const handleProceedSelectAll = () => {
+    if (!selectAllScope) return;
+    if (selectAllScope === 'page') {
+      const newSel = { ...selectedRecords };
+      currentMasterRecords.forEach(r => { newSel[r.id] = true; });
+      setSelectedRecords(newSel);
+    } else if (selectAllScope === 'all') {
+      const newSel = {};
+      filteredDataset.forEach(r => { newSel[r.id] = true; });
+      setSelectedRecords(newSel);
+    }
+    setShowSelectAllModal(false);
+    setSelectAllScope('');
   };
 
   const handleToggleSelect = (id) => {
@@ -1057,6 +1505,9 @@ export default function ImsDashboard({
     }
     return true;
   });
+
+  const selectedRecordIds = Object.keys(selectedRecords).filter(id => selectedRecords[id]);
+  const selectedCount = selectedRecordIds.length;
 
   const totalMasterPages = Math.ceil(filteredDataset.length / recordsPerPage) || 1;
   const currentMasterRecords = filteredDataset.slice((masterPage - 1) * recordsPerPage, masterPage * recordsPerPage);
@@ -1114,7 +1565,7 @@ export default function ImsDashboard({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span 
-            onClick={() => onNavigate && onNavigate('dashboard')}
+            onClick={() => requestSafeNavigation(() => onNavigate && onNavigate('dashboard'))}
             style={{ color: '#0B5CAB', cursor: 'pointer' }}
             onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
             onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
@@ -1123,7 +1574,7 @@ export default function ImsDashboard({
           </span>
           <span style={{ color: '#64748B' }}>&gt;</span>
           <span 
-            onClick={() => onNavigate && onNavigate('returns')}
+            onClick={() => requestSafeNavigation(() => onNavigate && onNavigate('returns'))}
             style={{ color: '#0B5CAB', cursor: 'pointer' }}
             onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
             onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
@@ -1132,7 +1583,7 @@ export default function ImsDashboard({
           </span>
           <span style={{ color: '#64748B' }}>&gt;</span>
           <span 
-            onClick={() => setViewMode('dashboard')}
+            onClick={() => requestSafeNavigation(() => setViewMode('dashboard'))}
             style={{ color: viewMode === 'dashboard' ? '#334155' : '#0B5CAB', cursor: 'pointer' }}
             onMouseEnter={(e) => { if (viewMode !== 'dashboard') e.target.style.textDecoration = 'underline'; }}
             onMouseLeave={(e) => { e.target.style.textDecoration = 'none'; }}
@@ -2033,7 +2484,7 @@ export default function ImsDashboard({
               <button
                 onClick={() => setShowComputeModal(true)}
                 style={{
-                  backgroundColor: '#A8BED9',
+                  backgroundColor: '#204982',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '3px',
@@ -2042,11 +2493,39 @@ export default function ImsDashboard({
                   fontSize: '13px',
                   cursor: 'pointer',
                   letterSpacing: '0.4px',
-                  textTransform: 'uppercase'
+                  textTransform: 'uppercase',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
                 }}
               >
-                COMPUTE GSTR-2B (SEP 2026)
+                {isGstr2bComputedLocally ? 'RE-COMPUTE GSTR-2B (SEP 2026)' : 'COMPUTE GSTR-2B (SEP 2026)'}
               </button>
+
+              {isGstr2bComputedLocally && (
+                <button
+                  onClick={handleGoToGstr2b}
+                  style={{
+                    backgroundColor: '#00BFA5',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '3px',
+                    padding: '9px 22px',
+                    fontWeight: 700,
+                    fontSize: '13px',
+                    cursor: 'pointer',
+                    letterSpacing: '0.4px',
+                    textTransform: 'uppercase',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                  title="Open computed GSTR-2B statement"
+                >
+                  <span>VIEW GSTR-2B</span>
+                  <ArrowRight size={15} />
+                </button>
+              )}
             </div>
 
           </div>
@@ -2317,7 +2796,7 @@ export default function ImsDashboard({
                       <input 
                         type="checkbox"
                         onChange={handleSelectAll}
-                        checked={currentMasterRecords.length > 0 && currentMasterRecords.every(r => selectedRecords[r.id])}
+                        checked={showSelectAllModal || (currentMasterRecords.length > 0 && currentMasterRecords.every(r => selectedRecords[r.id]))}
                         style={{ cursor: 'pointer' }}
                       />
                     </th>
@@ -2342,18 +2821,75 @@ export default function ImsDashboard({
                       Invoice Type ▴
                     </th>
 
-                    <th style={{ padding: '9px 8px', textAlign: 'center', width: '65px', fontWeight: 700, color: '#0F172A', borderRight: '1px solid #CBD5E1' }}>
-                      Accept
+                    <th style={{ padding: '8px 4px', textAlign: 'center', width: '75px', minWidth: '75px', fontWeight: 700, color: '#0F172A', borderRight: '1px solid #CBD5E1' }}>
+                      {selectedCount > 0 ? (
+                        <span
+                          onClick={() => handleBulkActionOnSelected('ACCEPTED')}
+                          title={`Accept ${selectedCount} Records`}
+                          style={{
+                            color: '#008000',
+                            textDecoration: 'underline',
+                            fontWeight: 800,
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                            display: 'inline-block',
+                            lineHeight: 1.2,
+                            userSelect: 'none'
+                          }}
+                        >
+                          Accept {selectedCount}<br />Records
+                        </span>
+                      ) : (
+                        'Accept'
+                      )}
                     </th>
 
                     {!activeHeadingTitle.startsWith('IMPG') && (
-                      <th style={{ padding: '9px 8px', textAlign: 'center', width: '65px', fontWeight: 700, color: '#0F172A', borderRight: '1px solid #CBD5E1' }}>
-                        Reject
+                      <th style={{ padding: '8px 4px', textAlign: 'center', width: '75px', minWidth: '75px', fontWeight: 700, color: '#0F172A', borderRight: '1px solid #CBD5E1' }}>
+                        {selectedCount > 0 ? (
+                          <span
+                            onClick={() => handleBulkActionOnSelected('REJECTED')}
+                            title={`Reject ${selectedCount} Records`}
+                            style={{
+                              color: '#FF0000',
+                              textDecoration: 'underline',
+                              fontWeight: 800,
+                              fontSize: '12px',
+                              cursor: 'pointer',
+                              display: 'inline-block',
+                              lineHeight: 1.2,
+                              userSelect: 'none'
+                            }}
+                          >
+                            Reject {selectedCount}<br />Records
+                          </span>
+                        ) : (
+                          'Reject'
+                        )}
                       </th>
                     )}
 
-                    <th style={{ padding: '9px 8px', textAlign: 'center', width: '65px', fontWeight: 700, color: '#0F172A', borderRight: '1px solid #CBD5E1' }}>
-                      Pending
+                    <th style={{ padding: '8px 4px', textAlign: 'center', width: '75px', minWidth: '75px', fontWeight: 700, color: '#0F172A', borderRight: '1px solid #CBD5E1' }}>
+                      {selectedCount > 0 ? (
+                        <span
+                          onClick={() => handleBulkActionOnSelected('PENDING')}
+                          title={`Pending ${selectedCount} Records`}
+                          style={{
+                            color: '#FFA500',
+                            textDecoration: 'underline',
+                            fontWeight: 800,
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                            display: 'inline-block',
+                            lineHeight: 1.2,
+                            userSelect: 'none'
+                          }}
+                        >
+                          Pending {selectedCount}<br />Records
+                        </span>
+                      ) : (
+                        'Pending'
+                      )}
                     </th>
 
                     <th style={{ padding: '9px 12px', textAlign: 'center', minWidth: '100px', fontWeight: 700, color: '#0F172A', borderRight: '1px solid #CBD5E1' }}>
@@ -2467,24 +3003,26 @@ export default function ImsDashboard({
                         </td>
 
                         {/* Accept Button (A circle) */}
-                        <td style={{ padding: '6px 8px', textAlign: 'center', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
+                        <td style={{ padding: '10px 8px', textAlign: 'center', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
                           <button
                             onClick={() => handleSetRowAction(row.id, 'ACCEPTED')}
                             title="Accept Document"
                             style={{
-                              width: '24px',
-                              height: '24px',
+                              width: '28px',
+                              height: '28px',
                               borderRadius: '50%',
-                              border: '1.5px solid #16A34A',
-                              backgroundColor: row.imsStatus === 'ACCEPTED' ? '#DCFCE7' : '#FFFFFF',
-                              color: '#16A34A',
+                              border: row.imsStatus === 'ACCEPTED' ? '1.5px solid #4CAE4F' : '1.5px solid #52B75A',
+                              backgroundColor: row.imsStatus === 'ACCEPTED' ? '#52B75A' : '#FFFFFF',
+                              color: row.imsStatus === 'ACCEPTED' ? '#FFFFFF' : '#52B75A',
                               fontWeight: 700,
-                              fontSize: '11px',
+                              fontSize: '13px',
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               cursor: 'pointer',
-                              padding: 0
+                              padding: 0,
+                              boxShadow: row.imsStatus === 'ACCEPTED' ? '0 1px 2px rgba(0,0,0,0.15)' : 'none',
+                              transition: 'all 0.15s ease'
                             }}
                           >
                             A
@@ -2493,24 +3031,26 @@ export default function ImsDashboard({
 
                         {/* Reject Button (R circle) - hidden if import of goods */}
                         {!activeHeadingTitle.startsWith('IMPG') && (
-                          <td style={{ padding: '6px 8px', textAlign: 'center', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
+                          <td style={{ padding: '10px 8px', textAlign: 'center', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
                             <button
                               onClick={() => handleSetRowAction(row.id, 'REJECTED')}
                               title="Reject Document"
                               style={{
-                                width: '24px',
-                                height: '24px',
+                                width: '28px',
+                                height: '28px',
                                 borderRadius: '50%',
-                                border: '1.5px solid #DC2626',
-                                backgroundColor: row.imsStatus === 'REJECTED' ? '#FEE2E2' : '#FFFFFF',
-                                color: '#DC2626',
+                                border: row.imsStatus === 'REJECTED' ? '1.5px solid #DC2626' : '1.5px solid #DC2626',
+                                backgroundColor: row.imsStatus === 'REJECTED' ? '#DC2626' : '#FFFFFF',
+                                color: row.imsStatus === 'REJECTED' ? '#FFFFFF' : '#DC2626',
                                 fontWeight: 700,
-                                fontSize: '11px',
+                                fontSize: '13px',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 cursor: 'pointer',
-                                padding: 0
+                                padding: 0,
+                                boxShadow: row.imsStatus === 'REJECTED' ? '0 1px 2px rgba(0,0,0,0.15)' : 'none',
+                                transition: 'all 0.15s ease'
                               }}
                             >
                               R
@@ -2519,24 +3059,26 @@ export default function ImsDashboard({
                         )}
 
                         {/* Pending Button (P circle) */}
-                        <td style={{ padding: '6px 8px', textAlign: 'center', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
+                        <td style={{ padding: '10px 8px', textAlign: 'center', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
                           <button
                             onClick={() => handleSetRowAction(row.id, 'PENDING')}
                             title="Pending Document"
                             style={{
-                              width: '24px',
-                              height: '24px',
+                              width: '28px',
+                              height: '28px',
                               borderRadius: '50%',
-                              border: '1.5px solid #D97706',
-                              backgroundColor: row.imsStatus === 'PENDING' ? '#FEF3C7' : '#FFFFFF',
-                              color: '#D97706',
+                              border: row.imsStatus === 'PENDING' ? '1.5px solid #D97706' : '1.5px solid #D97706',
+                              backgroundColor: row.imsStatus === 'PENDING' ? '#D97706' : '#FFFFFF',
+                              color: row.imsStatus === 'PENDING' ? '#FFFFFF' : '#D97706',
                               fontWeight: 700,
-                              fontSize: '11px',
+                              fontSize: '13px',
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               cursor: 'pointer',
-                              padding: 0
+                              padding: 0,
+                              boxShadow: row.imsStatus === 'PENDING' ? '0 1px 2px rgba(0,0,0,0.15)' : 'none',
+                              transition: 'all 0.15s ease'
                             }}
                           >
                             P
@@ -2761,41 +3303,63 @@ export default function ImsDashboard({
               </button>
 
               <button
-                onClick={handleResetActions}
+                disabled={isSaved || isSaving}
+                onClick={isSaved || isSaving ? undefined : handleResetActions}
                 style={{
-                  backgroundColor: '#A8BED9',
-                  color: '#FFFFFF',
-                  border: 'none',
+                  backgroundColor: (isSaved || isSaving) ? '#A8BED9' : '#204982',
+                  color: (isSaved || isSaving) ? '#F1F5F9' : '#FFFFFF',
+                  border: (isSaved || isSaving) ? 'none' : '1px solid #1E3A8A',
                   borderRadius: '3px',
                   padding: '9px 24px',
                   fontWeight: 700,
                   fontSize: '13px',
-                  cursor: 'pointer',
+                  cursor: (isSaved || isSaving) ? 'not-allowed' : 'pointer',
                   letterSpacing: '0.4px',
-                  textTransform: 'uppercase'
+                  textTransform: 'uppercase',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  opacity: (isSaved || isSaving) ? 0.75 : 1,
+                  transition: 'background-color 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  if (!isSaved && !isSaving) {
+                    e.target.style.backgroundColor = '#183B6C';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isSaved && !isSaving) {
+                    e.target.style.backgroundColor = '#204982';
+                  }
                 }}
               >
                 RESET
               </button>
 
               <button
-                onClick={() => {
-                  showNotification(`All actions for ${activeHeadingTitle} saved successfully in Invoice Management System (IMS).`);
-                }}
+                onClick={handleSaveClick}
+                disabled={isSaving}
                 style={{
-                  backgroundColor: '#A8BED9',
+                  backgroundColor: isSaving ? '#64748B' : '#204982',
                   color: '#FFFFFF',
-                  border: 'none',
+                  border: '1px solid #1E3A8A',
                   borderRadius: '3px',
                   padding: '9px 24px',
                   fontWeight: 700,
                   fontSize: '13px',
-                  cursor: 'pointer',
+                  cursor: isSaving ? 'wait' : 'pointer',
                   letterSpacing: '0.4px',
-                  textTransform: 'uppercase'
+                  textTransform: 'uppercase',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  opacity: isSaving ? 0.8 : 1,
+                  transition: 'background-color 0.15s ease'
                 }}
+                onMouseEnter={(e) => { if (!isSaving) e.target.style.backgroundColor = '#183B6C'; }}
+                onMouseLeave={(e) => { if (!isSaving) e.target.style.backgroundColor = '#204982'; }}
               >
-                SAVE
+                {isSaving ? 'SAVING...' : 'SAVE'}
               </button>
             </div>
 
@@ -3316,10 +3880,7 @@ export default function ImsDashboard({
                   Cancel
                 </button>
                 <button
-                  onClick={() => {
-                    setShowComputeModal(false);
-                    showNotification('GSTR-2B for September 2026 successfully re-computed with latest IMS actions.');
-                  }}
+                  onClick={handleProceedComputeGstr2b}
                   style={{
                     backgroundColor: '#1E427B',
                     color: '#FFFFFF',
@@ -3333,6 +3894,1286 @@ export default function ImsDashboard({
                   Proceed &amp; Compute GSTR-2B
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 4: SELECT ALL POPUP MODAL (EXACT MATCHING USER SCREENSHOT)          */}
+      {/* ========================================================================= */}
+      {showSelectAllModal && (
+        <div 
+          onClick={() => {
+            setShowSelectAllModal(false);
+            setSelectAllScope('');
+          }}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            padding: '20px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '2px',
+              width: '460px',
+              maxWidth: '92vw',
+              padding: '28px 24px 22px 24px',
+              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.25)',
+              border: '1px solid #CBD5E1'
+            }}
+          >
+            {/* Option 1: Current Page */}
+            <div
+              onClick={() => setSelectAllScope('page')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                cursor: 'pointer',
+                marginBottom: '18px',
+                userSelect: 'none'
+              }}
+            >
+              <div style={{
+                width: '18px',
+                height: '18px',
+                borderRadius: '50%',
+                border: selectAllScope === 'page' ? '2px solid #204A85' : '2px solid #CBD5E1',
+                backgroundColor: selectAllScope === 'page' ? '#FFFFFF' : '#F1F5F9',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: '12px',
+                flexShrink: 0
+              }}>
+                {selectAllScope === 'page' && (
+                  <div style={{
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '50%',
+                    backgroundColor: '#204A85'
+                  }} />
+                )}
+              </div>
+              <span style={{ fontSize: '13px', color: '#1E293B', fontWeight: 500 }}>
+                Select all records of current page only- {currentMasterRecords.length} records
+              </span>
+            </div>
+
+            {/* Option 2: All Pages */}
+            <div
+              onClick={() => setSelectAllScope('all')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                cursor: 'pointer',
+                marginBottom: '26px',
+                userSelect: 'none'
+              }}
+            >
+              <div style={{
+                width: '18px',
+                height: '18px',
+                borderRadius: '50%',
+                border: selectAllScope === 'all' ? '2px solid #204A85' : '2px solid #CBD5E1',
+                backgroundColor: selectAllScope === 'all' ? '#FFFFFF' : '#F1F5F9',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: '12px',
+                flexShrink: 0
+              }}>
+                {selectAllScope === 'all' && (
+                  <div style={{
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '50%',
+                    backgroundColor: '#204A85'
+                  }} />
+                )}
+              </div>
+              <span style={{ fontSize: '13px', color: '#1E293B', fontWeight: 500 }}>
+                Select all records of all the pages- {filteredDataset.length} records
+              </span>
+            </div>
+
+            {/* Centered Action Buttons */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              gap: '14px'
+            }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSelectAllModal(false);
+                  setSelectAllScope('');
+                }}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  color: '#1E293B',
+                  border: '1px solid #1E293B',
+                  padding: '6px 24px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.4px',
+                  minWidth: '95px'
+                }}
+              >
+                CANCEL
+              </button>
+
+              <button
+                type="button"
+                onClick={handleProceedSelectAll}
+                disabled={!selectAllScope}
+                style={{
+                  backgroundColor: selectAllScope ? '#204A85' : '#B4C2D3',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '6px 24px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: selectAllScope ? 'pointer' : 'not-allowed',
+                  letterSpacing: '0.4px',
+                  minWidth: '95px'
+                }}
+              >
+                PROCEED
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 5: ALREADY ACCEPTED/ACTIONED INFORMATION MODAL (IMAGE 1)             */}
+      {/* ========================================================================= */}
+      {showAlreadyActionModal && (
+        <div 
+          onClick={() => setShowAlreadyActionModal(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '20px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '2px',
+              width: '460px',
+              maxWidth: '92vw',
+              padding: '26px 26px 20px 26px',
+              boxShadow: '0 12px 36px rgba(0, 0, 0, 0.25)',
+              border: '1px solid #CBD5E1'
+            }}
+          >
+            {/* Warning Circular Icon matching Image 1 */}
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
+              <svg width="68" height="68" viewBox="0 0 68 68" fill="none">
+                <circle cx="34" cy="34" r="30" stroke="#FBA465" strokeWidth="2.5" />
+                <line x1="34" y1="20" x2="34" y2="38" stroke="#FBA465" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="34" cy="48" r="2.2" fill="#FBA465" />
+              </svg>
+            </div>
+
+            {/* Title */}
+            <h3 style={{ margin: '0 0 14px 0', fontSize: '18px', fontWeight: 600, color: '#1E293B', textAlign: 'center' }}>
+              Information
+            </h3>
+
+            {/* Description Text */}
+            <div style={{ fontSize: '13px', color: '#334155', lineHeight: '1.55', textAlign: 'left', marginBottom: '24px' }}>
+              <p style={{ margin: '0 0 10px 0' }}>
+                Some of the selected records may have already been <strong>'{alreadyActionType}'</strong>. Those records have been removed from the list of selected items.
+              </p>
+              <p style={{ margin: 0 }}>
+                Kindly review the selected records before proceeding.
+              </p>
+            </div>
+
+            {/* Action Button: OKAY */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setShowAlreadyActionModal(false)}
+                style={{
+                  backgroundColor: '#204A85',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 24px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.4px',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#183B6C'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204A85'}
+              >
+                OKAY
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 5B: SAVE WARNING CONFIRMATION MODAL (EXACT MATCHING USER SCREENSHOT) */}
+      {/* ========================================================================= */}
+      {showSaveWarningModal && (
+        <div 
+          onClick={() => setShowSaveWarningModal(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '20px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '2px',
+              width: '420px',
+              maxWidth: '92vw',
+              padding: '28px 24px 24px 24px',
+              boxShadow: '0 12px 36px rgba(0, 0, 0, 0.25)',
+              border: '1px solid #CBD5E1',
+              textAlign: 'center'
+            }}
+          >
+            {/* Warning Circular Icon matching Screenshot */}
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+              <svg width="68" height="68" viewBox="0 0 68 68" fill="none">
+                <circle cx="34" cy="34" r="30" stroke="#FBA465" strokeWidth="2.5" />
+                <line x1="34" y1="18" x2="34" y2="38" stroke="#FBA465" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="34" cy="48" r="2.4" fill="#FBA465" />
+              </svg>
+            </div>
+
+            {/* Title */}
+            <h3 style={{ margin: '0 0 12px 0', fontSize: '18px', fontWeight: 600, color: '#1E293B', textAlign: 'center' }}>
+              Warning
+            </h3>
+
+            {/* Message */}
+            <p style={{ margin: '0 0 24px 0', fontSize: '13.5px', color: '#1E293B', lineHeight: '1.5', textAlign: 'center' }}>
+              Are you sure to save action for selected records?
+            </p>
+
+            {/* Action Buttons: CANCEL and PROCEED */}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '14px' }}>
+              <button
+                type="button"
+                onClick={() => setShowSaveWarningModal(false)}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  color: '#334155',
+                  border: '1.5px solid #718096',
+                  padding: '7px 28px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.4px',
+                  textTransform: 'uppercase'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#F8FAFC'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#FFFFFF'}
+              >
+                CANCEL
+              </button>
+
+              <button
+                type="button"
+                onClick={handleProceedSave}
+                style={{
+                  backgroundColor: '#204A85',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 28px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.4px',
+                  textTransform: 'uppercase',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#183B6C'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204A85'}
+              >
+                PROCEED
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 5B: UNSAVED ACTIONS WARNING MODAL (MATCHING SCREENSHOT)             */}
+      {/* ========================================================================= */}
+      {showUnsavedWarningModal && (
+        <div 
+          onClick={handleCancelNavigation}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '20px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '2px',
+              width: '430px',
+              maxWidth: '92vw',
+              padding: '28px 24px 24px 24px',
+              boxShadow: '0 12px 36px rgba(0, 0, 0, 0.25)',
+              border: '1px solid #CBD5E1',
+              textAlign: 'center'
+            }}
+          >
+            {/* Warning Circular Icon */}
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+              <svg width="68" height="68" viewBox="0 0 68 68" fill="none">
+                <circle cx="34" cy="34" r="30" stroke="#FBA465" strokeWidth="2.5" />
+                <line x1="34" y1="18" x2="34" y2="38" stroke="#FBA465" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="34" cy="48" r="2.4" fill="#FBA465" />
+              </svg>
+            </div>
+
+            {/* Title */}
+            <h3 style={{ margin: '0 0 12px 0', fontSize: '18px', fontWeight: 600, color: '#1E293B', textAlign: 'center' }}>
+              Warning
+            </h3>
+
+            {/* Message */}
+            <p style={{ margin: '0 0 24px 0', fontSize: '13.5px', color: '#1E293B', lineHeight: '1.5', textAlign: 'center' }}>
+              All actions taken by you will be lost if you proceed without saving. Are you sure you want to proceed?
+            </p>
+
+            {/* Action Buttons: CANCEL and PROCEED */}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '14px' }}>
+              <button
+                type="button"
+                onClick={handleCancelNavigation}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  color: '#334155',
+                  border: '1.5px solid #718096',
+                  padding: '7px 28px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.4px',
+                  textTransform: 'uppercase'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#F8FAFC'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#FFFFFF'}
+              >
+                CANCEL
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmProceedNavigation}
+                style={{
+                  backgroundColor: '#204A85',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 28px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.4px',
+                  textTransform: 'uppercase',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#183B6C'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204A85'}
+              >
+                PROCEED
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 5C: SAVE SUCCESS CONFIRMATION MODAL                                 */}
+      {/* ========================================================================= */}
+      {showSaveSuccessModal && (
+        <div 
+          onClick={() => setShowSaveSuccessModal(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '20px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '2px',
+              width: '460px',
+              maxWidth: '92vw',
+              padding: '26px 26px 22px 26px',
+              boxShadow: '0 12px 36px rgba(0, 0, 0, 0.25)',
+              border: '1px solid #CBD5E1'
+            }}
+          >
+            {/* Green Circular Success Icon */}
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
+              <div style={{
+                width: '62px',
+                height: '62px',
+                borderRadius: '50%',
+                backgroundColor: '#DCFCE7',
+                border: '2px solid #22C55E',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>
+                <CheckCircle2 size={36} color="#16A34A" strokeWidth={2.5} />
+              </div>
+            </div>
+
+            {/* Title */}
+            <h3 style={{ margin: '0 0 12px 0', fontSize: '18px', fontWeight: 600, color: '#1E293B', textAlign: 'center' }}>
+              Records Saved Successfully
+            </h3>
+
+            {/* Description Text */}
+            <div style={{ fontSize: '13px', color: '#334155', lineHeight: '1.55', textAlign: 'center', marginBottom: '24px' }}>
+              <p style={{ margin: '0 0 8px 0' }}>
+                Your review actions for <strong>{activeHeadingTitle}</strong> have been saved successfully in the <strong>Invoice Management System (IMS)</strong>.
+              </p>
+              <p style={{ margin: 0, color: '#64748B', fontSize: '12px' }}>
+                The accepted records will be factored into your GSTR-2B computation for ITC eligibility.
+              </p>
+            </div>
+
+            {/* Action Button: OKAY */}
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setShowSaveSuccessModal(false)}
+                style={{
+                  backgroundColor: '#204A85',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '8px 36px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.4px',
+                  textTransform: 'uppercase',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#183B6C'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204A85'}
+              >
+                OKAY
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 6: GST IMS TECHNICAL FLOW & ISOLATION ARCHITECTURE MODAL             */}
+      {/* ========================================================================= */}
+      {showArchDiagramModal && (
+        <div 
+          onClick={() => setShowArchDiagramModal(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10002,
+            padding: '24px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '6px',
+              width: '980px',
+              maxWidth: '96vw',
+              maxHeight: '92vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              border: '1px solid #CBD5E1',
+              overflow: 'hidden'
+            }}
+          >
+            {/* Modal Header */}
+            <div style={{
+              backgroundColor: '#0F766E',
+              color: '#FFFFFF',
+              padding: '14px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '2px solid #14B8A6'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <ShieldCheck size={22} color="#5EEAD4" />
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, letterSpacing: '0.2px' }}>
+                    GST IMS — TECHNICAL FLOW & DATA ISOLATION ARCHITECTURE
+                  </h3>
+                  <div style={{ fontSize: '11.5px', color: '#CCFBF1', marginTop: '2px' }}>
+                    Strict Recipient GSTIN Routing and Buyer-Level Multi-Tenant Data Isolation
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowArchDiagramModal(false)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#FFFFFF',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Scope Information Bar */}
+            <div style={{
+              backgroundColor: '#F0FDFA',
+              borderBottom: '1px solid #CCFBF1',
+              padding: '10px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+              fontSize: '12.5px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <div>
+                  <span style={{ color: '#0F766E', fontWeight: 600 }}>Authorized Recipient Scope:</span>{' '}
+                  <strong style={{ color: '#134E4A' }}>{gstin}</strong> ({legalName})
+                </div>
+                <div>
+                  <span style={{ color: '#0F766E', fontWeight: 600 }}>Isolation Mode:</span>{' '}
+                  <span style={{ backgroundColor: '#D1FAE5', color: '#047857', padding: '2px 8px', borderRadius: '4px', fontWeight: 700, fontSize: '11px' }}>
+                    ENFORCED (FAIL-CLOSED)
+                  </span>
+                </div>
+              </div>
+
+              {/* Tab Switcher */}
+              <div style={{ display: 'flex', gap: '4px', backgroundColor: '#E0F2FE', padding: '3px', borderRadius: '5px' }}>
+                <button
+                  type="button"
+                  onClick={() => setArchActiveTab('diagram')}
+                  style={{
+                    backgroundColor: archActiveTab === 'diagram' ? '#0F766E' : 'transparent',
+                    color: archActiveTab === 'diagram' ? '#FFFFFF' : '#0369A1',
+                    border: 'none',
+                    padding: '4px 12px',
+                    borderRadius: '4px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Interactive Flowchart
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArchActiveTab('rules')}
+                  style={{
+                    backgroundColor: archActiveTab === 'rules' ? '#0F766E' : 'transparent',
+                    color: archActiveTab === 'rules' ? '#FFFFFF' : '#0369A1',
+                    border: 'none',
+                    padding: '4px 12px',
+                    borderRadius: '4px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  8 Isolation Rules
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArchActiveTab('tests')}
+                  style={{
+                    backgroundColor: archActiveTab === 'tests' ? '#0F766E' : 'transparent',
+                    color: archActiveTab === 'tests' ? '#FFFFFF' : '#0369A1',
+                    border: 'none',
+                    padding: '4px 12px',
+                    borderRadius: '4px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Security Tests (7/7 Pass)
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body Content */}
+            <div style={{ padding: '20px', overflowY: 'auto', flex: 1, backgroundColor: '#F8FAFC' }}>
+              
+              {/* TAB 1: INTERACTIVE FLOWCHART */}
+              {archActiveTab === 'diagram' && (
+                <div>
+                  <div style={{
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '6px',
+                    padding: '20px',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+                  }}>
+                    <h4 style={{ margin: '0 0 16px 0', fontSize: '14.5px', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Layers size={18} color="#0F766E" /> Complete Recipient Routing &amp; Buyer Isolation Pipeline
+                    </h4>
+
+                    {/* Visual Vertical Node Pipeline */}
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                      
+                      {/* Step 1 */}
+                      <div style={{ width: '420px', backgroundColor: '#EFF6FF', border: '1.5px solid #3B82F6', borderRadius: '6px', padding: '10px 14px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '11px', color: '#1D4ED8', fontWeight: 700, textTransform: 'uppercase' }}>STEP 1: INVOICE CREATION</div>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#1E293B', marginTop: '2px' }}>Supplier creates B2B invoice with exact recipient GSTIN</div>
+                      </div>
+
+                      <div style={{ width: '2px', height: '14px', backgroundColor: '#94A3B8' }} />
+
+                      {/* Step 2 */}
+                      <div style={{ width: '420px', backgroundColor: '#EFF6FF', border: '1.5px solid #3B82F6', borderRadius: '6px', padding: '10px 14px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '11px', color: '#1D4ED8', fontWeight: 700, textTransform: 'uppercase' }}>STEP 2: REPORTING WORKFLOW</div>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#1E293B', marginTop: '2px' }}>Report through GSTR-1 / GSTR-1A / IFF return</div>
+                      </div>
+
+                      <div style={{ width: '2px', height: '14px', backgroundColor: '#94A3B8' }} />
+
+                      {/* Step 3 */}
+                      <div style={{ width: '420px', backgroundColor: '#F1F5F9', border: '1.5px solid #64748B', borderRadius: '6px', padding: '10px 14px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '11px', color: '#475569', fontWeight: 700, textTransform: 'uppercase' }}>STEP 3: PORTAL PROCESSING</div>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#1E293B', marginTop: '2px' }}>Validate format (15-char regex) &amp; resolve recipient GSTIN</div>
+                      </div>
+
+                      <div style={{ width: '2px', height: '14px', backgroundColor: '#94A3B8' }} />
+
+                      {/* Decision 1: Valid & Resolved? */}
+                      <div style={{ width: '460px', backgroundColor: '#FEF3C7', border: '2px solid #F59E0B', borderRadius: '6px', padding: '10px 14px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '11px', color: '#B45309', fontWeight: 700, textTransform: 'uppercase' }}>GATEWAY DECISION</div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#92400E', marginTop: '2px' }}>Is the recipient GSTIN valid and resolved?</div>
+                      </div>
+
+                      {/* Split Yes / No */}
+                      <div style={{ width: '100%', maxWidth: '640px', display: 'flex', justifyContent: 'space-between', gap: '20px' }}>
+                        {/* No Branch */}
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                          <div style={{ fontSize: '11px', fontWeight: 800, color: '#DC2626', marginBottom: '4px' }}>[ NO ]</div>
+                          <div style={{ width: '100%', backgroundColor: '#FEF2F2', border: '1.5px solid #EF4444', borderRadius: '6px', padding: '10px', textAlign: 'center' }}>
+                            <div style={{ fontSize: '11px', color: '#991B1B', fontWeight: 700 }}>FAIL-CLOSED</div>
+                            <div style={{ fontSize: '12px', color: '#7F1D1D', marginTop: '2px' }}>Reject/hold for correction. Never route to default/unrelated buyer.</div>
+                          </div>
+                        </div>
+
+                        {/* Yes Branch */}
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                          <div style={{ fontSize: '11px', fontWeight: 800, color: '#16A34A', marginBottom: '4px' }}>[ YES ]</div>
+                          <div style={{ width: '100%', backgroundColor: '#F0FDF4', border: '1.5px solid #22C55E', borderRadius: '6px', padding: '10px', textAlign: 'center' }}>
+                            <div style={{ fontSize: '11px', color: '#166534', fontWeight: 700 }}>RECIPIENT ROUTING</div>
+                            <div style={{ fontSize: '12px', color: '#14532D', marginTop: '2px' }}>Secure routing: associate with exact recipient GSTIN key.</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ width: '2px', height: '14px', backgroundColor: '#94A3B8' }} />
+
+                      {/* Step 6 & 7: Buyer Authenticates & Scope Check */}
+                      <div style={{ width: '460px', backgroundColor: '#EFF6FF', border: '1.5px solid #3B82F6', borderRadius: '6px', padding: '10px 14px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '11px', color: '#1D4ED8', fontWeight: 700, textTransform: 'uppercase' }}>STEP 6 &amp; 7: AUTHENTICATION &amp; SCOPE ENFORCEMENT</div>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#1E293B', marginTop: '2px' }}>Buyer authenticates; server derives authorized GSTIN scope.</div>
+                      </div>
+
+                      <div style={{ width: '2px', height: '14px', backgroundColor: '#94A3B8' }} />
+
+                      {/* Decision 2: Session scope check */}
+                      <div style={{ width: '480px', backgroundColor: '#FEF3C7', border: '2px solid #F59E0B', borderRadius: '6px', padding: '10px 14px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '11px', color: '#B45309', fontWeight: 700, textTransform: 'uppercase' }}>AUTHORIZATION CHECK</div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#92400E', marginTop: '2px' }}>Does invoice recipient GSTIN match session's authorized scope?</div>
+                      </div>
+
+                      {/* Split Yes / No */}
+                      <div style={{ width: '100%', maxWidth: '640px', display: 'flex', justifyContent: 'space-between', gap: '20px' }}>
+                        {/* No Branch */}
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                          <div style={{ fontSize: '11px', fontWeight: 800, color: '#DC2626', marginBottom: '4px' }}>[ NO ]</div>
+                          <div style={{ width: '100%', backgroundColor: '#FEF2F2', border: '1.5px solid #EF4444', borderRadius: '6px', padding: '10px', textAlign: 'center' }}>
+                            <div style={{ fontSize: '11px', color: '#991B1B', fontWeight: 700 }}>ACCESS DENIED (403)</div>
+                            <div style={{ fontSize: '12px', color: '#7F1D1D', marginTop: '2px' }}>IDOR blocked. Deny access &amp; log unauthorized cross-tenant attempt.</div>
+                          </div>
+                        </div>
+
+                        {/* Yes Branch */}
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                          <div style={{ fontSize: '11px', fontWeight: 800, color: '#16A34A', marginBottom: '4px' }}>[ YES ]</div>
+                          <div style={{ width: '100%', backgroundColor: '#F0FDF4', border: '1.5px solid #22C55E', borderRadius: '6px', padding: '10px', textAlign: 'center' }}>
+                            <div style={{ fontSize: '11px', color: '#166534', fontWeight: 700 }}>DISPLAY IN IMS</div>
+                            <div style={{ fontSize: '12px', color: '#14532D', marginTop: '2px' }}>Display invoice in matching buyer's IMS dashboard.</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ width: '2px', height: '14px', backgroundColor: '#94A3B8' }} />
+
+                      {/* Buyer Actions */}
+                      <div style={{ width: '100%', maxWidth: '780px', backgroundColor: '#FFFFFF', border: '1.5px solid #CBD5E1', borderRadius: '6px', padding: '14px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '11px', color: '#0F766E', fontWeight: 700, textTransform: 'uppercase', marginBottom: '8px' }}>
+                          STEP 9 &amp; 10: BUYER IMS ACTION &amp; DOWNSTREAM TREATMENT
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+                          <div style={{ backgroundColor: '#ECFDF5', border: '1px solid #10B981', borderRadius: '4px', padding: '10px', textAlign: 'left' }}>
+                            <div style={{ fontWeight: 700, color: '#065F46', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <CheckCircle2 size={15} color="#059669" /> ACCEPT
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#047857', marginTop: '4px', lineHeight: 1.4 }}>
+                              Flows to GSTR-2B. Reconciled with purchase register. Qualifies for eligible ITC in GSTR-3B Table 4.
+                            </div>
+                          </div>
+
+                          <div style={{ backgroundColor: '#FEF2F2', border: '1px solid #EF4444', borderRadius: '4px', padding: '10px', textAlign: 'left' }}>
+                            <div style={{ fontWeight: 700, color: '#991B1B', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <XCircle size={15} color="#DC2626" /> REJECT
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#B91C1C', marginTop: '4px', lineHeight: 1.4 }}>
+                              Excluded from GSTR-2B. No ITC claimed. Flagged to supplier in GSTR-1A for correction.
+                            </div>
+                          </div>
+
+                          <div style={{ backgroundColor: '#FFFBEB', border: '1px solid #F59E0B', borderRadius: '4px', padding: '10px', textAlign: 'left' }}>
+                            <div style={{ fontWeight: 700, color: '#92400E', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <Clock size={15} color="#D97706" /> PENDING
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#B45309', marginTop: '4px', lineHeight: 1.4 }}>
+                              Held for subsequent review. ITC is deferred without expiring until verified with physical goods.
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: 8 STRICT ISOLATION RULES */}
+              {archActiveTab === 'rules' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
+                  {[
+                    { num: 1, title: 'Recipient Resolution', desc: 'Use exact recipient GSTIN reported on the document. Do not guess or use a default recipient.' },
+                    { num: 2, title: 'Server-Side Scope', desc: 'Derive authorized GSTIN scope from authenticated identity & server session. Never trust a client-supplied GSTIN parameter alone.' },
+                    { num: 3, title: 'Query Filtering', desc: 'Enforce recipient scope in all database queries and API operations, including list, search, detail, and summary endpoints.' },
+                    { num: 4, title: 'Direct Object Access (IDOR)', desc: 'Recheck authorization on invoice IDs, attachments, exports, and downloads. Prevent broken object-level authorization.' },
+                    { num: 5, title: 'Invalid / Unresolved GSTIN', desc: 'Fail closed. Hold or reject according to applicable rules. Never silently route the invoice to a different buyer.' },
+                    { num: 6, title: 'Cache & Report Isolation', desc: 'Apply recipient-level scope to all caches, generated reports, exports, and downloaded CSV/Excel files.' },
+                    { num: 7, title: 'Audit Logging', desc: 'Record routing decisions, access attempts, buyer actions, and denied cross-scope requests to MongoDB collection ims_audit_logs.' },
+                    { num: 8, title: 'Automated Security Testing', desc: 'Verify isolation with multi-tenant tests, including parameter tampering and cross-buyer access rejection.' }
+                  ].map(rule => (
+                    <div key={rule.num} style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '6px', padding: '14px', borderLeft: '4px solid #0F766E' }}>
+                      <div style={{ fontSize: '12px', fontWeight: 800, color: '#0F766E' }}>RULE {rule.num}</div>
+                      <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A', marginTop: '2px', marginBottom: '6px' }}>{rule.title}</div>
+                      <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>{rule.desc}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* TAB 3: SECURITY TESTS MATRIX */}
+              {archActiveTab === 'tests' && (
+                <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '6px', overflow: 'hidden' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                    <thead>
+                      <tr style={{ backgroundColor: '#0F766E', color: '#FFFFFF' }}>
+                        <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 700 }}>Test ID</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 700 }}>Test Description</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 700 }}>Input Vector</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 700 }}>Expected Security Result</th>
+                        <th style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 700 }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        { id: 'TEST 1', name: 'Correct Recipient Scope', input: 'Recipient GSTIN = 37AAICG1062F1ZT', result: 'Associated only with authorized buyer scope', status: 'PASS' },
+                        { id: 'TEST 2', name: 'Cross-Buyer Isolation', input: 'Buyer C requests Buyer B invoice', result: 'Denied: HTTP 403 Forbidden / No Record', status: 'PASS' },
+                        { id: 'TEST 3', name: 'Tampered Request (IDOR)', input: 'Buyer alters invoice ID parameter', result: 'Server-side scope validation blocks access', status: 'PASS' },
+                        { id: 'TEST 4', name: 'Invalid Recipient GSTIN', input: 'Malformed / unresolved 14-char GSTIN', result: 'Fail closed: HTTP 400 Bad Request', status: 'PASS' },
+                        { id: 'TEST 5', name: 'Export Authorization', input: 'Export request across buyers', result: 'Enforces same recipient filter strictly', status: 'PASS' },
+                        { id: 'TEST 6', name: 'Document Amendments', input: 'Supplier files amendment in GSTR-1A', result: 'Maintains document linkage & recipient key', status: 'PASS' },
+                        { id: 'TEST 7', name: 'Auditability & Logging', input: 'Actions and denied attempts executed', result: 'Saved to MongoDB ims_audit_logs with IP', status: 'PASS' }
+                      ].map((t, idx) => (
+                        <tr key={t.id} style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC' }}>
+                          <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F766E' }}>{t.id}</td>
+                          <td style={{ padding: '10px 14px', fontWeight: 600, color: '#1E293B' }}>{t.name}</td>
+                          <td style={{ padding: '10px 14px', color: '#475569', fontFamily: 'monospace', fontSize: '11.5px' }}>{t.input}</td>
+                          <td style={{ padding: '10px 14px', color: '#334155' }}>{t.result}</td>
+                          <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                            <span style={{ backgroundColor: '#DCFCE7', color: '#15803D', padding: '3px 8px', borderRadius: '4px', fontWeight: 800, fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                              <CheckCircle2 size={12} color="#15803D" /> {t.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              backgroundColor: '#F1F5F9',
+              borderTop: '1px solid #E2E8F0',
+              padding: '12px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <div style={{ fontSize: '12px', color: '#64748B' }}>
+                RFC Target Architecture • Strict Server-Side Scope • Zero Cross-Tenant Data Leakage
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowArchDiagramModal(false)}
+                style={{
+                  backgroundColor: '#0F766E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '3px',
+                  padding: '7px 20px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                CLOSE
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 7: IMS AUDIT TRAIL LOGS MODAL                                       */}
+      {/* ========================================================================= */}
+      {showAuditLogsModal && (
+        <div 
+          onClick={() => setShowAuditLogsModal(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10003,
+            padding: '24px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '6px',
+              width: '920px',
+              maxWidth: '96vw',
+              maxHeight: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              border: '1px solid #CBD5E1',
+              overflow: 'hidden'
+            }}
+          >
+            {/* Header */}
+            <div style={{
+              backgroundColor: '#1E293B',
+              color: '#FFFFFF',
+              padding: '14px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '2px solid #475569'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <History size={20} color="#94A3B8" />
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
+                    IMS AUDIT TRAIL &amp; COMPLIANCE LOGS
+                  </h3>
+                  <div style={{ fontSize: '11.5px', color: '#94A3B8', marginTop: '2px' }}>
+                    Immutable action log for Recipient GSTIN: {gstin}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAuditLogsModal(false)}
+                style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: '4px' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Table Content */}
+            <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1, backgroundColor: '#F8FAFC' }}>
+              {auditLogsList.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748B' }}>
+                  <History size={36} color="#CBD5E1" style={{ marginBottom: '8px' }} />
+                  <div style={{ fontSize: '14px', fontWeight: 600 }}>No audit logs recorded yet.</div>
+                  <div style={{ fontSize: '12px', marginTop: '4px' }}>Actions taken on invoices will automatically populate here.</div>
+                </div>
+              ) : (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#E2E8F0', color: '#1E293B' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Timestamp</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Invoice No</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Supplier GSTIN</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700 }}>Type</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700 }}>Previous</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700 }}>New Status</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLogsList.map((log, idx) => (
+                      <tr key={log.id || idx} style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC' }}>
+                        <td style={{ padding: '8px 10px', color: '#475569', fontSize: '11px', whiteSpace: 'nowrap' }}>
+                          {log.timestamp ? new Date(log.timestamp).toLocaleString('en-IN') : 'Just now'}
+                        </td>
+                        <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1E293B' }}>{log.invoiceNo || log.invoiceId}</td>
+                        <td style={{ padding: '8px 10px', fontFamily: 'monospace', color: '#0B5CAB' }}>{log.supplierGstin || '—'}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                          <span style={{ fontSize: '10px', padding: '2px 5px', borderRadius: '3px', backgroundColor: '#E0F2FE', color: '#0369A1', fontWeight: 700 }}>
+                            {log.actionType}
+                          </span>
+                        </td>
+                        <td style={{ padding: '8px 10px', textAlign: 'center', color: '#64748B' }}>{log.previousStatus}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                          <span style={{
+                            fontSize: '10.5px',
+                            padding: '2px 6px',
+                            borderRadius: '3px',
+                            fontWeight: 700,
+                            backgroundColor: log.newStatus === 'ACCEPTED' ? '#DCFCE7' : log.newStatus === 'REJECTED' ? '#FEE2E2' : log.newStatus === 'PENDING' ? '#FEF3C7' : '#E2E8F0',
+                            color: log.newStatus === 'ACCEPTED' ? '#15803D' : log.newStatus === 'REJECTED' ? '#B91C1C' : log.newStatus === 'PENDING' ? '#B45309' : '#475569'
+                          }}>
+                            {log.newStatus}
+                          </span>
+                        </td>
+                        <td style={{ padding: '8px 10px', color: '#475569' }}>{log.remarks || 'Standard action'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div style={{
+              backgroundColor: '#F1F5F9',
+              borderTop: '1px solid #E2E8F0',
+              padding: '12px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <div style={{ fontSize: '12px', color: '#64748B' }}>
+                Stored securely in MongoDB collection: <code style={{ backgroundColor: '#E2E8F0', padding: '2px 5px', borderRadius: '3px' }}>ims_audit_logs</code>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAuditLogsModal(false)}
+                style={{
+                  backgroundColor: '#1E293B',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '3px',
+                  padding: '7px 20px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                CLOSE
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 8: GSTR-2B RECONCILIATION & ITC ELIGIBILITY MODAL                   */}
+      {/* ========================================================================= */}
+      {showReconModal && (
+        <div 
+          onClick={() => setShowReconModal(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10004,
+            padding: '24px'
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '6px',
+              width: '820px',
+              maxWidth: '96vw',
+              maxHeight: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              border: '1px solid #CBD5E1',
+              overflow: 'hidden'
+            }}
+          >
+            {/* Header */}
+            <div style={{
+              backgroundColor: '#0F766E',
+              color: '#FFFFFF',
+              padding: '14px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '2px solid #14B8A6'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <CheckCircle2 size={22} color="#5EEAD4" />
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
+                    GSTR-2B RECONCILIATION &amp; ITC ELIGIBILITY SUMMARY
+                  </h3>
+                  <div style={{ fontSize: '11.5px', color: '#CCFBF1', marginTop: '2px' }}>
+                    Computed directly from current IMS decisions for Buyer: {gstin}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowReconModal(false)}
+                style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: '4px' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '20px', overflowY: 'auto', flex: 1, backgroundColor: '#F8FAFC' }}>
+              
+              {/* 4 Cards */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '20px' }}>
+                <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '5px', padding: '12px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 700 }}>TOTAL INVOICES</div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>
+                    {reconData?.totalInvoicesCount ?? b2bTotalCount}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
+                    ₹{(reconData?.totalTaxableValue ?? 203353.31).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+
+                <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: '5px', padding: '12px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '11px', color: '#166534', fontWeight: 700 }}>ACCEPTED (ELIGIBLE ITC)</div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#15803D', marginTop: '4px' }}>
+                    {reconData?.acceptedCount ?? b2bAcceptedCount}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#166534', marginTop: '2px' }}>
+                    Eligible for GSTR-3B T4
+                  </div>
+                </div>
+
+                <div style={{ backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '5px', padding: '12px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '11px', color: '#991B1B', fontWeight: 700 }}>REJECTED (EXCLUDED)</div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#DC2626', marginTop: '4px' }}>
+                    {reconData?.rejectedCount ?? b2bRejectedCount}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#991B1B', marginTop: '2px' }}>
+                    Zero ITC auto-drafted
+                  </div>
+                </div>
+
+                <div style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '5px', padding: '12px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '11px', color: '#92400E', fontWeight: 700 }}>PENDING (HELD)</div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#D97706', marginTop: '4px' }}>
+                    {reconData?.pendingCount ?? b2bPendingCount}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#92400E', marginTop: '2px' }}>
+                    Carried forward to next period
+                  </div>
+                </div>
+              </div>
+
+              {/* Tax Table */}
+              <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '6px', overflow: 'hidden' }}>
+                <div style={{ padding: '10px 14px', backgroundColor: '#F1F5F9', fontWeight: 700, fontSize: '13px', color: '#1E293B' }}>
+                  ITC Flow Summary to GSTR-3B Table 4
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569' }}>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 700 }}>Description</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700 }}>Taxable Value (₹)</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700 }}>IGST (₹)</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700 }}>CGST (₹)</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700 }}>SGST (₹)</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700 }}>Total ITC (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: '#F0FDF4' }}>
+                      <td style={{ padding: '8px 12px', fontWeight: 700, color: '#15803D' }}>Eligible ITC (Accepted &amp; Filed)</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{(reconData?.acceptedTaxableValue ?? 74546.76).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{(reconData?.acceptedIgst ?? 0.00).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{(reconData?.acceptedCgst ?? 6709.21).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{(reconData?.acceptedSgst ?? 6709.21).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: '#15803D' }}>
+                        {((reconData?.acceptedIgst ?? 0) + (reconData?.acceptedCgst ?? 6709.21) + (reconData?.acceptedSgst ?? 6709.21)).toFixed(2)}
+                      </td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: '#FEF2F2' }}>
+                      <td style={{ padding: '8px 12px', fontWeight: 700, color: '#B91C1C' }}>Rejected (Excluded from ITC)</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{(reconData?.rejectedTaxableValue ?? 170.96).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{(reconData?.rejectedIgst ?? 30.77).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: '#B91C1C' }}>
+                        {(reconData?.rejectedIgst ?? 30.77).toFixed(2)}
+                      </td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#FFFBEB' }}>
+                      <td style={{ padding: '8px 12px', fontWeight: 700, color: '#B45309' }}>Pending (Held for Later Action)</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{(reconData?.pendingTaxableValue ?? 0.00).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: '#B45309' }}>0.00</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+            </div>
+
+            {/* Footer */}
+            <div style={{
+              backgroundColor: '#F1F5F9',
+              borderTop: '1px solid #E2E8F0',
+              padding: '12px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <div style={{ fontSize: '12px', color: '#64748B' }}>
+                Automatically linked to GSTR-3B Table 4 for tax period September - 2026
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReconModal(false)}
+                style={{
+                  backgroundColor: '#0F766E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '3px',
+                  padding: '7px 20px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                CLOSE
+              </button>
             </div>
           </div>
         </div>

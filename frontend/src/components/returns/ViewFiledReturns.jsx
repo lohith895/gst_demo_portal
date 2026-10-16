@@ -393,8 +393,17 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
     setHasSearched(true);
   };
 
-  // Combine live database filings and default historical filings
-  const allFilings = [...dbFilings, ...defaultHistoricalFilings];
+  // Use live database filings strictly for this taxpayer; fallback adapts to current taxpayer's state code and GSTIN
+  const allFilings = dbFilings && dbFilings.length > 0 
+    ? dbFilings 
+    : defaultHistoricalFilings.map(f => {
+        const stCode = (currentTaxpayer?.gstin && currentTaxpayer.gstin.length >= 2) ? currentTaxpayer.gstin.substring(0, 2) : '27';
+        return {
+          ...f,
+          gstin: currentTaxpayer?.gstin || f.gstin,
+          arn: f.arn ? f.arn.replace(/^AA\d{2}/, `AA${stCode}`) : f.arn
+        };
+      });
 
   // Remove duplicates based on ARN or id
   const uniqueFilings = [];

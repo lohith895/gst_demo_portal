@@ -477,4 +477,33 @@ body.high-contrast .gov-table tr:hover {
   background: #64748B;
 }
 
+/* Hide number input stepper arrows / spin buttons */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button,
+.gst-no-spinner::-webkit-inner-spin-button,
+.gst-no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0 !important;
+}
+
+input[type="number"],
+.gst-no-spinner {
+  -moz-appearance: textfield !important;
+  appearance: textfield !important;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gst-refresh-spin {
+  display: inline-block !important;
+  animation: spin 0.7s linear infinite !important;
+}
+
 

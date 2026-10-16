@@ -25,12 +25,41 @@ public class TaxpayerController {
 
     @GetMapping("/{gstin}")
     public ResponseEntity<Taxpayer> getTaxpayerByGstin(@PathVariable String gstin) {
-        return taxpayerRepository.findByGstinIgnoreCase(gstin)
-                .map(tp -> {
-                    ensureProfileDetails(tp);
-                    return ResponseEntity.ok(tp);
-                })
-                .orElse(ResponseEntity.notFound().build());
+        Optional<Taxpayer> existing = taxpayerRepository.findByGstinIgnoreCase(gstin);
+        if (existing.isPresent()) {
+            Taxpayer tp = existing.get();
+            ensureProfileDetails(tp);
+            return ResponseEntity.ok(tp);
+        }
+
+        String clean = gstin != null ? gstin.trim().toUpperCase() : "";
+        if (clean.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[0-9A-Z]{3}$")) {
+            String stateCode = clean.substring(0, 2);
+            String pan = clean.substring(2, 12);
+            Taxpayer autoGen = Taxpayer.builder()
+                    .gstin(clean)
+                    .pan(pan)
+                    .legalName("ENTERPRISE TAXPAYER " + pan)
+                    .tradeName("M/S " + pan + " TRADERS")
+                    .constitution("Private Limited Company")
+                    .regDate(LocalDate.of(2021, 6, 15))
+                    .status("Active")
+                    .taxpayerType("Regular")
+                    .stateCode(stateCode)
+                    .stateName(getStateName(stateCode))
+                    .centerJurisdiction("Range " + stateCode + ", Division I")
+                    .stateJurisdiction("State Tax Ward " + stateCode)
+                    .address("Commercial Hub, State Code " + stateCode)
+                    .pincode("400001")
+                    .annualAggregateTurnover(5000000.0)
+                    .natureOfBusiness("General Trading and Services")
+                    .build();
+            ensureProfileDetails(autoGen);
+            taxpayerRepository.save(autoGen);
+            return ResponseEntity.ok(autoGen);
+        }
+
+        return ResponseEntity.notFound().build();
     }
 
     @GetMapping("/{gstin}/profile")
@@ -57,8 +86,7 @@ public class TaxpayerController {
             return ResponseEntity.ok(byPan);
         }
 
-        // If not found, create a realistic auto-generated simulated taxpayer for test purposes if valid format
-        if (cleanQuery.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$")) {
+        if (cleanQuery.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[0-9A-Z]{3}$")) {
             String stateCode = cleanQuery.substring(0, 2);
             String pan = cleanQuery.substring(2, 12);
             Taxpayer autoGen = Taxpayer.builder()

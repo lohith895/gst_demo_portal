@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ChevronDown, 
   ChevronUp, 
@@ -13,8 +13,17 @@ import {
   ChevronRight,
   ArrowUpDown,
   Globe,
-  X
+  X,
+  CheckCircle2
 } from 'lucide-react';
+import { api } from '../../services/api';
+import { 
+  isGstr2bComputed, 
+  markGstr2bComputed, 
+  getGstr2bComputedData, 
+  normalizeMonthName,
+  getMonthCode
+} from '../../services/returnsFilingState';
 
 export default function Gstr2bDashboard({
   currentTaxpayer,
@@ -40,13 +49,74 @@ export default function Gstr2bDashboard({
   const [recordsPerPage, setRecordsPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
 
-  const gstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
-  const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
-  const tradeName = currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
+  const activeTaxpayer = currentTaxpayer || (() => {
+    try {
+      const s = sessionStorage.getItem('gst_active_taxpayer');
+      if (s) return JSON.parse(s);
+    } catch (e) {}
+    return null;
+  })();
 
-  const isQuarter2Period = period === 'September' || period === 'July' || period === 'August' || period === '092026' || period === '072026' || period === '082026';
-  const isQuarter3Period = period === 'October' || period === 'November' || period === 'December' || period === '102026' || period === '112026' || period === '122026' || (quarter && (quarter === 'Q3' || quarter.includes('Quarter 3')));
-  const isUncomputedGstr2b = isQuarter2Period || isQuarter3Period;
+  const gstin = activeTaxpayer?.gstin || '37AAICG1062F1ZT';
+  const legalName = activeTaxpayer?.legalName || activeTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
+  const tradeName = activeTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
+
+  const normPeriod = normalizeMonthName(period);
+  const periodCode = period && period.length === 6 && /^\d+$/.test(period)
+    ? period
+    : (normPeriod === 'September' ? '092026' : (normPeriod === 'October' ? '102026' : getMonthCode(normPeriod)));
+
+  const isQuarter2Period = normPeriod === 'September' || normPeriod === 'July' || normPeriod === 'August';
+  const isQuarter3Period = normPeriod === 'October' || normPeriod === 'November' || normPeriod === 'December' || (quarter && (quarter === 'Q3' || quarter.includes('Quarter 3')));
+
+  const [computedStatus, setComputedStatus] = useState(() => isGstr2bComputed(normPeriod, gstin));
+  const [computedData, setComputedData] = useState(() => getGstr2bComputedData(normPeriod, gstin));
+  const [reconData, setReconData] = useState(null);
+  const [isLoadingRecon, setIsLoadingRecon] = useState(false);
+
+  const fetchReconciliation = async () => {
+    try {
+      setIsLoadingRecon(true);
+      const data = await api.getImsGstr2bReconciliation(gstin, periodCode);
+      if (data) {
+        setReconData(data);
+        if (data.totalRecords > 0 || data.acceptedRecords > 0) {
+          setComputedStatus(true);
+        }
+      }
+    } catch (err) {
+      console.warn('Backend GSTR-2B reconciliation fetch notice:', err.message);
+    } finally {
+      setIsLoadingRecon(false);
+    }
+  };
+
+  useEffect(() => {
+    const isComp = isGstr2bComputed(normPeriod, gstin);
+    setComputedStatus(isComp);
+    setComputedData(getGstr2bComputedData(normPeriod, gstin));
+    fetchReconciliation();
+
+    const handleComputedEvent = (e) => {
+      const p = e.detail?.period;
+      const g = e.detail?.gstin;
+      if ((!g || g.toUpperCase() === gstin.toUpperCase()) && (!p || p === normPeriod || p === period)) {
+        setComputedStatus(true);
+        setComputedData(getGstr2bComputedData(normPeriod, gstin));
+        fetchReconciliation();
+      }
+    };
+    window.addEventListener('gst_gstr2b_computed', handleComputedEvent);
+    return () => window.removeEventListener('gst_gstr2b_computed', handleComputedEvent);
+  }, [normPeriod, gstin, periodCode]);
+
+  const hasReconciliationRecords = Boolean(reconData && (reconData.totalRecords > 0 || reconData.acceptedRecords > 0));
+  const isUncomputedGstr2b = (isQuarter2Period || isQuarter3Period) && !computedStatus && !hasReconciliationRecords;
+
+  const formatAmount = (num, fallback = '0.00') => {
+    if (num === undefined || num === null || isNaN(num)) return fallback;
+    return Number(num).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
 
   // Dynamic generation date (14th of succeeding month in GST)
   const getGenerationDate = () => {
@@ -67,8 +137,8 @@ export default function Gstr2bDashboard({
     return genMap[period] || '14/07/2026';
   };
 
-  // 12 authentic invoices matching Image 4
-  const invoicesData = [
+  // 12 authentic invoices matching Image 4 or computed IMS invoices
+  const defaultInvoicesData = [
     { sNo: 1, gstin: '29AAHCG3435D1ZQ', name: 'GYANKAAR TECHNOLOGIES PRIVATE LIMITED', invNo: 'INV-27-G-003744', type: 'Regular', date: '04/06/2026', val: 5900.00, igst: 900.00, cgst: 0.00, sgst: 0.00 },
     { sNo: 2, gstin: '37AABCB1518L1ZR', name: 'BAJAJ FINANCE LTD', invNo: '37CFIP0787083839', type: 'Regular', date: '18/06/2026', val: 16580.00, igst: 0.00, cgst: 1264.75, sgst: 1264.75 },
     { sNo: 3, gstin: '36AAACA8049G1ZQ', name: 'JUST DIAL', invNo: 'TSAC11SEB0002141', type: 'Regular', date: '10/06/2026', val: 5310.00, igst: 810.00, cgst: 0.00, sgst: 0.00 },
@@ -82,6 +152,96 @@ export default function Gstr2bDashboard({
     { sNo: 11, gstin: '37AAACF8912P1ZN', name: 'ANDHRA PAPER LIMITED', invNo: 'APL/2627/098', type: 'Regular', date: '15/06/2026', val: 14160.00, igst: 0.00, cgst: 1080.00, sgst: 1080.00 },
     { sNo: 12, gstin: '37AAACC7890M1ZL', name: 'EAST COAST LOGISTICS', invNo: 'ECL/2026/455', type: 'Regular', date: '20/06/2026', val: 8260.00, igst: 0.00, cgst: 630.00, sgst: 630.00 }
   ];
+
+  const formatInvoiceDate = (d) => {
+    if (!d) return '15/09/2026';
+    const s = String(d).trim();
+    if (s.includes('/') && s.length >= 8) return s.substring(0, 10);
+    if (s.includes('-')) {
+      const parts = s.split('-');
+      if (parts.length >= 3) {
+        const y = parts[0].length === 4 ? parts[0] : parts[2];
+        const m = parts[1];
+        const day = parts[0].length === 4 ? parts[2].substring(0, 2) : parts[0];
+        return `${day}/${m}/${y}`;
+      }
+    }
+    return s.substring(0, 10);
+  };
+
+  let invoicesData = defaultInvoicesData;
+  if (reconData && Array.isArray(reconData.acceptedInvoices) && reconData.acceptedInvoices.length > 0) {
+    invoicesData = reconData.acceptedInvoices.map((inv, idx) => ({
+      sNo: idx + 1,
+      gstin: inv.supplierGstin || '',
+      name: inv.supplierTradeName || inv.name || 'Supplier',
+      invNo: inv.invoiceNo || inv.invNo || '',
+      type: inv.invoiceType === 'B2B' ? 'Regular' : (inv.invoiceType || 'Regular'),
+      date: formatInvoiceDate(inv.invoiceDate),
+      val: Number(inv.totalInvoiceValue || ((inv.taxableValue || 0) + (inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0))),
+      taxableVal: Number(inv.taxableValue || 0),
+      igst: Number(inv.igst || 0),
+      cgst: Number(inv.cgst || 0),
+      sgst: Number(inv.sgst || 0),
+      cess: Number(inv.cess || 0),
+      imsStatus: inv.imsStatus || 'ACCEPTED'
+    }));
+  } else if (computedData && Array.isArray(computedData.invoices) && computedData.invoices.length > 0) {
+    invoicesData = computedData.invoices.filter(i => i.imsStatus === 'ACCEPTED' || (!i.imsStatus || i.imsStatus === 'NO_ACTION'));
+  } else if (gstin === '07ABCDE5678G1Z2') {
+    invoicesData = [
+      { sNo: 1, gstin: '27AABCA1234F1Z8', name: 'Apex Global Tech', invNo: 'INV-2026-001', type: 'Regular', date: '15/09/2026', val: 236000.00, igst: 36000.00, cgst: 0.00, sgst: 0.00 }
+    ];
+  }
+
+  let effectiveEligibleIgst = 0;
+  let effectiveEligibleCgst = 0;
+  let effectiveEligibleSgst = 0;
+  let effectiveEligibleCess = 0;
+
+  let effectiveIneligibleIgst = 0;
+  let effectiveIneligibleCgst = 0;
+  let effectiveIneligibleSgst = 0;
+  let effectiveIneligibleCess = 0;
+
+  if (reconData) {
+    effectiveEligibleIgst = Number(reconData.eligibleItcIgst || 0);
+    effectiveEligibleCgst = Number(reconData.eligibleItcCgst || 0);
+    effectiveEligibleSgst = Number(reconData.eligibleItcSgst || 0);
+    effectiveEligibleCess = Number(reconData.eligibleItcCess || 0);
+
+    if (Array.isArray(reconData.rejectedInvoices)) {
+      effectiveIneligibleIgst = reconData.rejectedInvoices.reduce((s, i) => s + (Number(i.igst) || 0), 0);
+      effectiveIneligibleCgst = reconData.rejectedInvoices.reduce((s, i) => s + (Number(i.cgst) || 0), 0);
+      effectiveIneligibleSgst = reconData.rejectedInvoices.reduce((s, i) => s + (Number(i.sgst) || 0), 0);
+      effectiveIneligibleCess = reconData.rejectedInvoices.reduce((s, i) => s + (Number(i.cess) || 0), 0);
+    }
+  } else if (computedData) {
+    effectiveEligibleIgst = Number(computedData.eligibleIgst || 0);
+    effectiveEligibleCgst = Number(computedData.eligibleCgst || 0);
+    effectiveEligibleSgst = Number(computedData.eligibleSgst || 0);
+    effectiveEligibleCess = Number(computedData.eligibleCess || 0);
+
+    effectiveIneligibleIgst = Number(computedData.ineligibleIgst || 0);
+    effectiveIneligibleCgst = Number(computedData.ineligibleCgst || 0);
+    effectiveIneligibleSgst = Number(computedData.ineligibleSgst || 0);
+    effectiveIneligibleCess = Number(computedData.ineligibleCess || 0);
+  } else if (gstin === '07ABCDE5678G1Z2') {
+    effectiveEligibleIgst = 36000.00;
+    effectiveEligibleCgst = 0.00;
+    effectiveEligibleSgst = 0.00;
+  } else if (gstin === '27AABCA1234F1Z8') {
+    effectiveEligibleIgst = 72000.00;
+    effectiveEligibleCgst = 0.00;
+    effectiveEligibleSgst = 0.00;
+  } else {
+    effectiveEligibleIgst = 35532.28;
+    effectiveEligibleCgst = 3557.22;
+    effectiveEligibleSgst = 3557.22;
+  }
+
+  const effectivePartBOthersIgst = (gstin === '37AAICG1062F1ZT') ? 996.85 : 0.00;
+  const effectiveTotalEligibleIgst = effectiveEligibleIgst + effectivePartBOthersIgst;
 
   const filteredInvoices = invoicesData.filter(inv => 
     inv.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -138,9 +298,9 @@ export default function Gstr2bDashboard({
       `Return Period: ${period} ${financialYear}\n` +
       `Generation Date: ${getGenerationDate()}\n\n` +
       `PART A: ITC Available\n` +
-      `All other ITC - Supplies from registered persons: IGST ₹35,532.28, CGST ₹3,557.22, SGST ₹3,557.22, CESS ₹0.00\n` +
-      `Others (Credit Notes Net Off): IGST ₹996.85, CGST ₹0.00, SGST ₹0.00, CESS ₹0.00\n` +
-      `Total Net Eligible ITC: IGST ₹36,529.13, CGST ₹3,557.22, SGST ₹3,557.22\n`;
+      `All other ITC - Supplies from registered persons: IGST ₹${formatAmount(effectiveEligibleIgst)}, CGST ₹${formatAmount(effectiveEligibleCgst)}, SGST ₹${formatAmount(effectiveEligibleSgst)}, CESS ₹0.00\n` +
+      `Others (Credit Notes Net Off): IGST ₹${formatAmount(effectivePartBOthersIgst)}, CGST ₹0.00, SGST ₹0.00, CESS ₹0.00\n` +
+      `Total Net Eligible ITC: IGST ₹${formatAmount(effectiveTotalEligibleIgst)}, CGST ₹${formatAmount(effectiveEligibleCgst)}, SGST ₹${formatAmount(effectiveEligibleSgst)}\n`;
 
     const blob = new Blob([summaryText], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -367,6 +527,49 @@ export default function Gstr2bDashboard({
                   <div style={{ marginBottom: '4px' }}>ii. GSTR 3B of last return period is not filed till GSTR 2B generation date of current return period</div>
                   <div style={{ paddingLeft: '16px', margin: '3px 0' }}>Or</div>
                   <div>iii. You are a QRMP taxpayer and current return period is not a quarter ending month</div>
+                </div>
+
+                <div style={{ marginTop: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      markGstr2bComputed(period, gstin);
+                      setComputedStatus(true);
+                      await fetchReconciliation();
+                      setComputedData(getGstr2bComputedData(period, gstin));
+                    }}
+                    style={{
+                      backgroundColor: '#204982',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '3px',
+                      padding: '9px 22px',
+                      fontWeight: 700,
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      letterSpacing: '0.3px',
+                      textTransform: 'uppercase',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
+                    }}
+                  >
+                    COMPUTE GSTR-2B ({period.toUpperCase()} {financialYear.split('-')[0]})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenIms}
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      color: '#1E427B',
+                      border: '1px solid #1E427B',
+                      borderRadius: '3px',
+                      padding: '9px 20px',
+                      fontWeight: 700,
+                      fontSize: '13px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Go to IMS Dashboard &gt;&gt;
+                  </button>
                 </div>
               </div>
 
@@ -624,15 +827,25 @@ export default function Gstr2bDashboard({
                           </div>
                         </td>
                         <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                          {summarySubTab === 'itc_available' ? '35,532.28' : '0.00'}
+                          {summarySubTab === 'itc_available' 
+                            ? formatAmount(effectiveEligibleIgst)
+                            : formatAmount(effectiveIneligibleIgst)}
                         </td>
                         <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                          {summarySubTab === 'itc_available' ? '3,557.22' : '0.00'}
+                          {summarySubTab === 'itc_available' 
+                            ? formatAmount(effectiveEligibleCgst)
+                            : formatAmount(effectiveIneligibleCgst)}
                         </td>
                         <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                          {summarySubTab === 'itc_available' ? '3,557.22' : '0.00'}
+                          {summarySubTab === 'itc_available' 
+                            ? formatAmount(effectiveEligibleSgst)
+                            : formatAmount(effectiveIneligibleSgst)}
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>0.00</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          {summarySubTab === 'itc_available'
+                            ? formatAmount(effectiveEligibleCess)
+                            : formatAmount(effectiveIneligibleCess)}
+                        </td>
                       </tr>
 
                       {/* Expandable sub-breakdown for All other ITC */}
@@ -640,12 +853,12 @@ export default function Gstr2bDashboard({
                         <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1px solid #E2E8F0', fontSize: '11.5px' }}>
                           <td></td>
                           <td style={{ padding: '8px 18px', color: '#475569' }}>
-                            &bull; B2B Invoices (12 records from regular suppliers received via IMS)
+                            &bull; B2B Invoices ({reconData?.acceptedRecords ?? (computedData ? (computedData.acceptedCount + computedData.noActionCount) : invoicesData.length)} record{(reconData?.acceptedRecords ?? (computedData ? (computedData.acceptedCount + computedData.noActionCount) : invoicesData.length)) === 1 ? '' : 's'} from regular suppliers received via IMS)
                           </td>
                           <td style={{ textAlign: 'center', color: '#64748B' }}>B2B</td>
-                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{summarySubTab === 'itc_available' ? '35,532.28' : '0.00'}</td>
-                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{summarySubTab === 'itc_available' ? '3,557.22' : '0.00'}</td>
-                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{summarySubTab === 'itc_available' ? '3,557.22' : '0.00'}</td>
+                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{summarySubTab === 'itc_available' ? formatAmount(effectiveEligibleIgst) : formatAmount(effectiveIneligibleIgst)}</td>
+                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{summarySubTab === 'itc_available' ? formatAmount(effectiveEligibleCgst) : formatAmount(effectiveIneligibleCgst)}</td>
+                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{summarySubTab === 'itc_available' ? formatAmount(effectiveEligibleSgst) : formatAmount(effectiveIneligibleSgst)}</td>
                           <td style={{ textAlign: 'right', padding: '8px 12px' }}>0.00</td>
                         </tr>
                       )}
@@ -739,7 +952,7 @@ export default function Gstr2bDashboard({
                           </div>
                         </td>
                         <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                          {summarySubTab === 'itc_available' ? '996.85' : '0.00'}
+                          {summarySubTab === 'itc_available' ? formatAmount(effectivePartBOthersIgst) : '0.00'}
                         </td>
                         <td style={{ padding: '10px 12px', textAlign: 'right' }}>0.00</td>
                         <td style={{ padding: '10px 12px', textAlign: 'right' }}>0.00</td>
@@ -834,17 +1047,25 @@ export default function Gstr2bDashboard({
                         <td style={{ padding: '10px 12px', textAlign: 'center', color: '#334155', fontWeight: 600 }}>
                           NA
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>0.00</td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>0.00</td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>0.00</td>
-                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>0.00</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          {formatAmount(effectiveIneligibleIgst)}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          {formatAmount(effectiveIneligibleCgst)}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          {formatAmount(effectiveIneligibleSgst)}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          {formatAmount(effectiveIneligibleCess)}
+                        </td>
                       </tr>
 
                       {expandedRows['rej_all_other'] && (
                         <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1px solid #E2E8F0', fontSize: '11.5px' }}>
                           <td></td>
                           <td colSpan={6} style={{ padding: '8px 18px', color: '#64748B' }}>
-                            &bull; Records rejected on Invoice Management System (IMS): 0 rejected invoices.
+                            &bull; Records rejected on Invoice Management System (IMS): {reconData?.rejectedRecords ?? (computedData?.rejectedCount || 0)} rejected invoice{(reconData?.rejectedRecords ?? computedData?.rejectedCount) === 1 ? '' : 's'}.
                           </td>
                         </tr>
                       )}
@@ -1393,29 +1614,24 @@ export default function Gstr2bDashboard({
                   &laquo; Previous
                 </span>
 
-                <span style={{
-                  backgroundColor: '#0284C7',
-                  color: '#FFFFFF',
-                  padding: '2px 8px',
-                  borderRadius: '2px',
-                  fontWeight: 700,
-                  fontSize: '12px'
-                }}>
-                  1
-                </span>
-
-                <span 
-                  onClick={() => setCurrentPage(2)}
-                  style={{
-                    color: '#2563EB',
-                    cursor: 'pointer',
-                    padding: '2px 6px',
-                    fontWeight: 600,
-                    userSelect: 'none'
-                  }}
-                >
-                  2
-                </span>
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(pageNum => (
+                  <span 
+                    key={pageNum}
+                    onClick={() => setCurrentPage(pageNum)}
+                    style={{
+                      backgroundColor: currentPage === pageNum ? '#0284C7' : 'transparent',
+                      color: currentPage === pageNum ? '#FFFFFF' : '#2563EB',
+                      padding: '2px 8px',
+                      borderRadius: '2px',
+                      fontWeight: 700,
+                      fontSize: '12px',
+                      cursor: 'pointer',
+                      userSelect: 'none'
+                    }}
+                  >
+                    {pageNum}
+                  </span>
+                ))}
 
                 <span 
                   onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}

@@ -58,6 +58,264 @@ export const api = {
     return res.json();
   },
 
+  deleteGstr1Invoice: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/invoices/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  resetGstr1: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/reset?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/reset?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url, { method: 'POST' });
+    return res.ok;
+  },
+
+  // Table 5: B2C (Large)
+  getGstr1B2cl: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/b2cl?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/b2cl?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  saveGstr1B2cl: async (invoice, supplierState = '27') => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/b2cl?supplierState=${encodeURIComponent(supplierState)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(invoice),
+    });
+    return res.json();
+  },
+
+  deleteGstr1B2cl: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/b2cl/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  // Table 6A: Exports
+  getGstr1Exp: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/exp?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/exp?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  saveGstr1Exp: async (invoice, supplierState = '27') => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/exp?supplierState=${encodeURIComponent(supplierState)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(invoice),
+    });
+    return res.json();
+  },
+
+  deleteGstr1Exp: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/exp/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  // Table 7: B2C (Others)
+  getGstr1B2cs: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/b2cs?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/b2cs?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  saveGstr1B2cs: async (record, supplierState = '27') => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/b2cs?supplierState=${encodeURIComponent(supplierState)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+    });
+    return res.json();
+  },
+
+  deleteGstr1B2cs: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/b2cs/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  // Table 8: Nil Rated Supplies
+  getGstr1Nil: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/nil?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/nil?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  saveGstr1Nil: async (summary) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/nil`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(summary),
+    });
+    return res.json();
+  },
+
+  // Table 9B: Credit / Debit Notes (Registered)
+  getGstr1Cdnr: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/cdnr?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/cdnr?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  saveGstr1Cdnr: async (note, supplierState = '27') => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/cdnr?supplierState=${encodeURIComponent(supplierState)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note),
+    });
+    return res.json();
+  },
+
+  deleteGstr1Cdnr: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/cdnr/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  getCdnurNotes: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/cdnur?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/cdnur?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  addCdnurNote: async (note, supplierState = '27') => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/cdnur?supplierState=${encodeURIComponent(supplierState)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note),
+    });
+    return res.json();
+  },
+
+  deleteCdnurNote: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/cdnur/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  getAdvanceTaxRecords: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/advances?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/advances?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  addAdvanceTaxRecord: async (record, supplierState = '37') => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/advances?supplierState=${encodeURIComponent(supplierState)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+    });
+    return res.json();
+  },
+
+  deleteAdvanceTaxRecord: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/advances/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  getAdvanceAdjustmentRecords: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/advance-adjustments?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/advance-adjustments?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  addAdvanceAdjustmentRecord: async (record, supplierState = '37') => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/advance-adjustments?supplierState=${encodeURIComponent(supplierState)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+    });
+    return res.json();
+  },
+
+  deleteAdvanceAdjustmentRecord: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/advance-adjustments/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  getHsnSummaries: async (gstin, period, hsnType) => {
+    let url = `${API_BASE}/returns/gstr1/hsn?gstin=${encodeURIComponent(gstin)}`;
+    if (period) url += `&period=${encodeURIComponent(period)}`;
+    if (hsnType) url += `&hsnType=${encodeURIComponent(hsnType)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  saveHsnSummary: async (summary) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/hsn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(summary),
+    });
+    return res.json();
+  },
+
+  deleteHsnSummary: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/hsn/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  getDocumentsIssued: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr1/docs?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr1/docs?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
+  saveDocumentsIssued: async (gstin, period, documents) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/docs?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(documents),
+    });
+    return res.json();
+  },
+
+  deleteDocumentIssued: async (id) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/docs/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  searchHsn: async (q = '') => {
+    const res = await fetch(`${API_BASE}/services/hsn?q=${encodeURIComponent(q)}`);
+    return res.json();
+  },
+
   getGstr2bInvoices: async (gstin, period) => {
     const url = period
       ? `${API_BASE}/returns/gstr2b?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
@@ -92,6 +350,26 @@ export const api = {
       const err = await res.text();
       throw new Error(err || 'Failed to file GSTR-3B');
     }
+    return res.json();
+  },
+
+  fileGstr1: async (payload) => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/file`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(err || 'Failed to file GSTR-1');
+    }
+    return res.json();
+  },
+
+  seedEducationalGstr1: async () => {
+    const res = await fetch(`${API_BASE}/returns/gstr1/seed-educational`, {
+      method: 'POST',
+    });
     return res.json();
   },
 
@@ -226,6 +504,80 @@ export const api = {
 
   getStats: async () => {
     const res = await fetch(`${API_BASE}/services/stats`);
+    return res.json();
+  },
+
+  // IMS (Invoice Management System) - Strict Recipient GSTIN Routing & Scope Enforced
+  getImsInvoices: async (buyerGstin, period, docType, imsStatus) => {
+    const params = new URLSearchParams();
+    if (buyerGstin) params.append('buyerGstin', buyerGstin);
+    if (period) params.append('period', period);
+    if (docType) params.append('type', docType);
+    if (imsStatus) params.append('status', imsStatus);
+    const res = await fetch(`${API_BASE}/ims/invoices?${params.toString()}`);
+    if (!res.ok) {
+      if (res.status === 403) throw new Error('403 Forbidden: Recipient GSTIN scope unauthorized');
+      throw new Error('Failed to fetch IMS invoices');
+    }
+    return res.json();
+  },
+
+  getImsInvoiceById: async (id, buyerGstin) => {
+    const res = await fetch(`${API_BASE}/ims/invoices/${encodeURIComponent(id)}?buyerGstin=${encodeURIComponent(buyerGstin)}`);
+    if (!res.ok) {
+      if (res.status === 403) throw new Error('403 Forbidden: Insecure Direct Object Access denied');
+      throw new Error('Invoice not found or access denied');
+    }
+    return res.json();
+  },
+
+  performImsAction: async (buyerGstin, invoiceId, action, remarks = '') => {
+    const res = await fetch(`${API_BASE}/ims/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ buyerGstin, invoiceId, action, remarks })
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(err || 'Failed to update IMS action');
+    }
+    return res.json();
+  },
+
+  performBulkImsAction: async (buyerGstin, invoiceIds, action, remarks = '') => {
+    const res = await fetch(`${API_BASE}/ims/bulk-action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ buyerGstin, invoiceIds, action, remarks })
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(err || 'Failed to perform bulk IMS action');
+    }
+    return res.json();
+  },
+
+  getImsSummary: async (buyerGstin, period) => {
+    const params = new URLSearchParams();
+    if (buyerGstin) params.append('buyerGstin', buyerGstin);
+    if (period) params.append('period', period);
+    const res = await fetch(`${API_BASE}/ims/summary?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch IMS summary');
+    return res.json();
+  },
+
+  getImsGstr2bReconciliation: async (buyerGstin, period) => {
+    const params = new URLSearchParams();
+    if (buyerGstin) params.append('buyerGstin', buyerGstin);
+    if (period) params.append('period', period);
+    const res = await fetch(`${API_BASE}/ims/gstr2b-reconciliation?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch GSTR-2B reconciliation');
+    return res.json();
+  },
+
+  getImsAuditLogs: async (buyerGstin) => {
+    const res = await fetch(`${API_BASE}/ims/audit-logs?buyerGstin=${encodeURIComponent(buyerGstin)}`);
+    if (!res.ok) throw new Error('Failed to fetch IMS audit logs');
     return res.json();
   },
 };
