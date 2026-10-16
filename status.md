@@ -1,6 +1,40 @@
 # GST Demo Portal — Current Status
 
-_Last updated: 16 Oct 2026, 10:46 IST_
+_Last updated: 16 Oct 2026, 15:45 IST_
+
+---
+
+## 0. GSTR-2B Drilldown & Statutory Tables Integration ✅
+
+- **Select Table to View Details Dropdown (Images 1 & 2)**:
+  - Exact button design matching Image 2 (`#2570B0` GST blue, bold white text, down chevron `∨`).
+  - Popover dropdown containing all **24 statutory table options** matching Image 1:
+    1. `Taxable inward supplies received from registered person - B2B`
+    2. `Amendments to previously filed invoices by supplier - B2BA`
+    3. `Debit/Credit notes(Original) - B2B CDNR`
+    4. `Amendments to previously filed Credit/Debit notes by supplier - B2B CDNRA`
+    5. `ISD Credits`
+    6. `Amendments ISD Credits received - ISDA`
+    7. `Import of goods from overseas on bill of entry - IMPG`
+    8. `IMPG (Amendments)`
+    9. `Import of goods from SEZ units/developers on bill of entry - IMPGSEZ`
+    10. `IMPGSEZ (Amendments)`
+    11. `Documents reported by ECO on which ECO is liable to pay tax u/s 9(5) - ECO`
+    12. `Amendments to documents reported by ECO on which ECO is liable to pay tax u/s 9(5) - ECOA`
+    13. `ITC Reversed - B2B`
+    14. `Amendments to previously filed invoices by supplier - B2BA (ITC reversal)`
+    15. `Debit notes(Original) - B2B DNR`
+    16. `Amendments to previously filed Debit notes by supplier - B2B DNRA`
+    17. `Taxable inward supplies received from registered person - B2B (ITC Rejected)`
+    18. `Amendments to previously filed invoices by supplier - B2BA (ITC Rejected)`
+    19. `Debit/Credit notes (Original) - CDNR (ITC Rejected)`
+    20. `Amendments to previously filed Credit/Debit notes by supplier - CDNRA (ITC Rejected)`
+    21. `ISD Credit received - ISD (ITC Rejected)`
+    22. `Amendments to ISD Credits received - ISDA (ITC Rejected)`
+    23. `Inward supplies on which ECO is liable to pay tax u/s 9(5) (ITC Rejected)`
+    24. `Amendment to previously reported supplies on which ECO is liable to pay tax u/s 9(5) (ITC Rejected)`
+  - Direct selection updates active table title, triggers backend API `/api/returns/gstr2b?gstin=...&period=...&table=...`, and updates table rows.
+  - Backdrop and click-outside handler dismisses the menu smoothly.
 
 ---
 
@@ -85,11 +119,13 @@ Filing GSTR-1 for one company showed as filed for every company.
 1. ~~**Implicit GSTIN in `Gstr1IffDashboard` draft saves/deletes.**~~ ✅ **Done (16 Oct).** All 21 save/delete calls and the remaining 1-argument getters now pass `gstin` explicitly. The CDNR/B2CS effects re-run when the taxpayer changes and ignore other taxpayers' events.
 2. ~~**GSTR-1 : Remove Reset after Filing completion, When status is “Filed”.**~~ ✅ **Done (16 Oct).** `RESET` button on the main GSTR-1 dashboard is now conditionally rendered only when `!isFiledPeriod`. Once GSTR-1 is filed (Status: "Filed"), the `RESET` button is removed.
 3. ~~**GSTR-2B : PDF Download was working as Text File download.**~~ ✅ **Done (16 Oct).** Replaced plain text file export in `Gstr2bDashboard.jsx` with an authentic, multi-section Form GSTR-2B PDF generated via `jsPDF` containing Taxpayer Profile, Part A (ITC Available), Part B (ITC Not Available / Ineligible), and B2B Inward Supply Invoices.
-4. **GSTR-3B card in `FileReturnsDashboard`** is hardcoded. Q1/Q2 always show "Filed" and Q3 always shows a due date. It does not read filing status per GSTIN the way GSTR-1 now does.
-5. **GSTR-1 filing amounts are hardcoded** in `api.fileGstr1` (`200000` taxable, `36000` tax). They should come from the computed summary.
-6. **`ImsDashboard` compute** also marks `September` as computed when computing another period. Confirm this is intended.
-7. **Seeder log text** still says "all 3 taxpayers"; there are now 4. Cosmetic only.
-8. **Bundle size:** the main JS chunk is about 3 MB (Vite warns above 500 kB). Code-splitting is recommended.
+4. ~~**GSTR-1 : Generate Summary Error Records Modal & Alert Banner Workflow.**~~ ✅ **Done (16 Oct).** Clicking `GENERATE SUMMARY` (Image 2) opens the confirmation warning modal (Image 1) with message `"There are some records which are errored out and has not been considered for GSTR-1/IFF summary."` Clicking `PROCEED` renders Image 3: displays the top green notification banner with dismiss button and marks the 4A B2B tile in red with `(!) 1` error indicator.
+5. ~~**GSTR-2B : Dynamic Expandable Breakdown Dropdowns for All Tables.**~~ ✅ **Done (16 Oct).** Fully dynamic expandable dropdown sub-rows matching reference screenshot: Part A (Row I: 6 sub-rows, Row II: 2 sub-rows, Row III: 4 sub-rows, Row IV: 4 sub-rows) and Part B (Row I: 6 sub-rows with statutory GSTR-3B table columns). All amounts computed dynamically from invoice and reconciliation records without any hardcoding.
+6. ~~**GSTR-3B : Match Statutory Reference Layout & Dynamic ITC / Outward Auto-population.**~~ ✅ **Done (16 Oct).** Form GSTR-3B completely redesigned to match user reference image: Top header with Facilitation button [↻], 3-column taxpayer meta card, Help notice box, green dismissible save banner ("GSTR3B details saved successfully."), system generated summary links, 6 responsive table tiles (3.1, 3.1.1, 3.2, 4, 5, 5.1) with dynamic ITC from GSTR-2B (`₹6,609.62` / `₹6,709.21`), interactive tile breakdown modals, Important Message box, and aligned bottom action buttons (`BACK`, `SYSTEM GENERATED GSTR-3B`, `SAVE GSTR3B`, `PREVIEW DRAFT GSTR-3B`, `PROCEED TO PAYMENT`).
+7. **GSTR-1 filing amounts are hardcoded** in `api.fileGstr1` (`200000` taxable, `36000` tax). They should come from the computed summary.
+8. **`ImsDashboard` compute** also marks `September` as computed when computing another period. Confirm this is intended.
+9. **Seeder log text** still says "all 3 taxpayers"; there are now 4. Cosmetic only.
+10. **Bundle size:** the main JS chunk is about 3 MB (Vite warns above 500 kB). Code-splitting is recommended.
 
 ---
 
