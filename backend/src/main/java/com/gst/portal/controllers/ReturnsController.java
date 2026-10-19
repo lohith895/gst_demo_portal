@@ -1,6 +1,7 @@
 package com.gst.portal.controllers;
 
 import com.gst.portal.models.DocumentIssued;
+import com.gst.portal.models.Gstr3bSummary;
 import com.gst.portal.models.HsnSummary;
 import com.gst.portal.models.Invoice;
 import com.gst.portal.models.NilRatedSummary;
@@ -13,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -355,6 +358,13 @@ public class ReturnsController {
         private double sgstLiab;
     }
 
+    @GetMapping("/gstr3b/summary")
+    public Gstr3bSummary getGstr3bSummary(
+            @RequestParam String gstin,
+            @RequestParam(required = false) String period) {
+        return returnsService.getGstr3bSummary(gstin, period);
+    }
+
     @PostMapping("/gstr3b/preview-offset")
     public GstTaxCalculationService.OffsetResult previewOffset(@RequestBody OffsetPreviewRequest request) {
         return returnsService.calculateGstr3bOffset(
@@ -403,6 +413,8 @@ public class ReturnsController {
         private Double totalTaxLiability;
         private String verificationMode;
         private String arn;
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
+        private LocalDate filingDate;
     }
 
     @PostMapping("/gstr1/file")
@@ -415,7 +427,8 @@ public class ReturnsController {
                     request.getTotalOutwardTaxable() != null ? request.getTotalOutwardTaxable() : 0.0,
                     request.getTotalTaxLiability() != null ? request.getTotalTaxLiability() : 0.0,
                     request.getVerificationMode(),
-                    request.getArn()
+                    request.getArn(),
+                    request.getFilingDate()
             );
             return ResponseEntity.ok(filing);
         } catch (Exception e) {

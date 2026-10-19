@@ -53,12 +53,11 @@ const MASTER_RECIPIENTS = [
   { gstin: '37AAXFN9662J1Z6', name: 'NAMRATHA JEWELLERS', master: 'NAMRATHA JEWELLERS', state: '37' },
   { gstin: '37ABIPD4476G1ZL', name: 'M/S JAIN SILVER PLAZA', master: 'M/S JAIN SILVER PLAZA', state: '37' },
   { gstin: '37ACEPM0630N2ZI', name: 'ARIHANT GOLD', master: 'ARIHANT GOLD', state: '37' },
-  { gstin: '37AAICG1062F1ZT', name: 'GNCS PRIVATE LIMITED', master: 'GNCS PRIVATE LIMITED', state: '37' },
   { gstin: '27AABCA1234F1Z8', name: 'Apex Global Tech Solutions Private Limited', master: 'Apex Global Tech Solutions Private Limited', state: '27' },
   { gstin: '27AABCR1234M1Z5', name: 'RELIANCE LOGISTICS & INFRASTRUCTURE PVT LTD', master: 'RELIANCE LOGISTICS & INFRASTRUCTURE PVT LTD', state: '27' },
-  { gstin: '27AAICG1929A1Z5', name: 'GNCS PRIVATE LIMITED', master: 'GNCS PRIVATE LIMITED', state: '27' },
-  { gstin: '27AAPFU0939L1ZV', name: 'MAHARASHTRA TRADERS & SUPPLIES', master: 'MAHARASHTRA TRADERS & SUPPLIES', state: '27' },
-  { gstin: '29AAACP7879D1Z0', name: 'TALLY SOLUTIONS PVT LTD', master: 'TALLY SOLUTIONS PVT LTD', state: '29' },
+  { gstin: '24AABCV5678K1Z3', name: 'Vanguard Electronics & Infotech Private Limited', master: 'Vanguard Electronics & Infotech Private Limited', state: '24' },
+  { gstin: '33AABCS8912M1Z7', name: 'Sunrise Logistics & Supply Chain LLP', master: 'Sunrise Logistics & Supply Chain LLP', state: '33' },
+  { gstin: '09AABCR3456N1Z1', name: 'Royal Heritage Hospitality & Foods', master: 'Royal Heritage Hospitality & Foods', state: '09' },
   { gstin: '29AADCK9988H1Z4', name: 'KARNATAKA ELECTRONICS CORP', master: 'KARNATAKA ELECTRONICS CORP', state: '29' },
   { gstin: '33AKLPP9231B2Z9', name: 'Padma Jewellery', master: 'Padma Jewellery', state: '33' },
   { gstin: '36CBLPB4378Q1ZY', name: 'NP ENGINEERING WORKS', master: 'BHUKYA NAVEEN KUMAR', state: '36' },
@@ -142,7 +141,7 @@ export default function Gstr1AddInvoice({
   const [pos, setPos] = useState(getInitialPos());
 
   const [supplyType, setSupplyType] = useState(editingInvoice?.supplyType || 'Inter-State');
-  const [source, setSource] = useState(editingInvoice?.source || '');
+  const [source, setSource] = useState(editingInvoice?.source || 'GSTR-1/IFF');
   const [irn, setIrn] = useState(editingInvoice?.irn || '');
   const [irnDate, setIrnDate] = useState(editingInvoice?.irnDate || '');
 
@@ -553,7 +552,7 @@ export default function Gstr1AddInvoice({
       reverseCharge: Boolean(reverseCharge),
       intraStateIgst: Boolean(intraStateIgst),
       differentialPercentage: Boolean(differentialRate),
-      source: source || 'Portal / Manual',
+      source: source || 'GSTR-1/IFF',
       irn: irn || '',
       returnPeriod: periodCode,
       financialYear: financialYear || '2026-27',
@@ -1094,7 +1093,7 @@ export default function Gstr1AddInvoice({
                 </label>
                 <input
                   type="text"
-                  value={source}
+                  value={source || 'GSTR-1/IFF'}
                   readOnly
                   placeholder=""
                   style={{

@@ -1,24 +1,34 @@
 package com.gst.portal.services;
 
 import com.gst.portal.models.DocumentIssued;
+import com.gst.portal.models.Gstr3bSummary;
 import com.gst.portal.models.HsnSummary;
 import com.gst.portal.models.Invoice;
 import com.gst.portal.models.Ledger;
 import com.gst.portal.models.NilRatedSummary;
 import com.gst.portal.models.ReturnFiling;
+import com.gst.portal.models.Taxpayer;
 import com.gst.portal.repositories.DocumentIssuedRepository;
 import com.gst.portal.repositories.HsnSummaryRepository;
 import com.gst.portal.repositories.InvoiceRepository;
 import com.gst.portal.repositories.LedgerRepository;
 import com.gst.portal.repositories.NilRatedSummaryRepository;
 import com.gst.portal.repositories.ReturnFilingRepository;
+import com.gst.portal.repositories.TaxpayerRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 
+@Slf4j
 @SuppressWarnings("null")
 @Service
 @RequiredArgsConstructor
@@ -31,6 +41,7 @@ public class ReturnsService {
     private final DocumentIssuedRepository documentIssuedRepository;
     private final NilRatedSummaryRepository nilRatedSummaryRepository;
     private final GstTaxCalculationService taxCalculationService;
+    private final TaxpayerRepository taxpayerRepository;
     private final Random random = new Random();
 
     // -------------------------------------------------------------
@@ -79,15 +90,32 @@ public class ReturnsService {
         if (invoice.getImsStatus() == null) {
             invoice.setImsStatus("PENDING");
         }
+        if (invoice.getSource() == null || invoice.getSource().isBlank() || "Portal / Manual".equalsIgnoreCase(invoice.getSource())) {
+            String type = invoice.getInvoiceType() != null ? invoice.getInvoiceType().toUpperCase() : "B2B";
+            if (type.contains("ISD")) {
+                invoice.setSource("GSTR-6");
+            } else if (type.contains("IMP") || type.contains("ICEGATE")) {
+                invoice.setSource("ICEGATE");
+            } else if (type.contains("ECO")) {
+                invoice.setSource("ECO");
+            } else {
+                invoice.setSource("GSTR-1/IFF");
+            }
+        }
+        invoice.setGstr1Filed(false);
 
         return invoiceRepository.save(invoice);
     }
 
     public List<Invoice> getOutwardInvoices(String gstin, String period) {
+        List<Invoice> list;
         if (period != null && !period.isBlank()) {
-            return invoiceRepository.findBySupplierGstinIgnoreCaseAndReturnPeriod(gstin, period);
+            list = invoiceRepository.findBySupplierGstinIgnoreCaseAndReturnPeriod(gstin, period);
+        } else {
+            list = invoiceRepository.findBySupplierGstinIgnoreCase(gstin);
         }
-        return invoiceRepository.findBySupplierGstinIgnoreCase(gstin);
+        list.forEach(this::normalizeInvoiceSourceAndFilingDate);
+        return list;
     }
 
     public List<Invoice> getInwardInvoices(String gstin, String period) {
@@ -105,42 +133,46 @@ public class ReturnsService {
             list = invoiceRepository.findByReceiverGstinIgnoreCase(gstin);
         }
 
+        list.forEach(this::normalizeInvoiceSourceAndFilingDate);
+
         if (table != null && !table.isBlank() && !"ALL".equalsIgnoreCase(table)) {
             String t = table.toUpperCase().trim();
             if (t.contains("REJECTED")) {
-                List<Invoice> rejected = list.stream().filter(i -> "REJECTED".equalsIgnoreCase(i.getImsStatus())).toList();
-                if (!rejected.isEmpty()) return rejected;
-                return list.stream().limit(1).map(inv -> {
-                    inv.setImsStatus("REJECTED");
-                    return inv;
-                }).toList();
+                return list.stream().filter(i -> "REJECTED".equalsIgnoreCase(i.getImsStatus())).toList();
             } else if (t.contains("DEBIT") || t.contains("CDNR_DEBIT") || t.contains("DNR")) {
-                return list.stream().filter(i -> "Debit Note".equalsIgnoreCase(i.getNoteType())
+                return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())
+                        && ("Debit Note".equalsIgnoreCase(i.getNoteType())
                         || (i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("DEBIT"))
-                        || (i.getInvoiceNo() != null && i.getInvoiceNo().toUpperCase().contains("DN"))).toList();
+                        || (i.getInvoiceNo() != null && i.getInvoiceNo().toUpperCase().contains("DN")))).toList();
             } else if (t.contains("CREDIT") || t.contains("CDNR_CREDIT")) {
-                return list.stream().filter(i -> "Credit Note".equalsIgnoreCase(i.getNoteType())
+                return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())
+                        && ("Credit Note".equalsIgnoreCase(i.getNoteType())
                         || (i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("CREDIT"))
                         || (i.getInvoiceNo() != null && i.getInvoiceNo().toUpperCase().contains("CN"))
-                        || ("CDNR".equalsIgnoreCase(i.getInvoiceType()) && !"Debit Note".equalsIgnoreCase(i.getNoteType()) && (i.getInvoiceNo() == null || !i.getInvoiceNo().toUpperCase().contains("DN")))).toList();
+                        || ("CDNR".equalsIgnoreCase(i.getInvoiceType()) && !"Debit Note".equalsIgnoreCase(i.getNoteType()) && (i.getInvoiceNo() == null || !i.getInvoiceNo().toUpperCase().contains("DN"))))).toList();
             } else if (t.contains("RCM") || t.contains("REVERSE") || t.contains("REVERSAL")) {
-                return list.stream().filter(i -> Boolean.TRUE.equals(i.getReverseCharge())
-                        || (i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("RCM"))).toList();
+                return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())
+                        && (Boolean.TRUE.equals(i.getReverseCharge())
+                        || (i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("RCM")))).toList();
             } else if (t.contains("ISD")) {
-                return list.stream().filter(i -> i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("ISD")).toList();
+                return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())
+                        && i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("ISD")).toList();
             } else if (t.contains("IMPG") || t.contains("IMPORT")) {
-                return list.stream().filter(i -> i.getInvoiceType() != null && (i.getInvoiceType().toUpperCase().contains("IMPG") || i.getInvoiceType().toUpperCase().contains("IMPORT"))).toList();
+                return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())
+                        && i.getInvoiceType() != null && (i.getInvoiceType().toUpperCase().contains("IMPG") || i.getInvoiceType().toUpperCase().contains("IMPORT"))).toList();
             } else if (t.contains("ECO")) {
-                return list.stream().filter(i -> i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("ECO")).toList();
+                return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())
+                        && i.getInvoiceType() != null && i.getInvoiceType().toUpperCase().contains("ECO")).toList();
             } else if (t.contains("B2B") || t.contains("B2B - INVOICES")) {
-                return list.stream().filter(i -> ("B2B".equalsIgnoreCase(i.getInvoiceType()) || "REGULAR".equalsIgnoreCase(i.getInvoiceType()))
+                return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())
+                        && ("B2B".equalsIgnoreCase(i.getInvoiceType()) || "REGULAR".equalsIgnoreCase(i.getInvoiceType()))
                         && !Boolean.TRUE.equals(i.getReverseCharge())
                         && i.getNoteType() == null
                         && (i.getInvoiceNo() == null || (!i.getInvoiceNo().toUpperCase().contains("DN") && !i.getInvoiceNo().toUpperCase().contains("CN")))).toList();
             }
         }
 
-        return list;
+        return list.stream().filter(i -> !"REJECTED".equalsIgnoreCase(i.getImsStatus())).toList();
     }
 
     public Invoice updateImsStatus(String invoiceId, String status) {
@@ -645,6 +677,503 @@ public class ReturnsService {
     }
 
     // -------------------------------------------------------------
+    // Dynamic GSTR-3B Summary Calculation
+    // -------------------------------------------------------------
+    public String resolvePeriodCode(String p) {
+        if (p == null || p.isBlank()) return "092026";
+        String s = p.trim();
+        if (s.matches("^\\d{6}$")) return s;
+        String lower = s.toLowerCase();
+        if (lower.contains("apr")) return "042026";
+        if (lower.contains("may")) return "052026";
+        if (lower.contains("jun")) return "062026";
+        if (lower.contains("jul")) return "072026";
+        if (lower.contains("aug")) return "082026";
+        if (lower.contains("sep")) return "092026";
+        if (lower.contains("oct")) return "102026";
+        if (lower.contains("nov")) return "112026";
+        if (lower.contains("dec")) return "122026";
+        if (lower.contains("jan")) return "012027";
+        if (lower.contains("feb")) return "022027";
+        if (lower.contains("mar")) return "032027";
+        return s;
+    }
+
+    public String getMonthNameFromCode(String code) {
+        if (code == null) return "September";
+        return switch (code) {
+            case "042026" -> "April";
+            case "052026" -> "May";
+            case "062026" -> "June";
+            case "072026" -> "July";
+            case "082026" -> "August";
+            case "092026" -> "September";
+            case "102026" -> "October";
+            case "112026" -> "November";
+            case "122026" -> "December";
+            case "012027" -> "January";
+            case "022027" -> "February";
+            case "032027" -> "March";
+            default -> code;
+        };
+    }
+
+    public String getGstr3bDueDate(String monthName) {
+        if (monthName == null) return "20/10/2026";
+        return switch (monthName.toLowerCase()) {
+            case "april" -> "20/05/2026";
+            case "may" -> "20/06/2026";
+            case "june" -> "20/07/2026";
+            case "july" -> "20/08/2026";
+            case "august" -> "20/09/2026";
+            case "september" -> "20/10/2026";
+            case "october" -> "20/11/2026";
+            case "november" -> "20/12/2026";
+            case "december" -> "20/01/2027";
+            case "january" -> "20/02/2027";
+            case "february" -> "20/03/2027";
+            case "march" -> "20/04/2027";
+            default -> "20/10/2026";
+        };
+    }
+
+    private boolean matchesPeriod(Invoice inv, String periodCode, String monthName) {
+        if (inv == null) return false;
+        String ip = inv.getReturnPeriod();
+        if (ip != null && !ip.isBlank()) {
+            String clean = ip.trim();
+            if (clean.equalsIgnoreCase(periodCode)) return true;
+            if (clean.equalsIgnoreCase(monthName)) return true;
+            if (clean.toLowerCase().contains(monthName.toLowerCase())) return true;
+            return false;
+        }
+        if (inv.getInvoiceDate() != null) {
+            int month = inv.getInvoiceDate().getMonthValue();
+            int year = inv.getInvoiceDate().getYear();
+            String codeFromDate = String.format("%02d%04d", month, year);
+            return codeFromDate.equals(periodCode);
+        }
+        return false;
+    }
+
+    private boolean matchesFilingPeriod(String rfPeriod, String periodCode, String monthName) {
+        if (rfPeriod == null) return false;
+        String clean = rfPeriod.trim();
+        if (clean.equalsIgnoreCase(periodCode)) return true;
+        if (clean.equalsIgnoreCase(monthName)) return true;
+        if (clean.toLowerCase().contains(monthName.toLowerCase())) return true;
+        return false;
+    }
+
+    private boolean isLegacyFiled(String period) {
+        if (period == null || period.isBlank()) return true;
+        String p = period.toLowerCase();
+        return !p.contains("oct") && !p.contains("102026");
+    }
+
+    private static double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
+    public Gstr3bSummary getGstr3bSummary(String gstin, String period) {
+        String safeGstin = gstin != null ? gstin.trim().toUpperCase() : "37AAICG1062F1ZT";
+        String periodCode = resolvePeriodCode(period);
+        String monthName = getMonthNameFromCode(periodCode);
+        String fy = "2026-27";
+
+        // 1. Taxpayer identity
+        String legalName = "Taxpayer";
+        String tradeName = "Taxpayer";
+        Optional<Taxpayer> taxpayerOpt = taxpayerRepository.findByGstinIgnoreCase(safeGstin);
+        if (taxpayerOpt.isPresent()) {
+            Taxpayer tp = taxpayerOpt.get();
+            legalName = tp.getLegalName() != null ? tp.getLegalName() : (tp.getTradeName() != null ? tp.getTradeName() : safeGstin);
+            tradeName = tp.getTradeName() != null ? tp.getTradeName() : legalName;
+        }
+
+        // 2. Filing status from return_filings
+        String status = "Not Filed";
+        String arn = null;
+        LocalDate filedDate = null;
+        List<ReturnFiling> filings = returnFilingRepository.findByGstinIgnoreCaseOrderByFiledDateDesc(safeGstin);
+        for (ReturnFiling f : filings) {
+            if ("GSTR3B".equalsIgnoreCase(f.getReturnType()) || "GSTR-3B".equalsIgnoreCase(f.getReturnType())) {
+                String rfPeriod = f.getReturnPeriod();
+                if (matchesFilingPeriod(rfPeriod, periodCode, monthName)) {
+                    status = "FILED".equalsIgnoreCase(f.getStatus()) ? "Filed" : f.getStatus();
+                    arn = f.getArn();
+                    if (f.getFiledDate() != null) {
+                        filedDate = f.getFiledDate().toLocalDate();
+                    }
+                    break;
+                }
+            }
+        }
+
+        // 3. Outward Invoices strictly for this taxpayer & period
+        List<Invoice> outwardList = invoiceRepository.findBySupplierGstinIgnoreCase(safeGstin).stream()
+                .filter(inv -> matchesPeriod(inv, periodCode, monthName))
+                .toList();
+
+        // 4. Inward Invoices strictly for this taxpayer & period (IMS / GSTR-2B)
+        List<Invoice> inwardList = invoiceRepository.findByReceiverGstinIgnoreCase(safeGstin).stream()
+                .filter(inv -> matchesPeriod(inv, periodCode, monthName))
+                .filter(inv -> Boolean.TRUE.equals(inv.getGstr1Filed()) || (inv.getGstr1Filed() == null && isLegacyFiled(inv.getReturnPeriod())))
+                .toList();
+
+        // --- Build Table 3.1 ---
+        Gstr3bSummary.TaxAmounts a_outward = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts b_zeroRated = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts c_nilExempt = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts d_rcm = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts e_nonGst = Gstr3bSummary.TaxAmounts.zero();
+
+        // For Table 3.2: Map by Place of Supply
+        Map<String, double[]> table32UnregMap = new LinkedHashMap<>();
+
+        // Table 3.1.1: ECO supplies
+        Gstr3bSummary.TaxAmounts ecoSupplies = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts suppliesThroughEco = Gstr3bSummary.TaxAmounts.zero();
+
+        for (Invoice inv : outwardList) {
+            String type = inv.getInvoiceType() != null ? inv.getInvoiceType().toUpperCase().trim() : "B2B";
+            double taxable = inv.getTaxableValue() != null ? inv.getTaxableValue() : 0.0;
+            double igst = inv.getIgst() != null ? inv.getIgst() : 0.0;
+            double cgst = inv.getCgst() != null ? inv.getCgst() : 0.0;
+            double sgst = inv.getSgst() != null ? inv.getSgst() : 0.0;
+            double cess = inv.getCess() != null ? inv.getCess() : 0.0;
+
+            if ("CDNR".equals(type) || "CDNUR".equals(type)) {
+                boolean isCredit = "Credit Note".equalsIgnoreCase(inv.getNoteType())
+                        || (inv.getInvoiceNo() != null && inv.getInvoiceNo().toUpperCase().contains("CN"));
+                if (isCredit) {
+                    taxable = -taxable;
+                    igst = -igst;
+                    cgst = -cgst;
+                    sgst = -sgst;
+                    cess = -cess;
+                }
+            }
+
+            if (type.contains("EXP") || Boolean.TRUE.equals(inv.getSezSuppliesWithPayment()) || Boolean.TRUE.equals(inv.getSezSuppliesWithoutPayment())) {
+                b_zeroRated.setTaxableValue(b_zeroRated.getTaxableValue() + taxable);
+                b_zeroRated.setIgst(b_zeroRated.getIgst() + igst);
+                b_zeroRated.setCess(b_zeroRated.getCess() + cess);
+            } else if (type.contains("NIL") || type.contains("EXEMPT") || (inv.getRatePercent() != null && inv.getRatePercent() == 0.0 && igst == 0 && cgst == 0 && sgst == 0)) {
+                c_nilExempt.setTaxableValue(c_nilExempt.getTaxableValue() + taxable);
+            } else if (type.contains("NON_GST")) {
+                e_nonGst.setTaxableValue(e_nonGst.getTaxableValue() + taxable);
+            } else if (type.contains("ECO")) {
+                ecoSupplies.setTaxableValue(ecoSupplies.getTaxableValue() + taxable);
+                ecoSupplies.setIgst(ecoSupplies.getIgst() + igst);
+                ecoSupplies.setCgst(ecoSupplies.getCgst() + cgst);
+                ecoSupplies.setSgst(ecoSupplies.getSgst() + sgst);
+                ecoSupplies.setCess(ecoSupplies.getCess() + cess);
+            } else {
+                a_outward.setTaxableValue(a_outward.getTaxableValue() + taxable);
+                a_outward.setIgst(a_outward.getIgst() + igst);
+                a_outward.setCgst(a_outward.getCgst() + cgst);
+                a_outward.setSgst(a_outward.getSgst() + sgst);
+                a_outward.setCess(a_outward.getCess() + cess);
+
+                // Table 3.2: Inter-state supplies to unregistered persons
+                boolean isUnregistered = "B2C_LARGE".equals(type) || "B2C_SMALL".equals(type) || "CDNUR".equals(type);
+                boolean isInterstate = igst > 0 || (inv.getSupplyType() != null && inv.getSupplyType().toLowerCase().contains("inter"));
+                if (isUnregistered && isInterstate) {
+                    String pos = inv.getPlaceOfSupply() != null ? inv.getPlaceOfSupply() : (inv.getPosCode() != null ? inv.getPosCode() : "Other State");
+                    table32UnregMap.merge(pos, new double[]{taxable, igst}, (o, n) -> new double[]{o[0] + n[0], o[1] + n[1]});
+                }
+            }
+        }
+
+        // Inward RCM supplies for Table 3.1(d)
+        for (Invoice inv : inwardList) {
+            if (Boolean.TRUE.equals(inv.getReverseCharge())) {
+                double taxable = inv.getTaxableValue() != null ? inv.getTaxableValue() : 0.0;
+                double igst = inv.getIgst() != null ? inv.getIgst() : 0.0;
+                double cgst = inv.getCgst() != null ? inv.getCgst() : 0.0;
+                double sgst = inv.getSgst() != null ? inv.getSgst() : 0.0;
+                double cess = inv.getCess() != null ? inv.getCess() : 0.0;
+
+                d_rcm.setTaxableValue(d_rcm.getTaxableValue() + taxable);
+                d_rcm.setIgst(d_rcm.getIgst() + igst);
+                d_rcm.setCgst(d_rcm.getCgst() + cgst);
+                d_rcm.setSgst(d_rcm.getSgst() + sgst);
+                d_rcm.setCess(d_rcm.getCess() + cess);
+            }
+        }
+
+        a_outward.roundAll();
+        b_zeroRated.roundAll();
+        c_nilExempt.roundAll();
+        d_rcm.roundAll();
+        e_nonGst.roundAll();
+
+        Gstr3bSummary.TaxAmounts total31 = Gstr3bSummary.TaxAmounts.builder()
+                .taxableValue(round2(a_outward.getTaxableValue() + b_zeroRated.getTaxableValue() + c_nilExempt.getTaxableValue() + d_rcm.getTaxableValue() + e_nonGst.getTaxableValue()))
+                .igst(round2(a_outward.getIgst() + b_zeroRated.getIgst() + d_rcm.getIgst()))
+                .cgst(round2(a_outward.getCgst() + d_rcm.getCgst()))
+                .sgst(round2(a_outward.getSgst() + d_rcm.getSgst()))
+                .cess(round2(a_outward.getCess() + b_zeroRated.getCess() + d_rcm.getCess()))
+                .build();
+        total31.setTotalTax(round2(total31.getIgst() + total31.getCgst() + total31.getSgst() + total31.getCess()));
+
+        Gstr3bSummary.Table31Data table31Data = Gstr3bSummary.Table31Data.builder()
+                .outwardTaxable(a_outward)
+                .zeroRated(b_zeroRated)
+                .nilExempt(c_nilExempt)
+                .inwardReverseCharge(d_rcm)
+                .nonGst(e_nonGst)
+                .total(total31)
+                .build();
+
+        // Table 3.1.1
+        ecoSupplies.roundAll();
+        suppliesThroughEco.roundAll();
+        Gstr3bSummary.TaxAmounts total311 = Gstr3bSummary.TaxAmounts.builder()
+                .taxableValue(round2(ecoSupplies.getTaxableValue() + suppliesThroughEco.getTaxableValue()))
+                .igst(round2(ecoSupplies.getIgst() + suppliesThroughEco.getIgst()))
+                .cgst(round2(ecoSupplies.getCgst() + suppliesThroughEco.getCgst()))
+                .sgst(round2(ecoSupplies.getSgst() + suppliesThroughEco.getSgst()))
+                .cess(round2(ecoSupplies.getCess() + suppliesThroughEco.getCess()))
+                .build();
+        total311.setTotalTax(round2(total311.getIgst() + total311.getCgst() + total311.getSgst() + total311.getCess()));
+
+        Gstr3bSummary.Table311Data table311Data = Gstr3bSummary.Table311Data.builder()
+                .suppliesEcoPays(ecoSupplies)
+                .suppliesThroughEco(suppliesThroughEco)
+                .total(total311)
+                .build();
+
+        // Table 3.2
+        List<Gstr3bSummary.Table32Item> unregItems = new ArrayList<>();
+        double total32Taxable = 0.0;
+        double total32Igst = 0.0;
+        for (Map.Entry<String, double[]> entry : table32UnregMap.entrySet()) {
+            double tx = round2(entry.getValue()[0]);
+            double ig = round2(entry.getValue()[1]);
+            total32Taxable += tx;
+            total32Igst += ig;
+            unregItems.add(Gstr3bSummary.Table32Item.builder()
+                    .placeOfSupply(entry.getKey())
+                    .taxableValue(tx)
+                    .igst(ig)
+                    .build());
+        }
+        Gstr3bSummary.Table32Data table32Data = Gstr3bSummary.Table32Data.builder()
+                .suppliesToUnregistered(unregItems)
+                .suppliesToComposition(new ArrayList<>())
+                .suppliesToUin(new ArrayList<>())
+                .totalTaxableValue(round2(total32Taxable))
+                .totalIgst(round2(total32Igst))
+                .build();
+
+        // --- Build Table 4: Eligible ITC ---
+        Gstr3bSummary.TaxAmounts itcImpGoods = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts itcImpServices = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts itcRcm = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts itcIsd = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts itcAllOther = Gstr3bSummary.TaxAmounts.zero();
+        Gstr3bSummary.TaxAmounts itcReversedOthers = Gstr3bSummary.TaxAmounts.zero();
+
+        for (Invoice inv : inwardList) {
+            String imsStat = inv.getImsStatus() != null ? inv.getImsStatus().toUpperCase() : "NO_ACTION";
+            String type = inv.getInvoiceType() != null ? inv.getInvoiceType().toUpperCase() : "B2B";
+            String source = inv.getSource() != null ? inv.getSource().toUpperCase() : "";
+
+            double taxable = inv.getTaxableValue() != null ? inv.getTaxableValue() : 0.0;
+            double igst = inv.getIgst() != null ? inv.getIgst() : 0.0;
+            double cgst = inv.getCgst() != null ? inv.getCgst() : 0.0;
+            double sgst = inv.getSgst() != null ? inv.getSgst() : 0.0;
+            double cess = inv.getCess() != null ? inv.getCess() : 0.0;
+
+            if ("CDNR".equals(type) || "CDNUR".equals(type)) {
+                boolean isCredit = "Credit Note".equalsIgnoreCase(inv.getNoteType())
+                        || (inv.getInvoiceNo() != null && inv.getInvoiceNo().toUpperCase().contains("CN"));
+                if (isCredit) {
+                    igst = -igst;
+                    cgst = -cgst;
+                    sgst = -sgst;
+                    cess = -cess;
+                }
+            }
+
+            if ("REJECTED".equalsIgnoreCase(imsStat)) {
+                itcReversedOthers.setIgst(itcReversedOthers.getIgst() + Math.abs(igst));
+                itcReversedOthers.setCgst(itcReversedOthers.getCgst() + Math.abs(cgst));
+                itcReversedOthers.setSgst(itcReversedOthers.getSgst() + Math.abs(sgst));
+                itcReversedOthers.setCess(itcReversedOthers.getCess() + Math.abs(cess));
+            } else if ("ACCEPTED".equalsIgnoreCase(imsStat) || "NO_ACTION".equalsIgnoreCase(imsStat)) {
+                if (type.contains("IMP") || source.contains("ICEGATE")) {
+                    if (type.contains("SERVICE") || type.contains("IMPS")) {
+                        itcImpServices.setTaxableValue(itcImpServices.getTaxableValue() + taxable);
+                        itcImpServices.setIgst(itcImpServices.getIgst() + igst);
+                        itcImpServices.setCess(itcImpServices.getCess() + cess);
+                    } else {
+                        itcImpGoods.setTaxableValue(itcImpGoods.getTaxableValue() + taxable);
+                        itcImpGoods.setIgst(itcImpGoods.getIgst() + igst);
+                        itcImpGoods.setCess(itcImpGoods.getCess() + cess);
+                    }
+                } else if (Boolean.TRUE.equals(inv.getReverseCharge())) {
+                    itcRcm.setTaxableValue(itcRcm.getTaxableValue() + taxable);
+                    itcRcm.setIgst(itcRcm.getIgst() + igst);
+                    itcRcm.setCgst(itcRcm.getCgst() + cgst);
+                    itcRcm.setSgst(itcRcm.getSgst() + sgst);
+                    itcRcm.setCess(itcRcm.getCess() + cess);
+                } else if (type.contains("ISD") || source.contains("GSTR-6")) {
+                    itcIsd.setTaxableValue(itcIsd.getTaxableValue() + taxable);
+                    itcIsd.setIgst(itcIsd.getIgst() + igst);
+                    itcIsd.setCgst(itcIsd.getCgst() + cgst);
+                    itcIsd.setSgst(itcIsd.getSgst() + sgst);
+                    itcIsd.setCess(itcIsd.getCess() + cess);
+                } else {
+                    itcAllOther.setTaxableValue(itcAllOther.getTaxableValue() + taxable);
+                    itcAllOther.setIgst(itcAllOther.getIgst() + igst);
+                    itcAllOther.setCgst(itcAllOther.getCgst() + cgst);
+                    itcAllOther.setSgst(itcAllOther.getSgst() + sgst);
+                    itcAllOther.setCess(itcAllOther.getCess() + cess);
+                }
+            }
+        }
+
+        itcImpGoods.roundAll();
+        itcImpServices.roundAll();
+        itcRcm.roundAll();
+        itcIsd.roundAll();
+        itcAllOther.roundAll();
+        itcReversedOthers.roundAll();
+
+        Gstr3bSummary.TaxAmounts totalAvailableItc = Gstr3bSummary.TaxAmounts.builder()
+                .igst(round2(itcImpGoods.getIgst() + itcImpServices.getIgst() + itcRcm.getIgst() + itcIsd.getIgst() + itcAllOther.getIgst()))
+                .cgst(round2(itcRcm.getCgst() + itcIsd.getCgst() + itcAllOther.getCgst()))
+                .sgst(round2(itcRcm.getSgst() + itcIsd.getSgst() + itcAllOther.getSgst()))
+                .cess(round2(itcImpGoods.getCess() + itcImpServices.getCess() + itcRcm.getCess() + itcIsd.getCess() + itcAllOther.getCess()))
+                .build();
+        totalAvailableItc.setTotalTax(round2(totalAvailableItc.getIgst() + totalAvailableItc.getCgst() + totalAvailableItc.getSgst() + totalAvailableItc.getCess()));
+
+        Gstr3bSummary.TaxAmounts netItc = Gstr3bSummary.TaxAmounts.builder()
+                .igst(round2(Math.max(0.0, totalAvailableItc.getIgst() - itcReversedOthers.getIgst())))
+                .cgst(round2(Math.max(0.0, totalAvailableItc.getCgst() - itcReversedOthers.getCgst())))
+                .sgst(round2(Math.max(0.0, totalAvailableItc.getSgst() - itcReversedOthers.getSgst())))
+                .cess(round2(Math.max(0.0, totalAvailableItc.getCess() - itcReversedOthers.getCess())))
+                .build();
+        netItc.setTotalTax(round2(netItc.getIgst() + netItc.getCgst() + netItc.getSgst() + netItc.getCess()));
+
+        Gstr3bSummary.Table4Data table4Data = Gstr3bSummary.Table4Data.builder()
+                .importGoods(itcImpGoods)
+                .importServices(itcImpServices)
+                .inwardReverseCharge(itcRcm)
+                .isd(itcIsd)
+                .allOtherItc(itcAllOther)
+                .totalItcAvailable(totalAvailableItc)
+                .reversedRule38_42_43(Gstr3bSummary.TaxAmounts.zero())
+                .reversedOthers(itcReversedOthers)
+                .totalItcReversed(itcReversedOthers)
+                .netItc(netItc)
+                .ineligibleAsPer17_5(Gstr3bSummary.TaxAmounts.zero())
+                .ineligibleOthers(Gstr3bSummary.TaxAmounts.zero())
+                .build();
+
+        // Table 5: Inward Nil / Exempt
+        Gstr3bSummary.Table5Data table5Data = Gstr3bSummary.Table5Data.builder()
+                .interStateSupplies(0.0)
+                .intraStateSupplies(0.0)
+                .nonGstSupplies(0.0)
+                .build();
+
+        // Table 5.1: Interest & Late fee (0.00 if timely)
+        Gstr3bSummary.Table51Data table51Data = Gstr3bSummary.Table51Data.builder()
+                .interestIgst(0.0)
+                .interestCgst(0.0)
+                .interestSgst(0.0)
+                .interestCess(0.0)
+                .lateFeeCgst(0.0)
+                .lateFeeSgst(0.0)
+                .totalInterest(0.0)
+                .totalLateFee(0.0)
+                .build();
+
+        // --- Offset & Set-off against Ledgers ---
+        double igstLiab = total31.getIgst();
+        double cgstLiab = total31.getCgst();
+        double sgstLiab = total31.getSgst();
+        double cessLiab = total31.getCess();
+
+        Ledger ledger = ledgerRepository.findByGstinIgnoreCase(safeGstin).orElseGet(() -> Ledger.builder().build());
+
+        // Available credit balance: combination of existing credit ledger + current period eligible ITC
+        double igstCredit = (ledger.getCreditLedger() != null && ledger.getCreditLedger().getIgst() != null ? ledger.getCreditLedger().getIgst() : 0.0) + netItc.getIgst();
+        double cgstCredit = (ledger.getCreditLedger() != null && ledger.getCreditLedger().getCgst() != null ? ledger.getCreditLedger().getCgst() : 0.0) + netItc.getCgst();
+        double sgstCredit = (ledger.getCreditLedger() != null && ledger.getCreditLedger().getSgst() != null ? ledger.getCreditLedger().getSgst() : 0.0) + netItc.getSgst();
+        double cessCredit = (ledger.getCreditLedger() != null && ledger.getCreditLedger().getCess() != null ? ledger.getCreditLedger().getCess() : 0.0) + netItc.getCess();
+
+        double igstCash = ledger.getCashLedger() != null && ledger.getCashLedger().getIgst() != null ? ledger.getCashLedger().getIgst().getTax() : 0.0;
+        double cgstCash = ledger.getCashLedger() != null && ledger.getCashLedger().getCgst() != null ? ledger.getCashLedger().getCgst().getTax() : 0.0;
+        double sgstCash = ledger.getCashLedger() != null && ledger.getCashLedger().getSgst() != null ? ledger.getCashLedger().getSgst().getTax() : 0.0;
+        double cessCash = ledger.getCashLedger() != null && ledger.getCashLedger().getCess() != null ? ledger.getCashLedger().getCess().getTax() : 0.0;
+
+        GstTaxCalculationService.OffsetResult offset = taxCalculationService.computeItcOffset(
+                igstLiab, cgstLiab, sgstLiab,
+                igstCredit, cgstCredit, sgstCredit,
+                igstCash, cgstCash, sgstCash
+        );
+
+        Gstr3bSummary.OffsetSummary offsetSummary = Gstr3bSummary.OffsetSummary.builder()
+                .totalLiability(total31)
+                .availableCreditLedger(Gstr3bSummary.TaxAmounts.builder()
+                        .igst(round2(igstCredit)).cgst(round2(cgstCredit)).sgst(round2(sgstCredit)).cess(round2(cessCredit))
+                        .totalTax(round2(igstCredit + cgstCredit + sgstCredit + cessCredit)).build())
+                .availableCashLedger(Gstr3bSummary.TaxAmounts.builder()
+                        .igst(round2(igstCash)).cgst(round2(cgstCash)).sgst(round2(sgstCash)).cess(round2(cessCash))
+                        .totalTax(round2(igstCash + cgstCash + sgstCash + cessCash)).build())
+                .paidViaItc(Gstr3bSummary.TaxAmounts.builder()
+                        .igst(round2(offset.getIgstPaidByIgstItc() + offset.getIgstPaidByCgstItc() + offset.getIgstPaidBySgstItc()))
+                        .cgst(round2(offset.getCgstPaidByIgstItc() + offset.getCgstPaidByCgstItc()))
+                        .sgst(round2(offset.getSgstPaidByIgstItc() + offset.getSgstPaidBySgstItc()))
+                        .cess(0.0)
+                        .totalTax(round2(offset.getTotalIgstItcUsed() + offset.getTotalCgstItcUsed() + offset.getTotalSgstItcUsed()))
+                        .build())
+                .netCashPayable(Gstr3bSummary.TaxAmounts.builder()
+                        .igst(round2(offset.getIgstCashRequired()))
+                        .cgst(round2(offset.getCgstCashRequired()))
+                        .sgst(round2(offset.getSgstCashRequired()))
+                        .cess(round2(cessLiab))
+                        .totalTax(round2(offset.getIgstCashRequired() + offset.getCgstCashRequired() + offset.getSgstCashRequired() + cessLiab))
+                        .build())
+                .cashShortfall(Gstr3bSummary.TaxAmounts.builder()
+                        .igst(round2(offset.getIgstCashShortfall()))
+                        .cgst(round2(offset.getCgstCashShortfall()))
+                        .sgst(round2(offset.getSgstCashShortfall()))
+                        .cess(round2(Math.max(0.0, cessLiab - cessCash)))
+                        .totalTax(round2(offset.getTotalShortfall()))
+                        .build())
+                .totalShortfall(round2(offset.getTotalShortfall()))
+                .canFileWithoutChallan(offset.isCanFileWithoutChallan())
+                .build();
+
+        return Gstr3bSummary.builder()
+                .gstin(safeGstin)
+                .legalName(legalName)
+                .tradeName(tradeName)
+                .period(period != null ? period : monthName)
+                .periodCode(periodCode)
+                .monthName(monthName)
+                .financialYear(fy)
+                .status(status)
+                .dueDate(getGstr3bDueDate(monthName))
+                .arn(arn)
+                .filedDate(filedDate)
+                .table31(table31Data)
+                .table311(table311Data)
+                .table32(table32Data)
+                .table4(table4Data)
+                .table5(table5Data)
+                .table51(table51Data)
+                .offsetSummary(offsetSummary)
+                .build();
+    }
+
+    // -------------------------------------------------------------
     // GSTR-3B Offset & Filing
     // -------------------------------------------------------------
     public GstTaxCalculationService.OffsetResult calculateGstr3bOffset(String gstin, double igstLiab, double cgstLiab, double sgstLiab) {
@@ -716,10 +1245,16 @@ public class ReturnsService {
     }
 
     public ReturnFiling fileGstr1(String gstin, String period, String fy, double totalTaxable, double totalTax, String mode, String requestedArn) {
+        return fileGstr1(gstin, period, fy, totalTaxable, totalTax, mode, requestedArn, null);
+    }
+
+    public ReturnFiling fileGstr1(String gstin, String period, String fy, double totalTaxable, double totalTax, String mode, String requestedArn, LocalDate filingDate) {
         String statePrefix = (gstin != null && gstin.length() >= 2) ? gstin.substring(0, 2) : "27";
         String arn = (requestedArn != null && !requestedArn.isBlank())
                 ? requestedArn
                 : ("AA" + statePrefix + "1026" + String.format("%07d", random.nextInt(10000000)));
+
+        LocalDate effectiveFilingDate = (filingDate != null) ? filingDate : LocalDate.now();
 
         ReturnFiling filing = ReturnFiling.builder()
                 .arn(arn)
@@ -727,7 +1262,7 @@ public class ReturnsService {
                 .returnType("GSTR1")
                 .returnPeriod(period != null ? period : "October 2026")
                 .financialYear(fy != null ? fy : "2026-27")
-                .filedDate(LocalDateTime.now())
+                .filedDate(effectiveFilingDate.atStartOfDay())
                 .status("FILED")
                 .verificationMode(mode != null ? mode : "EVC_OTP")
                 .totalOutwardTaxable(totalTaxable)
@@ -737,12 +1272,60 @@ public class ReturnsService {
                 .taxPaidItc(0.0)
                 .build();
 
-        return returnFilingRepository.save(filing);
+        ReturnFiling savedFiling = returnFilingRepository.save(filing);
+
+        // Core business logic: update outward records for this supplier to FILED so they now route into recipients' IMS
+        try {
+            List<Invoice> outwardInvoices = invoiceRepository.findBySupplierGstinIgnoreCase(gstin);
+            for (Invoice inv : outwardInvoices) {
+                boolean match = true;
+                if (period != null && !period.isBlank() && inv.getReturnPeriod() != null && !inv.getReturnPeriod().isBlank()) {
+                    String cleanP1 = period.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                    String cleanP2 = inv.getReturnPeriod().replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                    match = cleanP1.contains(cleanP2) || cleanP2.contains(cleanP1)
+                            || (cleanP1.contains("oct") && (cleanP2.contains("oct") || cleanP2.contains("102026")))
+                            || (cleanP1.contains("102026") && (cleanP2.contains("oct") || cleanP2.contains("102026")));
+                }
+                if (match) {
+                    inv.setGstr1Filed(true);
+                    inv.setFilingDate(effectiveFilingDate);
+                    if (inv.getSource() == null || inv.getSource().isBlank() || "Portal / Manual".equalsIgnoreCase(inv.getSource())) {
+                        inv.setSource("GSTR-1/IFF");
+                    }
+                    invoiceRepository.save(inv);
+                }
+            }
+        } catch (Exception ex) {
+            log.error("Failed to update outward invoices to gstr1Filed=true: {}", ex.getMessage());
+        }
+
+        return savedFiling;
     }
 
     private void debitCashTax(Ledger.HeadBreakdown head, double debitAmount) {
         if (head != null && head.getTax() != null) {
             head.setTax(Math.max(0.0, Math.round((head.getTax() - debitAmount) * 100.0) / 100.0));
+        }
+    }
+
+    public void normalizeInvoiceSourceAndFilingDate(Invoice inv) {
+        if (inv == null) return;
+        if (inv.getFilingDate() == null || LocalDate.of(2026, 10, 10).equals(inv.getFilingDate())) {
+            String p = inv.getReturnPeriod();
+            boolean isOct = p != null && (p.toLowerCase().contains("oct") || p.contains("102026"));
+            inv.setFilingDate(isOct ? LocalDate.now() : LocalDate.of(2026, 10, 11));
+        }
+        if (inv.getSource() == null || inv.getSource().isBlank() || "Portal / Manual".equalsIgnoreCase(inv.getSource())) {
+            String type = inv.getInvoiceType() != null ? inv.getInvoiceType().toUpperCase() : "B2B";
+            if (type.contains("ISD")) {
+                inv.setSource("GSTR-6");
+            } else if (type.contains("IMP") || type.contains("ICEGATE")) {
+                inv.setSource("ICEGATE");
+            } else if (type.contains("ECO")) {
+                inv.setSource("ECO");
+            } else {
+                inv.setSource("GSTR-1/IFF");
+            }
         }
     }
 }

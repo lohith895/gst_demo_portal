@@ -86,12 +86,12 @@ export default function ReturnsModule({
     );
   }
 
-  // 2. GSTR-2A Dashboard
   if (subTab === 'gstr2a') {
     return (
       <Gstr2aDashboard 
         currentTaxpayer={currentTaxpayer}
         period={returnPeriodName}
+        periodCode={period}
         financialYear={fy}
         quarter={selectedQuarter}
         onBack={() => setSubTab('dashboard')}
@@ -154,7 +154,7 @@ export default function ReturnsModule({
         financialYear={fy}
         onBack={() => setSubTab('dashboard')}
         onNavigate={onNavigate}
-        initialShowSummaryModal={false}
+        initialShowSummaryModal={true}
       />
     );
   }

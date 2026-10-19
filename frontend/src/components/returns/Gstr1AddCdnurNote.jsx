@@ -271,7 +271,7 @@ export default function Gstr1AddCdnurNote({
       cgst: 0.0,
       sgst: 0.0,
       cess: Math.round(totalCess * 100) / 100,
-      source: '',
+      source: 'GSTR-1/IFF',
       irn: '',
       irnDate: null,
       returnPeriod: typeof getMonthCode === 'function' ? getMonthCode(period) : '102026',
@@ -713,7 +713,7 @@ export default function Gstr1AddCdnurNote({
               <input
                 type="text"
                 readOnly
-                value=""
+                value="GSTR-1/IFF"
                 style={{
                   width: '100%',
                   height: '36px',

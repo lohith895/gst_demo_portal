@@ -191,6 +191,7 @@ export default function Gstr1AddCdnrNote({
       centralTax: parseFloat(centralTax.toFixed(2)),
       stateTax: parseFloat(stateTax.toFixed(2)),
       cess: parseFloat(parseFloat(cess || 0).toFixed(2)),
+      source: 'GSTR-1/IFF',
       createdAt: new Date().toISOString()
     };
 
@@ -216,7 +217,8 @@ export default function Gstr1AddCdnrNote({
         igst: parseFloat(integratedTax.toFixed(2)),
         cgst: parseFloat(centralTax.toFixed(2)),
         sgst: parseFloat(stateTax.toFixed(2)),
-        cess: parseFloat(parseFloat(cess || 0).toFixed(2))
+        cess: parseFloat(parseFloat(cess || 0).toFixed(2)),
+        source: 'GSTR-1/IFF'
       };
       const savedRes = await api.saveGstr1Cdnr(backendPayload, supplierState);
       if (savedRes && savedRes.id) {
@@ -632,7 +634,7 @@ export default function Gstr1AddCdnrNote({
                 <input
                   type="text"
                   readOnly
-                  value=""
+                  value="GSTR-1/IFF"
                   style={{
                     width: '100%',
                     padding: '7px 10px',

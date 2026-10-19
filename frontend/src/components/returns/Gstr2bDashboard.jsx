@@ -204,10 +204,10 @@ export default function Gstr2bDashboard({
       sgst: 0.00, 
       cess: 0.00, 
       returnPeriodStr: "Sep'26", 
-      filingDate: '10/10/2026', 
+      filingDate: '11/10/2026', 
       itcAvailable: 'Yes', 
       reason: '', 
-      source: '', 
+      source: 'GSTR-1/IFF', 
       irn: '', 
       irnDate: '' 
     },
@@ -230,7 +230,7 @@ export default function Gstr2bDashboard({
       filingDate: '08/10/2026', 
       itcAvailable: 'Yes', 
       reason: '', 
-      source: '', 
+      source: 'GSTR-1/IFF', 
       irn: '', 
       irnDate: '' 
     },
@@ -253,7 +253,7 @@ export default function Gstr2bDashboard({
       filingDate: '08/10/2026', 
       itcAvailable: 'Yes', 
       reason: '', 
-      source: '', 
+      source: 'GSTR-1/IFF', 
       irn: '', 
       irnDate: '' 
     },
@@ -276,7 +276,7 @@ export default function Gstr2bDashboard({
       filingDate: '11/10/2026', 
       itcAvailable: 'Yes', 
       reason: '', 
-      source: '', 
+      source: 'GSTR-1/IFF', 
       irn: '', 
       irnDate: '' 
     },
@@ -299,7 +299,7 @@ export default function Gstr2bDashboard({
       filingDate: '11/10/2026', 
       itcAvailable: 'Yes', 
       reason: '', 
-      source: '', 
+      source: 'GSTR-1/IFF', 
       irn: '', 
       irnDate: '' 
     },
@@ -322,7 +322,7 @@ export default function Gstr2bDashboard({
       filingDate: '11/10/2026', 
       itcAvailable: 'Yes', 
       reason: '', 
-      source: '', 
+      source: 'GSTR-1/IFF', 
       irn: '', 
       irnDate: '' 
     },
@@ -345,7 +345,7 @@ export default function Gstr2bDashboard({
       filingDate: '09/10/2026', 
       itcAvailable: 'Yes', 
       reason: '', 
-      source: '', 
+      source: 'GSTR-1/IFF', 
       irn: '', 
       irnDate: '' 
     }
@@ -367,9 +367,43 @@ export default function Gstr2bDashboard({
     return s.substring(0, 10);
   };
 
+  const resolveFilingDate = (inv) => {
+    if (inv && inv.filingDate && inv.filingDate !== 'NA') {
+      if (typeof inv.filingDate === 'string' && inv.filingDate.includes('-')) {
+        return inv.filingDate.split('T')[0].split('-').reverse().join('/');
+      }
+      return String(inv.filingDate);
+    }
+    const sGstin = (inv?.supplierGstin || inv?.gstin || '').toUpperCase().trim();
+    if (sGstin && typeof window !== 'undefined') {
+      const stored = localStorage.getItem(`gst_gstr1_filing_date_${sGstin}`);
+      if (stored) return stored;
+    }
+    const today = new Date();
+    const todayFormatted = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+    const p = (inv?.returnPeriod || inv?.returnPeriodStr || '').toLowerCase();
+    if (p.includes('oct') || p.includes('102026')) {
+      return todayFormatted;
+    }
+    return '11/10/2026';
+  };
+
+  const resolveSource = (inv) => {
+    if (inv && inv.source && inv.source !== 'Portal / Manual' && String(inv.source).trim() !== '') {
+      return inv.source;
+    }
+    const type = (inv?.invoiceType || inv?.type || inv?.noteType || '').toUpperCase();
+    if (type.includes('ISD')) return 'GSTR-6';
+    if (type.includes('IMP') || type.includes('ICEGATE')) return 'ICEGATE';
+    if (type.includes('ECO')) return 'ECO';
+    return 'GSTR-1/IFF';
+  };
+
   let invoicesData = defaultInvoicesData;
   if (reconData && Array.isArray(reconData.acceptedInvoices) && reconData.acceptedInvoices.length > 0) {
-    invoicesData = reconData.acceptedInvoices.map((inv, idx) => ({
+    invoicesData = reconData.acceptedInvoices
+      .filter(inv => (inv.imsStatus || '').toUpperCase() !== 'REJECTED')
+      .map((inv, idx) => ({
       sNo: idx + 1,
       gstin: inv.supplierGstin || '',
       name: inv.supplierTradeName || inv.name || 'Supplier',
@@ -385,19 +419,46 @@ export default function Gstr2bDashboard({
       sgst: Number(inv.sgst || 0),
       cess: Number(inv.cess || 0),
       returnPeriodStr: inv.returnPeriod ? (inv.returnPeriod === '092026' ? "Sep'26" : inv.returnPeriod) : "Sep'26",
-      filingDate: inv.filingDate || '10/10/2026',
-      itcAvailable: inv.imsStatus === 'REJECTED' ? 'No' : 'Yes',
+      filingDate: resolveFilingDate(inv),
+      itcAvailable: 'Yes',
       reason: inv.reason || '',
-      source: inv.source || '',
+      source: resolveSource(inv),
       irn: inv.irn || '',
       irnDate: inv.irnDate ? formatInvoiceDate(inv.irnDate) : '',
       imsStatus: inv.imsStatus || 'ACCEPTED'
     }));
   } else if (computedData && Array.isArray(computedData.invoices) && computedData.invoices.length > 0) {
-    invoicesData = computedData.invoices.filter(i => i.imsStatus === 'ACCEPTED' || (!i.imsStatus || i.imsStatus === 'NO_ACTION'));
+    invoicesData = computedData.invoices.filter(i => (i.imsStatus || '').toUpperCase() !== 'REJECTED');
+  } else if (backendInvoices && backendInvoices.length > 0) {
+    invoicesData = backendInvoices
+      .filter(inv => (inv.imsStatus || '').toUpperCase() !== 'REJECTED')
+      .map((inv, idx) => ({
+        sNo: idx + 1,
+        gstin: inv.supplierGstin || '',
+        name: inv.supplierTradeName || 'Supplier',
+        invNo: inv.invoiceNo || inv.noteNumber || '',
+        type: inv.noteType || (inv.invoiceType === 'B2B' ? 'Regular' : (inv.invoiceType || 'Regular')),
+        date: formatInvoiceDate(inv.invoiceDate || inv.noteDate),
+        val: Number(inv.totalInvoiceValue || inv.noteValue || ((inv.taxableValue || 0) + (inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0))),
+        pos: inv.posName || (inv.placeOfSupply === '37' ? 'Andhra Pradesh' : (inv.placeOfSupply || 'Andhra Pradesh')),
+        reverseCharge: inv.reverseCharge ? 'Yes' : 'No',
+        taxableVal: Number(inv.taxableValue || 0),
+        igst: Number(inv.igst || 0),
+        cgst: Number(inv.cgst || 0),
+        sgst: Number(inv.sgst || 0),
+        cess: Number(inv.cess || 0),
+        returnPeriodStr: inv.returnPeriod ? (inv.returnPeriod === '092026' ? "Sep'26" : inv.returnPeriod) : "Sep'26",
+        filingDate: resolveFilingDate(inv),
+        itcAvailable: 'Yes',
+        reason: inv.reason || '',
+        source: resolveSource(inv),
+        irn: inv.irn || '',
+        irnDate: inv.irnDate ? formatInvoiceDate(inv.irnDate) : '',
+        imsStatus: inv.imsStatus || 'ACCEPTED'
+      }));
   } else if (gstin === '07ABCDE5678G1Z2') {
     invoicesData = [
-      { sNo: 1, gstin: '27AABCA1234F1Z8', name: 'Apex Global Tech', invNo: 'INV-2026-001', type: 'Regular', date: '15/09/2026', val: 236000.00, pos: 'Delhi', reverseCharge: 'No', taxableVal: 200000.00, igst: 36000.00, cgst: 0.00, sgst: 0.00, cess: 0.00, returnPeriodStr: "Sep'26", filingDate: '11/10/2026', itcAvailable: 'Yes', reason: '', source: '', irn: '', irnDate: '' }
+      { sNo: 1, gstin: '27AABCA1234F1Z8', name: 'Apex Global Tech', invNo: 'INV-2026-001', type: 'Regular', date: '15/09/2026', val: 236000.00, pos: 'Delhi', reverseCharge: 'No', taxableVal: 200000.00, igst: 36000.00, cgst: 0.00, sgst: 0.00, cess: 0.00, returnPeriodStr: "Sep'26", filingDate: '11/10/2026', itcAvailable: 'Yes', reason: '', source: 'GSTR-1/IFF', irn: '', irnDate: '' }
     ];
   }
 
@@ -645,23 +706,32 @@ export default function Gstr2bDashboard({
     sgst: Number(inv.sgst || 0),
     cess: Number(inv.cess || 0),
     returnPeriodStr: inv.returnPeriod ? (inv.returnPeriod === '092026' ? "Sep'26" : inv.returnPeriod) : "Sep'26",
-    filingDate: inv.filingDate || '10/10/2026',
-    itcAvailable: inv.imsStatus === 'REJECTED' ? 'No' : 'Yes',
+    filingDate: resolveFilingDate(inv),
+    itcAvailable: (inv.imsStatus || '').toUpperCase() === 'REJECTED' ? 'No' : 'Yes',
     reason: inv.reason || '',
-    source: inv.source || '',
+    source: resolveSource(inv),
     irn: inv.irn || '',
-    irnDate: inv.irnDate ? formatInvoiceDate(inv.irnDate) : ''
+    irnDate: inv.irnDate ? formatInvoiceDate(inv.irnDate) : '',
+    imsStatus: inv.imsStatus || 'ACCEPTED'
   });
 
   const activeTableInvoices = React.useMemo(() => {
+    let rows = [];
     if (backendInvoices && backendInvoices.length > 0) {
-      return backendInvoices.map(mapBackendToRow);
+      rows = backendInvoices.map(mapBackendToRow);
+    } else if (selectedTableCode === 'B2B') {
+      rows = invoicesData;
     }
-    if (selectedTableCode === 'B2B') {
-      return defaultInvoicesData;
+
+    const isRejectedTable = selectedTableCode && selectedTableCode.toUpperCase().includes('REJECTED');
+    if (!isRejectedTable) {
+      rows = rows.filter(inv => (inv.imsStatus || '').toUpperCase() !== 'REJECTED' && inv.itcAvailable !== 'No');
+    } else {
+      rows = rows.filter(inv => (inv.imsStatus || '').toUpperCase() === 'REJECTED' || inv.itcAvailable === 'No');
     }
-    return [];
-  }, [backendInvoices, selectedTableCode, defaultInvoicesData]);
+
+    return rows.map((r, i) => ({ ...r, sNo: i + 1 }));
+  }, [backendInvoices, selectedTableCode, invoicesData]);
 
   const filteredInvoices = activeTableInvoices.filter(inv => 
     (inv.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -2647,7 +2717,7 @@ export default function Gstr2bDashboard({
                             {inv.returnPeriodStr || "Sep'26"}
                           </td>
                           <td style={{ padding: '8px 8px', textAlign: 'center', color: '#334155', borderRight: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
-                            {inv.filingDate || '10/10/2026'}
+                            {resolveFilingDate(inv)}
                           </td>
                           <td style={{ padding: '8px 8px', textAlign: 'center', color: '#334155', borderRight: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
                             {inv.itcAvailable || 'Yes'}
@@ -2656,7 +2726,7 @@ export default function Gstr2bDashboard({
                             {inv.reason || ''}
                           </td>
                           <td style={{ padding: '8px 8px', textAlign: 'center', color: '#334155', borderRight: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
-                            {inv.source || ''}
+                            {resolveSource(inv)}
                           </td>
                           <td style={{ padding: '8px 8px', textAlign: 'center', color: '#334155', borderRight: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
                             {inv.irn || ''}

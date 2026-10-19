@@ -108,7 +108,7 @@ export default function ImsDashboard({
       source: 'GSTR-1/IFF',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
-      filingDate: '10/10/2026',
+      filingDate: '11/10/2026',
       frequency: 'Monthly',
       invDate: '30/09/2026',
       invValue: 201.73,
@@ -132,7 +132,7 @@ export default function ImsDashboard({
       source: 'GSTR-1/IFF',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
-      filingDate: '09/10/2026',
+      filingDate: '11/10/2026',
       frequency: 'Monthly',
       invDate: '21/09/2026',
       invValue: 83600.00,
@@ -380,7 +380,7 @@ export default function ImsDashboard({
       source: 'GSTR-6',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
-      filingDate: '10/10/2026',
+      filingDate: '11/10/2026',
       frequency: 'Monthly',
       invDate: '15/09/2026',
       invValue: 18000.00,
@@ -480,7 +480,7 @@ export default function ImsDashboard({
       source: 'GSTR-6',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
-      filingDate: '10/10/2026',
+      filingDate: '11/10/2026',
       frequency: 'Monthly',
       invDate: '16/09/2026',
       invValue: 14200.00,
@@ -580,7 +580,7 @@ export default function ImsDashboard({
       source: 'GSTR-6',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
-      filingDate: '10/10/2026',
+      filingDate: '11/10/2026',
       frequency: 'Monthly',
       invDate: '14/09/2026',
       invValue: 6500.00,
@@ -680,7 +680,7 @@ export default function ImsDashboard({
       source: 'GSTR-6',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
-      filingDate: '10/10/2026',
+      filingDate: '11/10/2026',
       frequency: 'Monthly',
       invDate: '17/09/2026',
       invValue: 5100.00,
@@ -843,65 +843,165 @@ export default function ImsDashboard({
   const [showColumnDropdown, setShowColumnDropdown] = useState(false);
   const [selectedRecords, setSelectedRecords] = useState({});
 
-  // Dynamic counts for B2B Invoices
-  const b2bNoActionCount = b2bInvoices.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
-  const b2bAcceptedCount = b2bInvoices.filter(i => i.imsStatus === 'ACCEPTED').length;
-  const b2bRejectedCount = b2bInvoices.filter(i => i.imsStatus === 'REJECTED').length;
-  const b2bPendingCount = b2bInvoices.filter(i => i.imsStatus === 'PENDING').length;
-  const b2bTotalCount = b2bInvoices.length;
+  const [is3bPaymentCompleted, setIs3bPaymentCompleted] = useState(() => {
+    try {
+      const g = currentTaxpayer?.gstin || gstin;
+      const p = targetPeriod || 'October';
+      return localStorage.getItem(`gst_3b_payment_completed_${g}_${p}`) === 'true'
+        || localStorage.getItem(`gst_3b_payment_completed_${g}`) === 'true'
+        || localStorage.getItem(`gst_ims_filed_${g}_${p}`) === 'true'
+        || localStorage.getItem(`gst_ims_filed_${g}`) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
-  // Dynamic Counts for All 4 ISD Rows (Screenshot 1: 1, 1, 1, 1 each)
-  const isdInvNoAction = isdInvoices.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
-  const isdInvAccepted = isdInvoices.filter(i => i.imsStatus === 'ACCEPTED').length;
-  const isdInvRejected = isdInvoices.filter(i => i.imsStatus === 'REJECTED').length;
+  useEffect(() => {
+    const handle3bPaid = () => {
+      setIs3bPaymentCompleted(true);
+      fetchBackendImsData();
+    };
+    window.addEventListener('gst_3b_payment_completed', handle3bPaid);
+    window.addEventListener('gst_ims_updated', handle3bPaid);
+    return () => {
+      window.removeEventListener('gst_3b_payment_completed', handle3bPaid);
+      window.removeEventListener('gst_ims_updated', handle3bPaid);
+    };
+  }, []);
+
+  // Dynamic counts for B2B Invoices - When GSTR-3B payment is completed, accepted & rejected become 0 (filed), pending count is shown!
+  const b2bNoActionCount = is3bPaymentCompleted ? 0 : b2bInvoices.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
+  const b2bAcceptedCount = is3bPaymentCompleted ? 0 : b2bInvoices.filter(i => i.imsStatus === 'ACCEPTED').length;
+  const b2bRejectedCount = is3bPaymentCompleted ? 0 : b2bInvoices.filter(i => i.imsStatus === 'REJECTED').length;
+  const b2bPendingCount = b2bInvoices.filter(i => i.imsStatus === 'PENDING').length;
+  const b2bTotalCount = is3bPaymentCompleted ? b2bPendingCount : b2bInvoices.length;
+
+  // Dynamic Counts for All 4 ISD Rows
+  const isdInvNoAction = is3bPaymentCompleted ? 0 : isdInvoices.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
+  const isdInvAccepted = is3bPaymentCompleted ? 0 : isdInvoices.filter(i => i.imsStatus === 'ACCEPTED').length;
+  const isdInvRejected = is3bPaymentCompleted ? 0 : isdInvoices.filter(i => i.imsStatus === 'REJECTED').length;
   const isdInvPending = isdInvoices.filter(i => i.imsStatus === 'PENDING').length;
 
-  const isdAmdNoAction = isdInvoicesAmended.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
-  const isdAmdAccepted = isdInvoicesAmended.filter(i => i.imsStatus === 'ACCEPTED').length;
-  const isdAmdRejected = isdInvoicesAmended.filter(i => i.imsStatus === 'REJECTED').length;
+  const isdAmdNoAction = is3bPaymentCompleted ? 0 : isdInvoicesAmended.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
+  const isdAmdAccepted = is3bPaymentCompleted ? 0 : isdInvoicesAmended.filter(i => i.imsStatus === 'ACCEPTED').length;
+  const isdAmdRejected = is3bPaymentCompleted ? 0 : isdInvoicesAmended.filter(i => i.imsStatus === 'REJECTED').length;
   const isdAmdPending = isdInvoicesAmended.filter(i => i.imsStatus === 'PENDING').length;
 
-  const isdCnNoAction = isdCreditNotes.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
-  const isdCnAccepted = isdCreditNotes.filter(i => i.imsStatus === 'ACCEPTED').length;
-  const isdCnRejected = isdCreditNotes.filter(i => i.imsStatus === 'REJECTED').length;
+  const isdCnNoAction = is3bPaymentCompleted ? 0 : isdCreditNotes.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
+  const isdCnAccepted = is3bPaymentCompleted ? 0 : isdCreditNotes.filter(i => i.imsStatus === 'ACCEPTED').length;
+  const isdCnRejected = is3bPaymentCompleted ? 0 : isdCreditNotes.filter(i => i.imsStatus === 'REJECTED').length;
   const isdCnPending = isdCreditNotes.filter(i => i.imsStatus === 'PENDING').length;
 
-  const isdCnaNoAction = isdCreditNotesAmended.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
-  const isdCnaAccepted = isdCreditNotesAmended.filter(i => i.imsStatus === 'ACCEPTED').length;
-  const isdCnaRejected = isdCreditNotesAmended.filter(i => i.imsStatus === 'REJECTED').length;
+  const isdCnaNoAction = is3bPaymentCompleted ? 0 : isdCreditNotesAmended.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
+  const isdCnaAccepted = is3bPaymentCompleted ? 0 : isdCreditNotesAmended.filter(i => i.imsStatus === 'ACCEPTED').length;
+  const isdCnaRejected = is3bPaymentCompleted ? 0 : isdCreditNotesAmended.filter(i => i.imsStatus === 'REJECTED').length;
   const isdCnaPending = isdCreditNotesAmended.filter(i => i.imsStatus === 'PENDING').length;
 
   const fetchBackendImsData = async () => {
     try {
       setIsLoadingBackend(true);
-      const data = await api.getImsInvoices(gstin);
-      if (Array.isArray(data) && data.length > 0) {
-        const mapped = data.map((inv, idx) => ({
-          sNo: idx + 1,
-          id: inv.id || inv.invoiceNo || `b2b-${idx + 1}`,
-          receiverGstin: inv.receiverGstin || gstin,
-          supplierGstin: inv.supplierGstin || '',
-          supplierName: inv.supplierTradeName || 'Supplier',
-          invNo: inv.invoiceNo || '',
-          type: inv.invoiceType === 'B2B' ? 'Regular' : (inv.invoiceType || 'Regular'),
-          imsStatus: inv.imsStatus || 'NO_ACTION',
-          source: inv.source || 'GSTR-1/IFF',
-          returnPeriod: inv.returnPeriod ? (inv.returnPeriod.includes('26') ? 'September - 26' : inv.returnPeriod) : 'September - 26',
-          filingStatus: inv.filingStatus || (idx < 4 || idx >= 7 ? 'Filed' : 'Not Filed'),
-          filingDate: inv.filingDate || (idx < 4 || idx >= 7 ? '10/10/2026' : 'NA'),
-          frequency: inv.frequency || (idx < 4 || idx >= 7 ? 'Monthly' : 'NA'),
-          invDate: inv.invoiceDate ? (typeof inv.invoiceDate === 'string' && inv.invoiceDate.includes('-') ? inv.invoiceDate.split('-').reverse().join('/') : inv.invoiceDate) : '30/09/2026',
-          invValue: Number(inv.totalInvoiceValue || (inv.taxableValue + (inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0))),
-          pos: inv.posName || 'Andhra Pradesh',
-          taxableValue: Number(inv.taxableValue || 0),
-          igst: Number(inv.igst || 0),
-          cgst: Number(inv.cgst || 0),
-          sgst: Number(inv.sgst || 0),
-          cess: Number(inv.cess || 0),
-          remarks: inv.remarks || 'No remarks Available',
-          highlightYellow: idx === 0
-        }));
+      const data = await api.getImsInvoices(gstin).catch(() => []);
+      
+      const localFiled = (() => {
+        try {
+          const raw = localStorage.getItem(`gst_filed_inward_invoices_${(gstin || '').trim().toUpperCase()}`);
+          return raw ? JSON.parse(raw) : [];
+        } catch { return []; }
+      })();
+
+      const combined = Array.isArray(data) ? [...data] : [];
+      if (Array.isArray(localFiled)) {
+        for (const lf of localFiled) {
+          const matchIdx = combined.findIndex(c => 
+            (c.invoiceNo && lf.invoiceNo && c.invoiceNo.trim().toUpperCase() === lf.invoiceNo.trim().toUpperCase()) || 
+            (c.id && lf.id && c.id === lf.id)
+          );
+          if (matchIdx >= 0) {
+            combined[matchIdx] = {
+              ...combined[matchIdx],
+              filingDate: lf.filingDate || combined[matchIdx].filingDate,
+              filingStatus: lf.filingStatus || combined[matchIdx].filingStatus || 'Filed',
+              gstr1Filed: true
+            };
+          } else {
+            combined.push(lf);
+          }
+        }
+      }
+
+      if (combined.length > 0) {
+        const today = new Date();
+        const todayFormatted = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+
+        const mapped = combined.map((inv, idx) => {
+          let resolvedFilingDate = '';
+          if (inv.filingDate && inv.filingDate !== 'NA') {
+            if (typeof inv.filingDate === 'string' && inv.filingDate.includes('-')) {
+              resolvedFilingDate = inv.filingDate.split('T')[0].split('-').reverse().join('/');
+            } else {
+              resolvedFilingDate = String(inv.filingDate);
+            }
+          }
+
+          if (!resolvedFilingDate || resolvedFilingDate === '10/10/2026') {
+            const supplierKey = (inv.supplierGstin || '').toUpperCase().trim();
+            const storedDate = supplierKey ? localStorage.getItem(`gst_gstr1_filing_date_${supplierKey}`) : null;
+            if (storedDate) {
+              resolvedFilingDate = storedDate;
+            } else {
+              const p = (inv.returnPeriod || '').toLowerCase();
+              const isOct = p.includes('oct') || p.includes('102026');
+              if (isOct && (inv.gstr1Filed || inv.filingStatus === 'Filed')) {
+                resolvedFilingDate = todayFormatted;
+              } else if (inv.gstr1Filed || inv.filingStatus === 'Filed' || !isOct) {
+                resolvedFilingDate = '11/10/2026';
+              } else {
+                resolvedFilingDate = 'NA';
+              }
+            }
+          }
+
+          let resolvedSource = 'GSTR-1/IFF';
+          if (inv.source && inv.source !== 'Portal / Manual' && String(inv.source).trim() !== '') {
+            resolvedSource = inv.source;
+          } else {
+            const docType = (inv.invoiceType || inv.type || '').toUpperCase();
+            if (docType.includes('ISD')) resolvedSource = 'GSTR-6';
+            else if (docType.includes('IMP') || docType.includes('ICEGATE')) resolvedSource = 'ICEGATE';
+            else if (docType.includes('ECO')) resolvedSource = 'ECO';
+            else resolvedSource = 'GSTR-1/IFF';
+          }
+
+          return {
+            sNo: idx + 1,
+            id: inv.id || inv.invoiceNo || `b2b-${idx + 1}`,
+            receiverGstin: inv.receiverGstin || gstin,
+            supplierGstin: inv.supplierGstin || '',
+            supplierName: inv.supplierTradeName || inv.supplierName || 'Supplier',
+            invNo: inv.invoiceNo || '',
+            type: inv.invoiceType === 'B2B' ? 'Regular' : (inv.invoiceType || 'Regular'),
+            imsStatus: inv.imsStatus || 'NO_ACTION',
+            source: resolvedSource,
+            returnPeriod: inv.returnPeriod ? (inv.returnPeriod.includes('26') ? (inv.returnPeriod.includes('10') ? 'October - 26' : 'September - 26') : inv.returnPeriod) : 'September - 26',
+            filingStatus: inv.filingStatus || 'Filed',
+            filingDate: resolvedFilingDate,
+            frequency: inv.frequency || 'Monthly',
+            invDate: inv.invoiceDate ? (typeof inv.invoiceDate === 'string' && inv.invoiceDate.includes('-') ? inv.invoiceDate.split('T')[0].split('-').reverse().join('/') : inv.invoiceDate) : '30/09/2026',
+            invValue: Number(inv.totalInvoiceValue || inv.totalValue || ((inv.taxableValue || 0) + (inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0))),
+            pos: inv.posName || inv.pos || 'Andhra Pradesh',
+            taxableValue: Number(inv.taxableValue || 0),
+            igst: Number(inv.igst || 0),
+            cgst: Number(inv.cgst || 0),
+            sgst: Number(inv.sgst || 0),
+            cess: Number(inv.cess || 0),
+            remarks: inv.remarks || 'No remarks Available',
+            highlightYellow: inv.highlightYellow !== undefined ? inv.highlightYellow : (inv.invoiceNo === 'FEC-27-09-001165' || idx === 0)
+          };
+        });
         setB2bInvoices(mapped);
+        setIsSaved(true);
+      } else {
+        setB2bInvoices([]);
         setIsSaved(true);
       }
     } catch (err) {
@@ -913,6 +1013,18 @@ export default function ImsDashboard({
 
   useEffect(() => {
     fetchBackendImsData();
+  }, [gstin]);
+
+  useEffect(() => {
+    const handleGstr1Filed = () => {
+      fetchBackendImsData();
+    };
+    window.addEventListener('gst_gstr1_filed', handleGstr1Filed);
+    window.addEventListener('gst_ims_updated', handleGstr1Filed);
+    return () => {
+      window.removeEventListener('gst_gstr1_filed', handleGstr1Filed);
+      window.removeEventListener('gst_ims_updated', handleGstr1Filed);
+    };
   }, [gstin]);
 
   const showNotification = (msg) => {
@@ -1038,6 +1150,33 @@ export default function ImsDashboard({
   };
 
   const currentDataset = getActiveDataset();
+
+  const resolveDisplaySource = (row) => {
+    if (row && row.source && row.source !== 'Portal / Manual' && String(row.source).trim() !== '') {
+      return row.source;
+    }
+    const type = (row?.type || row?.invoiceType || activeHeadingTitle || '').toUpperCase();
+    if (type.includes('ISD')) return 'GSTR-6';
+    if (type.includes('IMP') || type.includes('ICEGATE') || type.includes('BOE')) return 'ICEGATE';
+    if (type.includes('ECO')) return 'ECO';
+    return 'GSTR-1/IFF';
+  };
+
+  const resolveDisplayFilingDate = (row) => {
+    if (row && row.filingDate && row.filingDate !== '10/10/2026' && row.filingDate !== 'NA') {
+      return row.filingDate;
+    }
+    const today = new Date();
+    const todayFormatted = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+    const p = (row?.returnPeriod || '').toLowerCase();
+    const isOct = p.includes('oct') || p.includes('102026');
+    if (isOct && (row?.gstr1Filed || row?.filingStatus === 'Filed')) {
+      return todayFormatted;
+    } else if (row?.gstr1Filed || row?.filingStatus === 'Filed' || !isOct) {
+      return '11/10/2026';
+    }
+    return 'NA';
+  };
 
   // Set action for an item in the active dataset
   const handleSetRowAction = (id, targetAction) => {
@@ -1474,7 +1613,7 @@ export default function ImsDashboard({
       `GSTIN: ${gstin}, Legal Name: ${legalName}, Trade Name: ${tradeName}\n\n` +
       "S.No.,GSTIN of Supplier,Trade/ Legal Name,Invoice/Document Number,Invoice Type,Status,Source,Source Return Period,Source Filing Status,Source Return Filing Date,Filing Frequency,Invoice Date,Invoice Value,Place of Supply,Total Taxable Value,Integrated Tax,Central Tax,State/UT Tax,Cess,Remarks\n" +
       currentDataset.map(i => 
-        `"${i.sNo}","${i.supplierGstin || ''}","${i.supplierName || ''}","${i.invNo || ''}","${i.type || ''}","${i.imsStatus || ''}","${i.source || ''}","${i.returnPeriod || ''}","${i.filingStatus || ''}","${i.filingDate || ''}","${i.frequency || ''}","${i.invDate || ''}",${Number(i.invValue) || 0},"${i.pos || ''}",${Number(i.taxableValue) || 0},${Number(i.igst) || 0},${Number(i.cgst) || 0},${Number(i.sgst) || 0},${Number(i.cess) || 0},"${i.remarks || ''}"`
+        `"${i.sNo}","${i.supplierGstin || ''}","${i.supplierName || ''}","${i.invNo || ''}","${i.type || ''}","${i.imsStatus || ''}","${resolveDisplaySource(i)}","${i.returnPeriod || ''}","${i.filingStatus || ''}","${resolveDisplayFilingDate(i)}","${i.frequency || ''}","${i.invDate || ''}",${Number(i.invValue) || 0},"${i.pos || ''}",${Number(i.taxableValue) || 0},${Number(i.igst) || 0},${Number(i.cgst) || 0},${Number(i.sgst) || 0},${Number(i.cess) || 0},"${i.remarks || ''}"`
       ).join("\n");
 
     const encodedUri = encodeURI(csvContent);
@@ -3111,7 +3250,7 @@ export default function ImsDashboard({
 
                         {/* Source */}
                         <td style={{ padding: '8px 12px', color: '#0F172A', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
-                          {row.source}
+                          {resolveDisplaySource(row)}
                         </td>
 
                         {/* Source Return Period */}
@@ -3126,7 +3265,7 @@ export default function ImsDashboard({
 
                         {/* Source Return Filing Date */}
                         <td style={{ padding: '8px 12px', textAlign: 'center', color: '#0F172A', borderRight: '1px solid #CBD5E1', backgroundColor: rowBg }}>
-                          {row.filingDate}
+                          {resolveDisplayFilingDate(row)}
                         </td>
 
                         {/* Filing Frequency of Supplier */}
@@ -3303,36 +3442,38 @@ export default function ImsDashboard({
               </button>
 
               <button
-                disabled={isSaved || isSaving}
-                onClick={isSaved || isSaving ? undefined : handleResetActions}
+                disabled={isSaved || isSaving || is3bPaymentCompleted}
+                onClick={(isSaved || isSaving || is3bPaymentCompleted) ? undefined : handleResetActions}
                 style={{
-                  backgroundColor: (isSaved || isSaving) ? '#A8BED9' : '#204982',
-                  color: (isSaved || isSaving) ? '#F1F5F9' : '#FFFFFF',
-                  border: (isSaved || isSaving) ? 'none' : '1px solid #1E3A8A',
+                  backgroundColor: (isSaved || isSaving || is3bPaymentCompleted) ? '#A8BED9' : '#204982',
+                  color: (isSaved || isSaving || is3bPaymentCompleted) ? '#F1F5F9' : '#FFFFFF',
+                  border: (isSaved || isSaving || is3bPaymentCompleted) ? 'none' : '1px solid #1E3A8A',
                   borderRadius: '3px',
                   padding: '9px 24px',
                   fontWeight: 700,
                   fontSize: '13px',
-                  cursor: (isSaved || isSaving) ? 'not-allowed' : 'pointer',
+                  cursor: (isSaved || isSaving || is3bPaymentCompleted) ? 'not-allowed' : 'pointer',
                   letterSpacing: '0.4px',
                   textTransform: 'uppercase',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  opacity: (isSaved || isSaving) ? 0.75 : 1,
+                  opacity: (isSaved || isSaving || is3bPaymentCompleted) ? 0.75 : 1,
                   transition: 'background-color 0.15s ease'
                 }}
+                title={is3bPaymentCompleted ? 'Reset is locked because GSTR-3B return has been filed and payment is completed.' : ''}
                 onMouseEnter={(e) => {
-                  if (!isSaved && !isSaving) {
+                  if (!isSaved && !isSaving && !is3bPaymentCompleted) {
                     e.target.style.backgroundColor = '#183B6C';
                   }
                 }}
                 onMouseLeave={(e) => {
-                  if (!isSaved && !isSaving) {
+                  if (!isSaved && !isSaving && !is3bPaymentCompleted) {
                     e.target.style.backgroundColor = '#204982';
                   }
                 }}
               >
+                {is3bPaymentCompleted && <Lock size={13} style={{ marginRight: '2px' }} />}
                 RESET
               </button>
 

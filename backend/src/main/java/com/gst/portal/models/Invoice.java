@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -14,7 +13,6 @@ import java.time.LocalDate;
 
 @Data
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 @Document(collection = "invoices")
 public class Invoice {
@@ -48,21 +46,17 @@ public class Invoice {
     @JsonAlias({"rate", "ratePercentage"})
     private Double ratePercent; // e.g., 5.0, 12.0, 18.0, 28.0
 
-    @Builder.Default
     @JsonAlias({"integratedTax", "igstAmount"})
-    private Double igst = 0.0;
+    private Double igst;
 
-    @Builder.Default
     @JsonAlias({"centralTax", "cgstAmount"})
-    private Double cgst = 0.0;
+    private Double cgst;
 
-    @Builder.Default
     @JsonAlias({"stateTax", "sgstAmount"})
-    private Double sgst = 0.0;
+    private Double sgst;
 
-    @Builder.Default
     @JsonAlias({"cessAmount"})
-    private Double cess = 0.0;
+    private Double cess;
 
     @JsonAlias({"totalValue", "invoiceValue", "total_invoice_value"})
     private Double totalInvoiceValue;
@@ -71,25 +65,23 @@ public class Invoice {
     private String itemDescription;
 
     // IMS Status: "ACCEPTED", "REJECTED", "PENDING"
-    @Builder.Default
-    private String imsStatus = "PENDING";
+    private String imsStatus;
 
     private String nameAsInMaster;
     private String supplyType; // "Inter-State" or "Intra-State"
 
-    @Builder.Default
-    private Boolean deemedExports = false;
-    @Builder.Default
-    private Boolean sezSuppliesWithPayment = false;
-    @Builder.Default
-    private Boolean sezSuppliesWithoutPayment = false;
-    @Builder.Default
-    private Boolean reverseCharge = false;
-    @Builder.Default
-    private Boolean intraStateIgst = false;
-    @Builder.Default
+    private Boolean deemedExports;
+    private Boolean sezSuppliesWithPayment;
+    private Boolean sezSuppliesWithoutPayment;
+    private Boolean reverseCharge;
+    private Boolean intraStateIgst;
     @JsonAlias({"isDifferential"})
-    private Boolean differentialPercentage = false;
+    private Boolean differentialPercentage;
+
+    private Boolean gstr1Filed;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
+    private LocalDate filingDate;
 
     private String source;
     private String irn;
@@ -115,4 +107,34 @@ public class Invoice {
 
     // B2CS / Additional info
     private String applicableRateDesc;
+
+    public Invoice() {
+        this.igst = 0.0;
+        this.cgst = 0.0;
+        this.sgst = 0.0;
+        this.cess = 0.0;
+        this.imsStatus = "PENDING";
+        this.deemedExports = false;
+        this.sezSuppliesWithPayment = false;
+        this.sezSuppliesWithoutPayment = false;
+        this.reverseCharge = false;
+        this.intraStateIgst = false;
+        this.differentialPercentage = false;
+        this.gstr1Filed = false;
+    }
+
+    public static class InvoiceBuilder {
+        private Double igst = 0.0;
+        private Double cgst = 0.0;
+        private Double sgst = 0.0;
+        private Double cess = 0.0;
+        private String imsStatus = "PENDING";
+        private Boolean deemedExports = false;
+        private Boolean sezSuppliesWithPayment = false;
+        private Boolean sezSuppliesWithoutPayment = false;
+        private Boolean reverseCharge = false;
+        private Boolean intraStateIgst = false;
+        private Boolean differentialPercentage = false;
+        private Boolean gstr1Filed = false;
+    }
 }

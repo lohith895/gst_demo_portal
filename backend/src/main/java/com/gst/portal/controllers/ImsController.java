@@ -115,4 +115,18 @@ public class ImsController {
     public List<ImsAuditLog> getAuditLogs(@RequestParam String buyerGstin) {
         return imsService.getAuditLogs(buyerGstin);
     }
+
+    /**
+     * Mark all accepted and rejected IMS records as filed/consumed upon GSTR-3B payment completion.
+     */
+    @PostMapping("/complete-3b-filing")
+    public java.util.Map<String, Object> complete3bFiling(
+            @RequestParam String buyerGstin,
+            @RequestParam(required = false) String period) {
+        imsService.complete3bFiling(buyerGstin, period);
+        return java.util.Map.of(
+                "success", true,
+                "message", "GSTR-3B payment completed. Accepted and rejected IMS records finalized."
+        );
+    }
 }

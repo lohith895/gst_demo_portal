@@ -1,34 +1,50 @@
 import React, { useState } from 'react';
 import { Globe, X, FileText, ChevronRight } from 'lucide-react';
+import Gstr2aB2bSupplierDetails from './Gstr2aB2bSupplierDetails';
 
 export default function Gstr2aDashboard({
   currentTaxpayer,
   period = 'October',
+  periodCode = '102026',
   financialYear = '2026-27',
   quarter = 'Quarter 3 (Oct - Dec)',
   onBack,
   onNavigate,
   onDownloadOffline
 }) {
+  const [activeView, setActiveView] = useState('tiles');
   const [activeTileModal, setActiveTileModal] = useState(null);
 
   const gstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
   const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
   const tradeName = currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
 
+  if (activeView === 'b2b') {
+    return (
+      <Gstr2aB2bSupplierDetails
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        periodCode={periodCode}
+        financialYear={financialYear}
+        onBack={() => setActiveView('tiles')}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   // Sample inward supplies data for B2B drilldown
   const sampleInwardInvoices = period === 'September' ? [
     { gstin: '29AAHCG3435D1ZQ', name: 'GYANKAAR TECHNOLOGIES PRIVATE LIMITED', invNo: 'INV-27-G-008921', date: '04/09/2026', value: 8450.00, igst: 1289.00, cgst: 0.00, sgst: 0.00, filingStatus: 'Filed', filingDate: '11/10/2026' },
-    { gstin: '37AABCB1518L1ZR', name: 'BAJAJ FINANCE LTD', invNo: '37CFIP0789123412', date: '18/09/2026', value: 16580.00, igst: 0.00, cgst: 1264.75, sgst: 1264.75, filingStatus: 'Filed', filingDate: '10/10/2026' },
+    { gstin: '37AABCB1518L1ZR', name: 'BAJAJ FINANCE LTD', invNo: '37CFIP0789123412', date: '18/09/2026', value: 16580.00, igst: 0.00, cgst: 1264.75, sgst: 1264.75, filingStatus: 'Filed', filingDate: '11/10/2026' },
     { gstin: '36AAACA8049G1ZQ', name: 'JUST DIAL', invNo: 'TSAC11SEB0005432', date: '10/09/2026', value: 5310.00, igst: 810.00, cgst: 0.00, sgst: 0.00, filingStatus: 'Filed', filingDate: '09/10/2026' },
     { gstin: '29AACFW2560P1ZK', name: 'WINMAN SOFTWARE INDIA LLP', invNo: 'G51204', date: '12/09/2026', value: 9990.00, igst: 1523.90, cgst: 0.00, sgst: 0.00, filingStatus: 'Filed', filingDate: '11/10/2026' },
-    { gstin: '37AZTPD7433L1ZR', name: 'DARAS', invNo: 'DA/00089/26-27', date: '28/09/2026', value: 30000.00, igst: 0.00, cgst: 2287.97, sgst: 2287.97, filingStatus: 'Filed', filingDate: '10/10/2026' }
+    { gstin: '37AZTPD7433L1ZR', name: 'DARAS', invNo: 'DA/00089/26-27', date: '28/09/2026', value: 30000.00, igst: 0.00, cgst: 2287.97, sgst: 2287.97, filingStatus: 'Filed', filingDate: '11/10/2026' }
   ] : [
     { gstin: '29AAHCG3435D1ZQ', name: 'GYANKAAR TECHNOLOGIES PRIVATE LIMITED', invNo: 'INV-27-G-003744', date: '04/06/2026', value: 5900.00, igst: 900.00, cgst: 0.00, sgst: 0.00, filingStatus: 'Filed', filingDate: '11/07/2026' },
-    { gstin: '37AABCB1518L1ZR', name: 'BAJAJ FINANCE LTD', invNo: '37CFIP0787083839', date: '18/06/2026', value: 16580.00, igst: 0.00, cgst: 1264.75, sgst: 1264.75, filingStatus: 'Filed', filingDate: '10/07/2026' },
+    { gstin: '37AABCB1518L1ZR', name: 'BAJAJ FINANCE LTD', invNo: '37CFIP0787083839', date: '18/06/2026', value: 16580.00, igst: 0.00, cgst: 1264.75, sgst: 1264.75, filingStatus: 'Filed', filingDate: '11/07/2026' },
     { gstin: '36AAACA8049G1ZQ', name: 'JUST DIAL', invNo: 'TSAC11SEB0002141', date: '10/06/2026', value: 5310.00, igst: 810.00, cgst: 0.00, sgst: 0.00, filingStatus: 'Filed', filingDate: '09/07/2026' },
     { gstin: '29AACFW2560P1ZK', name: 'WINMAN SOFTWARE INDIA LLP', invNo: 'G42253', date: '12/06/2026', value: 9990.00, igst: 1523.90, cgst: 0.00, sgst: 0.00, filingStatus: 'Filed', filingDate: '11/07/2026' },
-    { gstin: '37AZTPD7433L1ZR', name: 'DARAS', invNo: 'DA/00038/26-27', date: '30/05/2026', value: 30000.00, igst: 0.00, cgst: 2287.97, sgst: 2287.97, filingStatus: 'Filed', filingDate: '10/07/2026' }
+    { gstin: '37AZTPD7433L1ZR', name: 'DARAS', invNo: 'DA/00038/26-27', date: '30/05/2026', value: 30000.00, igst: 0.00, cgst: 2287.97, sgst: 2287.97, filingStatus: 'Filed', filingDate: '11/07/2026' }
   ];
 
   const tileStyle = {
@@ -198,7 +214,7 @@ export default function Gstr2aDashboard({
               style={tileStyle} 
               onMouseEnter={(e) => handleTileHover(e, true)} 
               onMouseLeave={(e) => handleTileHover(e, false)}
-              onClick={() => setActiveTileModal('B2B Invoices')}
+              onClick={() => setActiveView('b2b')}
             >
               B2B Invoices
             </div>

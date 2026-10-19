@@ -331,6 +331,15 @@ export const api = {
     return res.json();
   },
 
+  getGstr3bSummary: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr3b/summary?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr3b/summary?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Failed to fetch GSTR-3B summary');
+    return res.json();
+  },
+
   previewGstr3bOffset: async (payload) => {
     const res = await fetch(`${API_BASE}/returns/gstr3b/preview-offset`, {
       method: 'POST',
@@ -578,6 +587,16 @@ export const api = {
   getImsAuditLogs: async (buyerGstin) => {
     const res = await fetch(`${API_BASE}/ims/audit-logs?buyerGstin=${encodeURIComponent(buyerGstin)}`);
     if (!res.ok) throw new Error('Failed to fetch IMS audit logs');
+    return res.json();
+  },
+
+  complete3bImsFiling: async (buyerGstin, period) => {
+    const params = new URLSearchParams();
+    if (buyerGstin) params.append('buyerGstin', buyerGstin);
+    if (period) params.append('period', period);
+    const res = await fetch(`${API_BASE}/ims/complete-3b-filing?${params.toString()}`, {
+      method: 'POST'
+    });
     return res.json();
   },
 };

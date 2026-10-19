@@ -212,6 +212,11 @@ export const resetAllGstr1PeriodData = (periodName, gstinParam = null) => {
     localStorage.removeItem(`gst_user_hsn_${gstin}_${norm}`);
     localStorage.removeItem(`gst_user_docs_${gstin}_${norm}`);
     localStorage.removeItem(`gst_user_nil_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_user_eco_tcs_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_user_sec95_r2r_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_user_sec95_r2u_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_user_sec95_u2r_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_user_sec95_u2u_${gstin}_${norm}`);
     localStorage.removeItem(`gst_gstr1_arn_${gstin}_${norm}`);
 
     let filedList = getFiledMonthsList(gstin).filter(m => m !== norm);
@@ -227,6 +232,11 @@ export const resetAllGstr1PeriodData = (periodName, gstinParam = null) => {
     window.dispatchEvent(new CustomEvent('gst_advances_changed', { detail: { period: norm, count: 0, gstin } }));
     window.dispatchEvent(new CustomEvent('gst_advance_adjustments_changed', { detail: { period: norm, count: 0, gstin } }));
     window.dispatchEvent(new CustomEvent('gst_hsn_changed', { detail: { period: norm, count: 0, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_eco_tcs_records_changed', { detail: { period: norm, count: 0, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_sec95_r2r_records_changed', { detail: { period: norm, count: 0, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_sec95_r2u_records_changed', { detail: { period: norm, count: 0, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_sec95_u2r_records_changed', { detail: { period: norm, count: 0, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_sec95_u2u_records_changed', { detail: { period: norm, count: 0, gstin } }));
   } catch (e) {
     console.error('Error resetting all GSTR-1 period data:', e);
   }
@@ -845,3 +855,223 @@ export const resetGstr2bComputed = (periodName, gstinParam = null) => {
     console.error('Error resetting GSTR-2B computed:', e);
   }
 };
+
+// TABLE 14: SUPPLIES THROUGH ECO (u/s 52 TCS) (Scoped by GSTIN)
+export const getUserEcoTcsRecords = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  try {
+    const raw = localStorage.getItem(`gst_user_eco_tcs_${gstin}_${norm}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error('Error loading eco tcs records:', e);
+    return [];
+  }
+};
+
+export const saveUserEcoTcsRecord = (periodName, record, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserEcoTcsRecords(norm, gstin);
+  const id = record.id || `ECO-${Date.now()}`;
+  const recordWithId = { ...record, id };
+  const updated = [recordWithId, ...existing.filter(r => r.id !== id && r.ecoGstin !== record.ecoGstin)];
+  try {
+    localStorage.setItem(`gst_user_eco_tcs_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_eco_tcs_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error saving eco tcs record:', e);
+  }
+  return updated;
+};
+
+export const deleteUserEcoTcsRecord = (periodName, recordId, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserEcoTcsRecords(norm, gstin);
+  const updated = existing.filter(r => r.id !== recordId && r.ecoGstin !== recordId);
+  try {
+    localStorage.setItem(`gst_user_eco_tcs_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_eco_tcs_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error deleting eco tcs record:', e);
+  }
+  return updated;
+};
+
+// TABLE 15: SUPPLIES U/S 9(5) - REGISTERED TO REGISTERED (B2B) (Scoped by GSTIN)
+export const getUserSec95R2rRecords = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  try {
+    const raw = localStorage.getItem(`gst_user_sec95_r2r_${gstin}_${norm}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error('Error loading sec95 r2r records:', e);
+    return [];
+  }
+};
+
+export const saveUserSec95R2rRecord = (periodName, record, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95R2rRecords(norm, gstin);
+  const id = record.id || `SEC95-${Date.now()}`;
+  const recordWithId = { ...record, id };
+  const updated = [recordWithId, ...existing.filter(r => r.id !== id && r.docNumber !== record.docNumber)];
+  try {
+    localStorage.setItem(`gst_user_sec95_r2r_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_r2r_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error saving sec95 r2r record:', e);
+  }
+  return updated;
+};
+
+export const deleteUserSec95R2rRecord = (periodName, recordId, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95R2rRecords(norm, gstin);
+  const updated = existing.filter(r => r.id !== recordId && r.docNumber !== recordId);
+  try {
+    localStorage.setItem(`gst_user_sec95_r2r_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_r2r_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error deleting sec95 r2r record:', e);
+  }
+  return updated;
+};
+
+// TABLE 15: SUPPLIES U/S 9(5) - REGISTERED TO UNREGISTERED (B2C) (Scoped by GSTIN)
+export const getUserSec95R2uRecords = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  try {
+    const raw = localStorage.getItem(`gst_user_sec95_r2u_${gstin}_${norm}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error('Error loading sec95 r2u records:', e);
+    return [];
+  }
+};
+
+export const saveUserSec95R2uRecord = (periodName, record, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95R2uRecords(norm, gstin);
+  const id = record.id || `SEC95-B2C-${Date.now()}`;
+  const recordWithId = { ...record, id };
+  const updated = [recordWithId, ...existing.filter(r => r.id !== id)];
+  try {
+    localStorage.setItem(`gst_user_sec95_r2u_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_r2u_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error saving sec95 r2u record:', e);
+  }
+  return updated;
+};
+
+export const deleteUserSec95R2uRecord = (periodName, recordId, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95R2uRecords(norm, gstin);
+  const updated = existing.filter(r => r.id !== recordId);
+  try {
+    localStorage.setItem(`gst_user_sec95_r2u_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_r2u_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error deleting sec95 r2u record:', e);
+  }
+  return updated;
+};
+
+// TABLE 15: SUPPLIES U/S 9(5) - UNREGISTERED TO REGISTERED (URP2B) (Scoped by GSTIN)
+export const getUserSec95U2rRecords = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  try {
+    const raw = localStorage.getItem(`gst_user_sec95_u2r_${gstin}_${norm}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error('Error loading sec95 u2r records:', e);
+    return [];
+  }
+};
+
+export const saveUserSec95U2rRecord = (periodName, record, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95U2rRecords(norm, gstin);
+  const id = record.id || `SEC95-URP2B-${Date.now()}`;
+  const recordWithId = { ...record, id };
+  const updated = [recordWithId, ...existing.filter(r => r.id !== id && r.docNumber !== record.docNumber)];
+  try {
+    localStorage.setItem(`gst_user_sec95_u2r_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_u2r_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error saving sec95 u2r record:', e);
+  }
+  return updated;
+};
+
+export const deleteUserSec95U2rRecord = (periodName, recordId, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95U2rRecords(norm, gstin);
+  const updated = existing.filter(r => r.id !== recordId && r.docNumber !== recordId);
+  try {
+    localStorage.setItem(`gst_user_sec95_u2r_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_u2r_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error deleting sec95 u2r record:', e);
+  }
+  return updated;
+};
+
+// TABLE 15: SUPPLIES U/S 9(5) - UNREGISTERED TO UNREGISTERED (URP2C) (Scoped by GSTIN)
+export const getUserSec95U2uRecords = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  try {
+    const raw = localStorage.getItem(`gst_user_sec95_u2u_${gstin}_${norm}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error('Error loading sec95 u2u records:', e);
+    return [];
+  }
+};
+
+export const saveUserSec95U2uRecord = (periodName, record, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95U2uRecords(norm, gstin);
+  const id = record.id || `SEC95-URP2C-${Date.now()}`;
+  const recordWithId = { ...record, id };
+  const updated = [recordWithId, ...existing.filter(r => r.id !== id && (!record.docNumber || r.docNumber !== record.docNumber))];
+  try {
+    localStorage.setItem(`gst_user_sec95_u2u_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_u2u_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error saving sec95 u2u record:', e);
+  }
+  return updated;
+};
+
+export const deleteUserSec95U2uRecord = (periodName, recordId, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  const existing = getUserSec95U2uRecords(norm, gstin);
+  const updated = existing.filter(r => r.id !== recordId && r.docNumber !== recordId);
+  try {
+    localStorage.setItem(`gst_user_sec95_u2u_${gstin}_${norm}`, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('gst_sec95_u2u_records_changed', { detail: { period: norm, count: updated.length, gstin } }));
+  } catch (e) {
+    console.error('Error deleting sec95 u2u record:', e);
+  }
+  return updated;
+};
+
+
+
+
+

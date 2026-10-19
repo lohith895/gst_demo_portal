@@ -960,11 +960,49 @@ public class DataSeederService implements CommandLineRunner {
         }
 
         public void seedOrUpdateImsInvoices() {
+                List<Invoice> allExisting = invoiceRepository.findAll();
+                for (Invoice inv : allExisting) {
+                        String p = inv.getReturnPeriod();
+                        boolean isOct = p != null && (p.toLowerCase().contains("oct") || p.contains("102026"));
+                        if (inv.getGstr1Filed() == null || !isOct) {
+                                inv.setGstr1Filed(!isOct);
+                        }
+                        if (Boolean.TRUE.equals(inv.getGstr1Filed())) {
+                                if (inv.getFilingDate() == null || LocalDate.of(2026, 10, 10).equals(inv.getFilingDate())) {
+                                        inv.setFilingDate(isOct ? LocalDate.now() : LocalDate.of(2026, 10, 11));
+                                }
+                        }
+                        if (inv.getSource() == null || inv.getSource().isBlank() || "Portal / Manual".equalsIgnoreCase(inv.getSource())) {
+                                String typeStr = inv.getInvoiceType() != null ? inv.getInvoiceType().toUpperCase() : "B2B";
+                                if (typeStr.contains("ISD")) {
+                                        inv.setSource("GSTR-6");
+                                } else if (typeStr.contains("IMP") || typeStr.contains("ICEGATE")) {
+                                        inv.setSource("ICEGATE");
+                                } else if (typeStr.contains("ECO")) {
+                                        inv.setSource("ECO");
+                                } else {
+                                        inv.setSource("GSTR-1/IFF");
+                                }
+                        }
+                        invoiceRepository.save(inv);
+                }
+
                 List<Invoice> bharatInvoices = invoiceRepository.findByReceiverGstinIgnoreCase("07ABCDE5678G1Z2");
                 for (Invoice inv : bharatInvoices) {
                         if ("INV-2026-001".equalsIgnoreCase(inv.getInvoiceNo())) {
                                 inv.setReturnPeriod("092026");
                                 inv.setInvoiceDate(LocalDate.of(2026, 9, 15));
+                                inv.setGstr1Filed(true);
+                                inv.setFilingDate(LocalDate.of(2026, 10, 11));
+                                invoiceRepository.save(inv);
+                        }
+                }
+
+                List<Invoice> rtcompuInvoices = invoiceRepository.findBySupplierGstinIgnoreCase("29AAMCR7373N1ZC");
+                for (Invoice inv : rtcompuInvoices) {
+                        if ("TN262722688".equalsIgnoreCase(inv.getInvoiceNo())) {
+                                inv.setReturnPeriod("102026");
+                                inv.setInvoiceDate(LocalDate.of(2026, 10, 10));
                                 invoiceRepository.save(inv);
                         }
                 }
@@ -1162,7 +1200,7 @@ public class DataSeederService implements CommandLineRunner {
                                                         .build(),
                                         Invoice.builder()
                                                         .invoiceNo("TN262722688")
-                                                        .invoiceDate(LocalDate.of(2026, 9, 10))
+                                                        .invoiceDate(LocalDate.of(2026, 10, 10))
                                                         .supplierGstin("29AAMCR7373N1ZC")
                                                         .supplierTradeName("RTCOMPU SOLUTIONS INDIA PRIVATE LIMITED")
                                                         .receiverGstin(gncsGstin)
@@ -1180,7 +1218,7 @@ public class DataSeederService implements CommandLineRunner {
                                                         .itemDescription("Server RAM Upgrades")
                                                         .source("GSTR-1/IFF")
                                                         .imsStatus("NO_ACTION")
-                                                        .returnPeriod("092026")
+                                                        .returnPeriod("102026")
                                                         .financialYear("2026-27")
                                                         .build(),
                                         Invoice.builder()
@@ -1420,214 +1458,7 @@ public class DataSeederService implements CommandLineRunner {
         }
 
         private void seedApexGstr1October() {
-                String gstin = "27AABCA1234F1Z8";
-                String tradeName = "Apex Global Tech";
-
-                // B2B 1: Maharashtra Traders - Invoice 100
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("100")
-                                .invoiceDate(LocalDate.of(2026, 10, 1))
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .receiverGstin("27AAPFU0939L1ZV")
-                                .receiverTradeName("MAHARASHTRA TRADERS")
-                                .nameAsInMaster("MAHARASHTRA TRADERS")
-                                .placeOfSupply("27")
-                                .invoiceType("B2B")
-                                .supplyType("Intra-State")
-                                .taxableValue(100000.0)
-                                .ratePercent(18.0)
-                                .cgst(9000.0)
-                                .sgst(9000.0)
-                                .igst(0.0)
-                                .cess(0.0)
-                                .totalInvoiceValue(118000.0)
-                                .hsnCode("998313")
-                                .itemDescription("IT Software Consulting & Maintenance")
-                                .imsStatus("Processed with Error")
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // B2B 2: Maharashtra Traders - Invoice 101
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("101")
-                                .invoiceDate(LocalDate.of(2026, 10, 5))
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .receiverGstin("27AAPFU0939L1ZV")
-                                .receiverTradeName("MAHARASHTRA TRADERS")
-                                .nameAsInMaster("MAHARASHTRA TRADERS")
-                                .placeOfSupply("27")
-                                .invoiceType("B2B")
-                                .supplyType("Intra-State")
-                                .taxableValue(100000.0)
-                                .ratePercent(18.0)
-                                .cgst(9000.0)
-                                .sgst(9000.0)
-                                .igst(0.0)
-                                .cess(0.0)
-                                .totalInvoiceValue(118000.0)
-                                .hsnCode("998313")
-                                .itemDescription("Cloud Infrastructure Management")
-                                .imsStatus("Processed with Error")
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // B2B 3: Tally Solutions Pvt Ltd
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("INV-2026-103")
-                                .invoiceDate(LocalDate.of(2026, 10, 12))
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .receiverGstin("29AAACP7879D1Z0")
-                                .receiverTradeName("TALLY SOLUTIONS PVT LTD")
-                                .nameAsInMaster("TALLY SOLUTIONS PVT LTD")
-                                .placeOfSupply("29")
-                                .invoiceType("B2B")
-                                .supplyType("Inter-State")
-                                .taxableValue(250000.0)
-                                .ratePercent(18.0)
-                                .igst(45000.0)
-                                .cgst(0.0)
-                                .sgst(0.0)
-                                .cess(0.0)
-                                .totalInvoiceValue(295000.0)
-                                .hsnCode("8471")
-                                .itemDescription("Enterprise Database Appliance")
-                                .imsStatus("ACCEPTED")
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // B2CL
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("B2CL-2026-001")
-                                .invoiceDate(LocalDate.of(2026, 10, 8))
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .posCode("07")
-                                .placeOfSupply("07-Delhi")
-                                .invoiceType("B2C_LARGE")
-                                .supplyType("Inter-State")
-                                .taxableValue(280000.0)
-                                .ratePercent(18.0)
-                                .igst(50400.0)
-                                .totalInvoiceValue(330400.0)
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // EXP
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("EXP-2026-001")
-                                .invoiceDate(LocalDate.of(2026, 10, 15))
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .invoiceType("EXPORT")
-                                .supplyType("Inter-State")
-                                .taxableValue(500000.0)
-                                .ratePercent(18.0)
-                                .igst(90000.0)
-                                .totalInvoiceValue(590000.0)
-                                .shippingBillNo("SB-98214")
-                                .shippingBillDate("14/10/2026")
-                                .portCode("INBOM4")
-                                .gstPayment("With Payment of Tax")
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // B2CS
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("B2CS-27-18-01")
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .invoiceType("B2C_SMALL")
-                                .placeOfSupply("27-Maharashtra")
-                                .supplyType("Intra-State")
-                                .taxableValue(75000.0)
-                                .ratePercent(18.0)
-                                .cgst(6750.0)
-                                .sgst(6750.0)
-                                .totalInvoiceValue(88500.0)
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("B2CS-29-18-02")
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .invoiceType("B2C_SMALL")
-                                .placeOfSupply("29-Karnataka")
-                                .supplyType("Inter-State")
-                                .taxableValue(45000.0)
-                                .ratePercent(18.0)
-                                .igst(8100.0)
-                                .totalInvoiceValue(53100.0)
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // CDNR
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("CRN-2026-001")
-                                .noteNumber("CRN-2026-001")
-                                .invoiceDate(LocalDate.of(2026, 10, 20))
-                                .noteDate(LocalDate.of(2026, 10, 20))
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .receiverGstin("27AAPFU0939L1ZV")
-                                .receiverTradeName("MAHARASHTRA TRADERS")
-                                .noteType("Credit Note")
-                                .invoiceType("CDNR")
-                                .supplyType("Intra-State")
-                                .placeOfSupply("27")
-                                .taxableValue(15000.0)
-                                .ratePercent(18.0)
-                                .cgst(1350.0)
-                                .sgst(1350.0)
-                                .totalInvoiceValue(17700.0)
-                                .noteValue(17700.0)
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // CDNUR
-                saveOrUpdateInvoice(Invoice.builder()
-                                .invoiceNo("CDU-2026-001")
-                                .noteNumber("CDU-2026-001")
-                                .invoiceDate(LocalDate.of(2026, 10, 22))
-                                .noteDate(LocalDate.of(2026, 10, 22))
-                                .supplierGstin(gstin)
-                                .supplierTradeName(tradeName)
-                                .posCode("07")
-                                .posName("Delhi")
-                                .placeOfSupply("07-Delhi")
-                                .cdnurType("B2CL")
-                                .noteType("Credit Note")
-                                .invoiceType("CDNUR")
-                                .supplyType("Inter-State")
-                                .taxableValue(20000.0)
-                                .ratePercent(18.0)
-                                .igst(3600.0)
-                                .totalInvoiceValue(23600.0)
-                                .noteValue(23600.0)
-                                .returnPeriod("102026")
-                                .financialYear("2026-27")
-                                .build());
-
-                // HSN
-                seedHsn(gstin, "102026", "998313", "IT consulting and support", "OTH", 2.0, 200000.0, 18.0, 0.0,
-                                18000.0, 18000.0, 36000.0, "B2B");
-                seedHsn(gstin, "102026", "8471", "Data processing machines", "NOS", 5.0, 250000.0, 18.0, 45000.0, 0.0,
-                                0.0, 45000.0, "B2B");
-
-                // Docs
-                seedDocs(gstin, "102026", 1, "Invoices for outward supply", "INV/001", "INV/005", 5, 0, 5);
-                seedDocs(gstin, "102026", 2, "Credit Note", "CRN/001", "CRN/002", 2, 0, 2);
+                // User creates and files records dynamically; no auto-seeded other records
         }
 
         private void seedBharatGstr1October() {
@@ -2013,6 +1844,26 @@ public class DataSeederService implements CommandLineRunner {
         private void saveOrUpdateInvoice(Invoice inv) {
                 if (inv == null || inv.getSupplierGstin() == null || inv.getInvoiceNo() == null)
                         return;
+                if (inv.getGstr1Filed() == null) {
+                        inv.setGstr1Filed(true);
+                }
+                if (Boolean.TRUE.equals(inv.getGstr1Filed()) && inv.getFilingDate() == null) {
+                        String p = inv.getReturnPeriod();
+                        boolean isOct = p != null && (p.toLowerCase().contains("oct") || p.contains("102026"));
+                        inv.setFilingDate(isOct ? LocalDate.now() : LocalDate.of(2026, 10, 11));
+                }
+                if (inv.getSource() == null || inv.getSource().isBlank() || "Portal / Manual".equalsIgnoreCase(inv.getSource())) {
+                        String typeStr = inv.getInvoiceType() != null ? inv.getInvoiceType().toUpperCase() : "B2B";
+                        if (typeStr.contains("ISD")) {
+                                inv.setSource("GSTR-6");
+                        } else if (typeStr.contains("IMP") || typeStr.contains("ICEGATE")) {
+                                inv.setSource("ICEGATE");
+                        } else if (typeStr.contains("ECO")) {
+                                inv.setSource("ECO");
+                        } else {
+                                inv.setSource("GSTR-1/IFF");
+                        }
+                }
                 List<Invoice> existing = invoiceRepository.findBySupplierGstinIgnoreCase(inv.getSupplierGstin());
                 Invoice match = existing.stream()
                                 .filter(i -> inv.getInvoiceNo().equalsIgnoreCase(i.getInvoiceNo()))

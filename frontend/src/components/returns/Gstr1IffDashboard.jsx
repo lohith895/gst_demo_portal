@@ -56,7 +56,22 @@ import {
   getNilValues,
   saveNilValues,
   getMonthCode,
-  getMonthArn
+  getMonthArn,
+  getUserEcoTcsRecords,
+  saveUserEcoTcsRecord,
+  deleteUserEcoTcsRecord,
+  getUserSec95R2rRecords,
+  saveUserSec95R2rRecord,
+  deleteUserSec95R2rRecord,
+  getUserSec95R2uRecords,
+  saveUserSec95R2uRecord,
+  deleteUserSec95R2uRecord,
+  getUserSec95U2rRecords,
+  saveUserSec95U2rRecord,
+  deleteUserSec95U2rRecord,
+  getUserSec95U2uRecords,
+  saveUserSec95U2uRecord,
+  deleteUserSec95U2uRecord
 } from '../../services/returnsFilingState';
 import Gstr1AddInvoice from './Gstr1AddInvoice';
 import Gstr1AddB2clInvoice from './Gstr1AddB2clInvoice';
@@ -66,6 +81,12 @@ import Gstr1AddCdnrNote from './Gstr1AddCdnrNote';
 import Gstr1AddCdnurNote from './Gstr1AddCdnurNote';
 import Gstr1AddAdvanceTaxDetails from './Gstr1AddAdvanceTaxDetails';
 import Gstr1AddAdvanceAdjustmentDetails from './Gstr1AddAdvanceAdjustmentDetails';
+import Gstr1AddEcoTcsDetails from './Gstr1AddEcoTcsDetails';
+import Gstr1AddSec95R2rDetails from './Gstr1AddSec95R2rDetails';
+import Gstr1AddSec95R2uDetails from './Gstr1AddSec95R2uDetails';
+import Gstr1AddSec95U2rDetails from './Gstr1AddSec95U2rDetails';
+import Gstr1AddSec95U2uDetails from './Gstr1AddSec95U2uDetails';
+import Gstr1ConsolidatedSummary from './Gstr1ConsolidatedSummary';
 import { api } from '../../services/api';
 
 export default function Gstr1IffDashboard({
@@ -91,33 +112,27 @@ export default function Gstr1IffDashboard({
   const [eInvoiceOpen, setEInvoiceOpen] = useState(false);
 
   const handleToggleAddRecord = () => {
-    if (!addRecordOpen) {
-      setAddRecordOpen(true);
-      setAmendRecordOpen(false);
-      setEInvoiceOpen(false);
-    } else {
-      setAddRecordOpen(false);
-    }
+    setAddRecordOpen(prev => !prev);
   };
 
   const handleToggleAmendRecord = () => {
-    if (!amendRecordOpen) {
-      setAmendRecordOpen(true);
-      setAddRecordOpen(false);
-      setEInvoiceOpen(false);
-    } else {
-      setAmendRecordOpen(false);
-    }
+    setAmendRecordOpen(prev => {
+      const next = !prev;
+      if (next) {
+        setEInvoiceOpen(false);
+      }
+      return next;
+    });
   };
 
   const handleToggleEInvoice = () => {
-    if (!eInvoiceOpen) {
-      setEInvoiceOpen(true);
-      setAddRecordOpen(false);
-      setAmendRecordOpen(false);
-    } else {
-      setEInvoiceOpen(false);
-    }
+    setEInvoiceOpen(prev => {
+      const next = !prev;
+      if (next) {
+        setAmendRecordOpen(false);
+      }
+      return next;
+    });
   };
   const [selectedTile, setSelectedTile] = useState(null);
   const [currentView, setCurrentView] = useState('dashboard');
@@ -284,9 +299,9 @@ export default function Gstr1IffDashboard({
     }
   ];
 
-  const gstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
-  const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
-  const tradeName = currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
+  const gstin = currentTaxpayer?.gstin || '27AABCA1234F1Z8';
+  const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'Apex Global Tech Solutions Private Limited';
+  const tradeName = currentTaxpayer?.tradeName || 'Apex Global Tech';
 
   // Dynamic due date mapping for GSTR-1
   const getDueDate = () => {
@@ -326,54 +341,61 @@ export default function Gstr1IffDashboard({
       const periodCode = getMonthCode(period);
       const res = await api.getGstr1Invoices(gstin, periodCode);
       if (Array.isArray(res)) {
-        const local = getUserB2bInvoices(period, gstin);
+        const local = getUserB2bInvoices(period, gstin).filter(i => 
+          i.gstin !== '27AAPFU0939L1ZV' && i.gstin !== '29AAACP7879D1Z0' &&
+          i.receiverGstin !== '27AAPFU0939L1ZV' && i.receiverGstin !== '29AAACP7879D1Z0'
+        );
         const merged = [...local];
-        res.forEach(r => {
-          let formattedDate = r.invoiceDate;
-          if (formattedDate && typeof formattedDate === 'string' && formattedDate.includes('-')) {
-            const parts = formattedDate.split('-');
-            if (parts.length === 3 && parts[0].length === 4) {
-              formattedDate = `${parts[2]}/${parts[1]}/${parts[0]}`;
+        res
+          .filter(r => r.receiverGstin && r.receiverGstin.trim().length > 0 && 
+            (!r.invoiceType || ['B2B', 'Regular', 'SEZ', 'DE'].includes(r.invoiceType)) &&
+            r.receiverGstin !== '27AAPFU0939L1ZV' && r.receiverGstin !== '29AAACP7879D1Z0')
+          .forEach(r => {
+            let formattedDate = r.invoiceDate;
+            if (formattedDate && typeof formattedDate === 'string' && formattedDate.includes('-')) {
+              const parts = formattedDate.split('-');
+              if (parts.length === 3 && parts[0].length === 4) {
+                formattedDate = `${parts[2]}/${parts[1]}/${parts[0]}`;
+              }
             }
-          }
-          const invObj = {
-            id: r.id || `INV-${r.invoiceNo}`,
-            gstin: r.receiverGstin || '27AAPFU0939L1ZV',
-            receiverGstin: r.receiverGstin || '27AAPFU0939L1ZV',
-            name: r.receiverTradeName || r.nameAsInMaster || 'Recipient',
-            receiverTradeName: r.receiverTradeName || r.nameAsInMaster || 'Recipient',
-            nameAsInMaster: r.receiverTradeName || r.nameAsInMaster || 'Recipient',
-            type: 'Regular taxpayer',
-            processed: 1,
-            invoiceNo: r.invoiceNo,
-            invNo: r.invoiceNo,
-            invoiceDate: formattedDate,
-            date: formattedDate,
-            totalValue: Number(r.totalInvoiceValue || 0),
-            totalInvoiceValue: Number(r.totalInvoiceValue || 0),
-            taxableValue: Number(r.taxableValue || 0),
-            ratePercent: Number(r.ratePercent || 18),
-            igst: Number(r.igst || 0),
-            cgst: Number(r.cgst || 0),
-            sgst: Number(r.sgst || 0),
-            cess: Number(r.cess || 0),
-            placeOfSupply: r.placeOfSupply || '',
-            pos: r.placeOfSupply || '',
-            supplyType: r.supplyType || (Number(r.igst || 0) > 0 ? 'Inter-State' : 'Intra-State'),
-            reverseCharge: Boolean(r.reverseCharge),
-            invoiceType: r.invoiceType || 'Regular',
-            actionTaken: r.actionTaken || 'ADD',
-            status: r.imsStatus || 'Processed with Error',
-            hsnCode: r.hsnCode || '',
-            itemDescription: r.itemDescription || ''
-          };
-          const existingIdx = merged.findIndex(m => (m.id && m.id === r.id) || (m.invoiceNo && m.invoiceNo === r.invoiceNo));
-          if (existingIdx >= 0) {
-            merged[existingIdx] = { ...merged[existingIdx], ...invObj };
-          } else {
-            merged.push(invObj);
-          }
-        });
+            const invObj = {
+              id: r.id || `INV-${r.invoiceNo}`,
+              gstin: r.receiverGstin,
+              receiverGstin: r.receiverGstin,
+              name: r.receiverTradeName || r.nameAsInMaster || 'Recipient',
+              receiverTradeName: r.receiverTradeName || r.nameAsInMaster || 'Recipient',
+              nameAsInMaster: r.receiverTradeName || r.nameAsInMaster || 'Recipient',
+              type: 'Regular taxpayer',
+              processed: 1,
+              invoiceNo: r.invoiceNo,
+              invNo: r.invoiceNo,
+              invoiceDate: formattedDate,
+              date: formattedDate,
+              totalValue: Number(r.totalInvoiceValue || 0),
+              totalInvoiceValue: Number(r.totalInvoiceValue || 0),
+              taxableValue: Number(r.taxableValue || 0),
+              ratePercent: Number(r.ratePercent || 18),
+              igst: Number(r.igst || 0),
+              cgst: Number(r.cgst || 0),
+              sgst: Number(r.sgst || 0),
+              cess: Number(r.cess || 0),
+              placeOfSupply: r.placeOfSupply || '',
+              pos: r.placeOfSupply || '',
+              supplyType: r.supplyType || (Number(r.igst || 0) > 0 ? 'Inter-State' : 'Intra-State'),
+              reverseCharge: Boolean(r.reverseCharge),
+              invoiceType: r.invoiceType || 'Regular',
+              actionTaken: r.actionTaken || 'ADD',
+              status: r.imsStatus || 'Processed with Error',
+              hsnCode: r.hsnCode || '',
+              itemDescription: r.itemDescription || ''
+            };
+            const existingIdx = merged.findIndex(m => (m.id && m.id === r.id) || (m.invoiceNo && m.invoiceNo === r.invoiceNo));
+            if (existingIdx >= 0) {
+              merged[existingIdx] = { ...merged[existingIdx], ...invObj };
+            } else {
+              merged.push(invObj);
+            }
+          });
         setUserInvoices(merged);
       }
     } catch (e) {
@@ -692,6 +714,91 @@ export default function Gstr1IffDashboard({
     return () => window.removeEventListener('gst_advance_adjustments_changed', handleAdvanceAdjustmentsChanged);
   }, [period, gstin]);
 
+  const [ecoTcsRecords, setEcoTcsRecords] = useState(() => getUserEcoTcsRecords(period, gstin));
+
+  useEffect(() => {
+    setEcoTcsRecords(getUserEcoTcsRecords(period, gstin));
+  }, [period, gstin]);
+
+  useEffect(() => {
+    const handleEcoTcsChanged = (e) => {
+      if (e.detail?.gstin && e.detail.gstin.trim().toUpperCase() !== gstin.trim().toUpperCase()) return;
+      if (e.detail?.period === normalizeMonthName(period)) {
+        setEcoTcsRecords(getUserEcoTcsRecords(period, gstin));
+      }
+    };
+    window.addEventListener('gst_eco_tcs_records_changed', handleEcoTcsChanged);
+    return () => window.removeEventListener('gst_eco_tcs_records_changed', handleEcoTcsChanged);
+  }, [period, gstin]);
+
+  const [sec95R2rRecords, setSec95R2rRecords] = useState(() => getUserSec95R2rRecords(period, gstin));
+
+  useEffect(() => {
+    setSec95R2rRecords(getUserSec95R2rRecords(period, gstin));
+  }, [period, gstin]);
+
+  useEffect(() => {
+    const handleSec95Changed = (e) => {
+      if (e.detail?.gstin && e.detail.gstin.trim().toUpperCase() !== gstin.trim().toUpperCase()) return;
+      if (e.detail?.period === normalizeMonthName(period)) {
+        setSec95R2rRecords(getUserSec95R2rRecords(period, gstin));
+      }
+    };
+    window.addEventListener('gst_sec95_r2r_records_changed', handleSec95Changed);
+    return () => window.removeEventListener('gst_sec95_r2r_records_changed', handleSec95Changed);
+  }, [period, gstin]);
+
+  const [sec95R2uRecords, setSec95R2uRecords] = useState(() => getUserSec95R2uRecords(period, gstin));
+
+  useEffect(() => {
+    setSec95R2uRecords(getUserSec95R2uRecords(period, gstin));
+  }, [period, gstin]);
+
+  useEffect(() => {
+    const handleSec95R2uChanged = (e) => {
+      if (e.detail?.gstin && e.detail.gstin.trim().toUpperCase() !== gstin.trim().toUpperCase()) return;
+      if (e.detail?.period === normalizeMonthName(period)) {
+        setSec95R2uRecords(getUserSec95R2uRecords(period, gstin));
+      }
+    };
+    window.addEventListener('gst_sec95_r2u_records_changed', handleSec95R2uChanged);
+    return () => window.removeEventListener('gst_sec95_r2u_records_changed', handleSec95R2uChanged);
+  }, [period, gstin]);
+
+  const [sec95U2rRecords, setSec95U2rRecords] = useState(() => getUserSec95U2rRecords(period, gstin));
+
+  useEffect(() => {
+    setSec95U2rRecords(getUserSec95U2rRecords(period, gstin));
+  }, [period, gstin]);
+
+  useEffect(() => {
+    const handleSec95U2rChanged = (e) => {
+      if (e.detail?.gstin && e.detail.gstin.trim().toUpperCase() !== gstin.trim().toUpperCase()) return;
+      if (e.detail?.period === normalizeMonthName(period)) {
+        setSec95U2rRecords(getUserSec95U2rRecords(period, gstin));
+      }
+    };
+    window.addEventListener('gst_sec95_u2r_records_changed', handleSec95U2rChanged);
+    return () => window.removeEventListener('gst_sec95_u2r_records_changed', handleSec95U2rChanged);
+  }, [period, gstin]);
+
+  const [sec95U2uRecords, setSec95U2uRecords] = useState(() => getUserSec95U2uRecords(period, gstin));
+
+  useEffect(() => {
+    setSec95U2uRecords(getUserSec95U2uRecords(period, gstin));
+  }, [period, gstin]);
+
+  useEffect(() => {
+    const handleSec95U2uChanged = (e) => {
+      if (e.detail?.gstin && e.detail.gstin.trim().toUpperCase() !== gstin.trim().toUpperCase()) return;
+      if (e.detail?.period === normalizeMonthName(period)) {
+        setSec95U2uRecords(getUserSec95U2uRecords(period, gstin));
+      }
+    };
+    window.addEventListener('gst_sec95_u2u_records_changed', handleSec95U2uChanged);
+    return () => window.removeEventListener('gst_sec95_u2u_records_changed', handleSec95U2uChanged);
+  }, [period, gstin]);
+
   const [hsnRecords, setHsnRecords] = useState(() => getUserHsnSummaries(period, null, gstin));
 
   // Sync Table 12 HSN summary records from backend database
@@ -855,7 +962,7 @@ export default function Gstr1IffDashboard({
   };
 
   const handleSaveAllDocuments = async () => {
-    const gstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
+    const gstin = currentTaxpayer?.gstin || '27AABCA1234F1Z8';
     const periodCode = getMonthCode(period);
 
     const allDocs = [];
@@ -928,6 +1035,7 @@ export default function Gstr1IffDashboard({
   const [declarationAgreed, setDeclarationAgreed] = useState(false);
   const [filingArn, setFilingArn] = useState(() => getMonthArn(period, gstin));
   const [summaryGenerated, setSummaryGenerated] = useState(false);
+  const [viewMode, setViewMode] = useState('dashboard'); // 'dashboard' | 'consolidated_summary'
   const [showErrorRecordsModal, setShowErrorRecordsModal] = useState(false);
   const [showSummaryBanner, setShowSummaryBanner] = useState(false);
   const [hasSummaryErrors, setHasSummaryErrors] = useState(false);
@@ -996,43 +1104,133 @@ export default function Gstr1IffDashboard({
   }, [period, normalizedPeriod, gstin]);
 
   // Dynamic tile counts based on tax period / quarter
-  // Filed returns (past months or filed months) return filed counts (25 for b2b).
-  // Unfiled returns return draft user invoices count.
   const isCurrentTaxpayerPeriodReset = isPeriodReset(period, gstin);
 
-  const getPeriodCounts = () => {
-    if (isCurrentTaxpayerPeriodReset) {
-      return { b2b: 0, hsn: 0, doc: 0 };
-    }
-    if (isFiledPeriod) {
-      return { b2b: 25, hsn: 4, doc: 1 };
-    }
-    return { b2b: userInvoices.length, hsn: 0, doc: 0 };
-  };
+  const b2bRecipientsPage1 = [
+    { gstin: '37AABCS1429B1Z1', name: 'ENTERPRISE TECH TRADERS', type: 'Regular taxpayer', processed: 2 },
+    { gstin: '33AKLPP9231B2Z9', name: 'Padma Jewellery', type: 'Regular taxpayer', processed: 1 },
+    { gstin: '37AABCB7814M1ZE', name: 'M/S J.R.JEWELLERS PRIVATE LTD', type: 'Regular taxpayer', processed: 1 },
+    { gstin: '37AALCD6114G1ZO', name: 'DEVIDHAM SILVERS INDIA PRIVATE LIMITED', type: 'Regular taxpayer', processed: 2 },
+    { gstin: '37AAUFD4583F1ZY', name: 'DEVI PAVITRA GOLD & DIAMONDS', type: 'Regular taxpayer', processed: 2 },
+    { gstin: '37AAVFC0049C1ZJ', name: "CHERRY'S THE SWEET WAY", type: 'Regular taxpayer', processed: 1 },
+    { gstin: '37AAWCS5820M1ZI', name: 'SAHNI AUTOMOTIVES PRIVATE LIMITED', type: 'Regular taxpayer', processed: 1 },
+    { gstin: '37AAXFN9662J1Z6', name: 'NAMRATHA JEWELLERS', type: 'Regular taxpayer', processed: 1 },
+    { gstin: '37ABIPD4476G1ZL', name: 'M/S JAIN SILVER PLAZA', type: 'Regular taxpayer', processed: 1 },
+    { gstin: '37ACEPM0630N2ZI', name: 'ARIHANT GOLD', type: 'Regular taxpayer', processed: 1 }
+  ];
 
-  const periodCounts = getPeriodCounts();
-  const isUnfiledPeriod = !isFiledPeriod;
+  const b2bRecipientsPage2 = [
+    { gstin: '37ADKPR1245P1Z8', name: 'SRI LAKSHMI AGRO AGENCIES', type: 'Regular taxpayer', processed: 2 },
+    { gstin: '37BELPS9988Q1Z1', name: 'BHARAT ELECTRICALS & HARDWARE', type: 'Regular taxpayer', processed: 2 },
+    { gstin: '37CGMPA4455R1Z2', name: 'CHITRA AUTOMOBILES', type: 'Regular taxpayer', processed: 2 },
+    { gstin: '37DHLPS6677S1Z3', name: 'DURGA ENTERPRISES', type: 'Regular taxpayer', processed: 2 },
+    { gstin: '37EJLPS8899T1Z4', name: 'EVEREST LOGISTICS PVT LTD', type: 'Regular taxpayer', processed: 2 }
+  ];
+
+  const currentFiledRecipients = b2bPage === 1 ? b2bRecipientsPage1 : b2bRecipientsPage2;
+
+  // Group user B2B invoices cumulatively by recipient (same Trade/Legal Name and/or GSTIN)
+  const cumulativeUserRecipients = useMemo(() => {
+    const list = [];
+    userInvoices.forEach(inv => {
+      const gstinNorm = (inv.gstin || '').trim().toUpperCase();
+      const nameNorm = (inv.name || inv.receiverTradeName || inv.nameAsInMaster || '').trim().toUpperCase();
+
+      // Find existing entry matching either GSTIN or Trade/Legal name
+      let entry = list.find(item => {
+        const itemGstin = (item.gstin || '').trim().toUpperCase();
+        const itemName = (item.name || '').trim().toUpperCase();
+        if (gstinNorm && itemGstin && gstinNorm === itemGstin) return true;
+        if (nameNorm && itemName && nameNorm === itemName) return true;
+        return false;
+      });
+
+      if (!entry) {
+        entry = {
+          id: inv.id || `${inv.gstin || 'rec'}-${list.length}`,
+          gstin: inv.gstin || '',
+          name: inv.name || inv.receiverTradeName || inv.nameAsInMaster || 'Recipient',
+          type: inv.type || 'Regular taxpayer',
+          processed: 0,
+          pending: 0,
+          invoices: [],
+          totalTaxable: 0,
+          totalValue: 0,
+          totalTax: 0
+        };
+        list.push(entry);
+      }
+
+      // Preserve most complete details
+      if (!entry.gstin && inv.gstin) entry.gstin = inv.gstin;
+      if ((!entry.name || entry.name === 'Recipient') && (inv.name || inv.receiverTradeName)) {
+        entry.name = inv.name || inv.receiverTradeName;
+      }
+
+      const count = Number(inv.processed) || 1;
+      entry.processed += count;
+      entry.pending += (Number(inv.pending) || 0);
+      entry.invoices.push(inv);
+
+      const taxable = Number(inv.taxableValue != null ? inv.taxableValue : (inv.taxable != null ? inv.taxable : (inv.totalValue || 0)));
+      const val = Number(inv.totalValue || inv.totalInvoiceValue || 0);
+      const tax = Number((inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0));
+      entry.totalTaxable += taxable;
+      entry.totalValue += val;
+      entry.totalTax += tax;
+    });
+
+    return list;
+  }, [userInvoices]);
+
+  const b2bProcessedCount = useMemo(() => {
+    if (isCurrentTaxpayerPeriodReset) return 0;
+    if (cumulativeUserRecipients && cumulativeUserRecipients.length > 0) {
+      return cumulativeUserRecipients.reduce((sum, r) => sum + (Number(r.processed) || 0), 0);
+    }
+    if (userInvoices && userInvoices.length > 0) {
+      return userInvoices.reduce((sum, inv) => sum + (Number(inv.processed) || 1), 0);
+    }
+    if (isFiledPeriod && currentFiledRecipients && currentFiledRecipients.length > 0) {
+      return currentFiledRecipients.reduce((sum, r) => sum + (Number(r.processed) || 0), 0);
+    }
+    return 0;
+  }, [isCurrentTaxpayerPeriodReset, cumulativeUserRecipients, userInvoices, isFiledPeriod, currentFiledRecipients]);
 
   const totalDocRows = Object.values(docRowsByCategory).reduce(
     (acc, rows) => acc + (Array.isArray(rows) ? rows.length : 0),
     0
   );
 
+  const getPeriodCounts = () => {
+    if (isCurrentTaxpayerPeriodReset) {
+      return { b2b: 0, hsn: 0, doc: 0 };
+    }
+    return {
+      b2b: b2bProcessedCount,
+      hsn: hsnRecords.length,
+      doc: totalDocRows
+    };
+  };
+
+  const periodCounts = getPeriodCounts();
+  const isUnfiledPeriod = !isFiledPeriod;
+
   // 13 tiles for ADD RECORD DETAILS matching Image 3
   const addRecordTiles = [
-    { id: 'b2b', title: '4A, 4B, 6B, 6C - B2B, SEZ, DE Invoices', count: isPeriodReset ? 0 : periodCounts.b2b },
-    { id: 'b2cl', title: '5 - B2C (Large) Invoices', count: isPeriodReset ? 0 : b2clInvoices.length },
-    { id: 'exp', title: '6A - Exports Invoices', count: isPeriodReset ? 0 : exportInvoices.length },
-    { id: 'b2cs', title: '7 - B2C (Others)', count: isPeriodReset ? 0 : b2csRecords.length },
+    { id: 'b2b', title: '4A, 4B, 6B, 6C - B2B, SEZ, DE Invoices', count: isCurrentTaxpayerPeriodReset ? 0 : b2bProcessedCount },
+    { id: 'b2cl', title: '5 - B2C (Large) Invoices', count: isCurrentTaxpayerPeriodReset ? 0 : b2clInvoices.length },
+    { id: 'exp', title: '6A - Exports Invoices', count: isCurrentTaxpayerPeriodReset ? 0 : exportInvoices.length },
+    { id: 'b2cs', title: '7 - B2C (Others)', count: isCurrentTaxpayerPeriodReset ? 0 : b2csRecords.length },
     { id: 'nil', title: '8A, 8B, 8C, 8D - Nil Rated Supplies', count: 0 },
-    { id: 'cdnr', title: '9B - Credit / Debit Notes (Registered)', count: isPeriodReset ? 0 : cdnrNotes.length },
-    { id: 'cdnur', title: '9B - Credit / Debit Notes (Unregistered)', count: isPeriodReset ? 0 : cdnurNotes.length },
-    { id: 'at', title: '11A(1), 11A(2) - Tax Liability (Advances Received)', count: isPeriodReset ? 0 : advanceTaxRecords.length },
-    { id: 'atadj', title: '11B(1), 11B(2) - Adjustment of Advances', count: isPeriodReset ? 0 : advanceAdjustments.length },
-    { id: 'hsn', title: '12 - HSN-wise summary of outward supplies', count: isPeriodReset ? 0 : (isFiledPeriod ? periodCounts.hsn : hsnRecords.length) },
-    { id: 'doc', title: '13 - Documents Issued', count: isPeriodReset ? 0 : (isFiledPeriod ? periodCounts.doc : totalDocRows) },
-    { id: 'eco', title: '14 - Supplies made through ECO', count: 0 },
-    { id: 'sec9_5', title: '15 - Supplies U/s 9(5)', count: 0 }
+    { id: 'cdnr', title: '9B - Credit / Debit Notes (Registered)', count: isCurrentTaxpayerPeriodReset ? 0 : cdnrNotes.length },
+    { id: 'cdnur', title: '9B - Credit / Debit Notes (Unregistered)', count: isCurrentTaxpayerPeriodReset ? 0 : cdnurNotes.length },
+    { id: 'at', title: '11A(1), 11A(2) - Tax Liability (Advances Received)', count: isCurrentTaxpayerPeriodReset ? 0 : advanceTaxRecords.length },
+    { id: 'atadj', title: '11B(1), 11B(2) - Adjustment of Advances', count: isCurrentTaxpayerPeriodReset ? 0 : advanceAdjustments.length },
+    { id: 'hsn', title: '12 - HSN-wise summary of outward supplies', count: isCurrentTaxpayerPeriodReset ? 0 : hsnRecords.length },
+    { id: 'doc', title: '13 - Documents Issued', count: isCurrentTaxpayerPeriodReset ? 0 : totalDocRows },
+    { id: 'eco', title: '14 - Supplies made through ECO', count: isCurrentTaxpayerPeriodReset ? 0 : ecoTcsRecords.length },
+    { id: 'sec9_5', title: '15 - Supplies U/s 9(5)', count: isCurrentTaxpayerPeriodReset ? 0 : (sec95R2rRecords.length + sec95R2uRecords.length + sec95U2rRecords.length + sec95U2uRecords.length) }
   ];
 
   // 10 tiles for AMEND RECORD DETAILS matching Image 3
@@ -1077,8 +1275,25 @@ export default function Gstr1IffDashboard({
     { docType: 'Invoices for outward supply', from: 'INV/2026/0201', to: 'INV/2026/0211', total: 11, cancelled: 0, netIssued: 11 }
   ];
 
-  const totalTaxable = sampleInvoices.reduce((sum, inv) => sum + inv.taxable, 0);
-  const totalTax = sampleInvoices.reduce((sum, inv) => sum + inv.igst + inv.cgst + inv.sgst, 0);
+  const totalTaxable = useMemo(() => {
+    if (userInvoices && userInvoices.length > 0) {
+      return userInvoices.reduce((sum, inv) => {
+        const taxable = Number(inv.taxableValue != null ? inv.taxableValue : (inv.taxable != null ? inv.taxable : (inv.totalValue || 0)));
+        return sum + taxable;
+      }, 0);
+    }
+    return 0;
+  }, [userInvoices]);
+
+  const totalTax = useMemo(() => {
+    if (userInvoices && userInvoices.length > 0) {
+      return userInvoices.reduce((sum, inv) => {
+        const tax = Number((inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0));
+        return sum + tax;
+      }, 0);
+    }
+    return 0;
+  }, [userInvoices]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -1208,83 +1423,6 @@ export default function Gstr1IffDashboard({
     };
     return monthNames[p] || p;
   };
-
-  const b2bRecipientsPage1 = [
-    { gstin: '29AAACP7879D1Z0', name: 'TALLY SOLUTIONS PVT LTD', type: 'Regular taxpayer', processed: 4 },
-    { gstin: '33AKLPP9231B2Z9', name: 'Padma Jewellery', type: 'Regular taxpayer', processed: 1 },
-    { gstin: '37AABCB7814M1ZE', name: 'M/S J.R.JEWELLERS PRIVATE LTD', type: 'Regular taxpayer', processed: 1 },
-    { gstin: '37AALCD6114G1ZO', name: 'DEVIDHAM SILVERS INDIA PRIVATE LIMITED', type: 'Regular taxpayer', processed: 2 },
-    { gstin: '37AAUFD4583F1ZY', name: 'DEVI PAVITRA GOLD & DIAMONDS', type: 'Regular taxpayer', processed: 2 },
-    { gstin: '37AAVFC0049C1ZJ', name: "CHERRY'S THE SWEET WAY", type: 'Regular taxpayer', processed: 1 },
-    { gstin: '37AAWCS5820M1ZI', name: 'SAHNI AUTOMOTIVES PRIVATE LIMITED', type: 'Regular taxpayer', processed: 1 },
-    { gstin: '37AAXFN9662J1Z6', name: 'NAMRATHA JEWELLERS', type: 'Regular taxpayer', processed: 1 },
-    { gstin: '37ABIPD4476G1ZL', name: 'M/S JAIN SILVER PLAZA', type: 'Regular taxpayer', processed: 1 },
-    { gstin: '37ACEPM0630N2ZI', name: 'ARIHANT GOLD', type: 'Regular taxpayer', processed: 1 }
-  ];
-
-  const b2bRecipientsPage2 = [
-    { gstin: '37ADKPR1245P1Z8', name: 'SRI LAKSHMI AGRO AGENCIES', type: 'Regular taxpayer', processed: 2 },
-    { gstin: '37BELPS9988Q1Z1', name: 'BHARAT ELECTRICALS & HARDWARE', type: 'Regular taxpayer', processed: 2 },
-    { gstin: '37CGMPA4455R1Z2', name: 'CHITRA AUTOMOBILES', type: 'Regular taxpayer', processed: 2 },
-    { gstin: '37DHLPS6677S1Z3', name: 'DURGA ENTERPRISES', type: 'Regular taxpayer', processed: 2 },
-    { gstin: '37EJLPS8899T1Z4', name: 'EVEREST LOGISTICS PVT LTD', type: 'Regular taxpayer', processed: 2 }
-  ];
-
-  const currentFiledRecipients = b2bPage === 1 ? b2bRecipientsPage1 : b2bRecipientsPage2;
-
-  // Group user B2B invoices cumulatively by recipient (same Trade/Legal Name and/or GSTIN)
-  const cumulativeUserRecipients = useMemo(() => {
-    const list = [];
-    userInvoices.forEach(inv => {
-      const gstinNorm = (inv.gstin || '').trim().toUpperCase();
-      const nameNorm = (inv.name || inv.receiverTradeName || inv.nameAsInMaster || '').trim().toUpperCase();
-
-      // Find existing entry matching either GSTIN or Trade/Legal name
-      let entry = list.find(item => {
-        const itemGstin = (item.gstin || '').trim().toUpperCase();
-        const itemName = (item.name || '').trim().toUpperCase();
-        if (gstinNorm && itemGstin && gstinNorm === itemGstin) return true;
-        if (nameNorm && itemName && nameNorm === itemName) return true;
-        return false;
-      });
-
-      if (!entry) {
-        entry = {
-          id: inv.id || `${inv.gstin || 'rec'}-${list.length}`,
-          gstin: inv.gstin || '',
-          name: inv.name || inv.receiverTradeName || inv.nameAsInMaster || 'Recipient',
-          type: inv.type || 'Regular taxpayer',
-          processed: 0,
-          pending: 0,
-          invoices: [],
-          totalTaxable: 0,
-          totalValue: 0,
-          totalTax: 0
-        };
-        list.push(entry);
-      }
-
-      // Preserve most complete details
-      if (!entry.gstin && inv.gstin) entry.gstin = inv.gstin;
-      if ((!entry.name || entry.name === 'Recipient') && (inv.name || inv.receiverTradeName)) {
-        entry.name = inv.name || inv.receiverTradeName;
-      }
-
-      const count = Number(inv.processed) || 1;
-      entry.processed += count;
-      entry.pending += (Number(inv.pending) || 0);
-      entry.invoices.push(inv);
-
-      const taxable = Number(inv.taxableValue != null ? inv.taxableValue : (inv.taxable != null ? inv.taxable : (inv.totalValue || 0)));
-      const val = Number(inv.totalValue || inv.totalInvoiceValue || 0);
-      const tax = Number((inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0));
-      entry.totalTaxable += taxable;
-      entry.totalValue += val;
-      entry.totalTax += tax;
-    });
-
-    return list;
-  }, [userInvoices]);
 
   // Helper to fetch/generate the detailed invoice records for a recipient
   const getInvoicesForRecipient = (rec) => {
@@ -2152,7 +2290,7 @@ export default function Gstr1IffDashboard({
                   borderRadius: '16px',
                   letterSpacing: '0.2px'
                 }}>
-                  {selectedRecipientForInvoices?.gstin || '27AAPFU0939L1ZV'}
+                  {selectedRecipientForInvoices?.gstin || ''}
                 </span>
                 <span style={{
                   backgroundColor: '#E2E8F0',
@@ -2163,7 +2301,7 @@ export default function Gstr1IffDashboard({
                   borderRadius: '16px',
                   letterSpacing: '0.2px'
                 }}>
-                  {selectedRecipientForInvoices?.name || 'MAHARASHTRA TRADERS'}
+                  {selectedRecipientForInvoices?.name || 'Recipient'}
                 </span>
               </div>
 
@@ -2409,7 +2547,7 @@ export default function Gstr1IffDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {currentFiledRecipients.map((rec, idx) => {
+                    {((cumulativeUserRecipients && cumulativeUserRecipients.length > 0) ? cumulativeUserRecipients : currentFiledRecipients).map((rec, idx) => {
                       const isSelected = Boolean(selectedRecipientForInvoices && (
                         (selectedRecipientForInvoices.gstin && rec.gstin && selectedRecipientForInvoices.gstin === rec.gstin) ||
                         (selectedRecipientForInvoices.name && rec.name && selectedRecipientForInvoices.name === rec.name)
@@ -6527,7 +6665,7 @@ export default function Gstr1IffDashboard({
 
                     const newStagedItem = {
                       id: 'STG-' + Date.now(),
-                      supplierGstin: currentTaxpayer?.gstin || '37AAICG1062F1ZT',
+                      supplierGstin: currentTaxpayer?.gstin || '27AABCA1234F1Z8',
                       returnPeriod: getMonthCode(period),
                       financialYear: financialYear,
                       hsnType: hsnTab.toUpperCase(),
@@ -7276,12 +7414,32 @@ export default function Gstr1IffDashboard({
     );
   }
 
+  // View: 14 - Supplies made through E-Commerce Operators - u/s 52 (TCS) - Add Details matching Image 1
+  if (currentView === 'eco_tcs_add') {
+    return (
+      <Gstr1AddEcoTcsDetails
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        onBack={() => setCurrentView('eco')}
+        onSaveSuccess={(newRecord) => {
+          const updated = getUserEcoTcsRecords(period, gstin);
+          setEcoTcsRecords(updated);
+          setRefreshToast(`Details for ${newRecord.ecoGstin} saved successfully.`);
+          setTimeout(() => setRefreshToast(''), 4000);
+          setCurrentView('eco');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   if (currentView === 'eco') {
     return (
       <div style={{ backgroundColor: '#F8FAFC', minHeight: '88vh', width: '100%', paddingBottom: '60px' }}>
         <div style={{ maxWidth: '1240px', width: '100%', margin: '0 auto', padding: '16px 24px', boxSizing: 'border-box' }}>
           
-          {/* Breadcrumb matching Image 2 */}
+          {/* Breadcrumb matching Image 1 & 2 */}
           <div style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -7320,7 +7478,18 @@ export default function Gstr1IffDashboard({
                 GSTR-1/IFF
               </span>
               <span style={{ color: '#94A3B8', margin: '0 6px' }}>&rsaquo;</span>
-              <span style={{ color: '#1E293B', fontWeight: 600 }}>Supplies through ECO</span>
+              <span 
+                onClick={() => setEcoTab('tcs')}
+                style={{ cursor: 'pointer', color: '#2563EB', textDecoration: 'none' }}
+                onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
+                onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
+              >
+                Supplies through ECO
+              </span>
+              <span style={{ color: '#94A3B8', margin: '0 6px' }}>&rsaquo;</span>
+              <span style={{ color: '#1E293B', fontWeight: 600 }}>
+                {ecoTab === 'tcs' ? 'U/s 52 (TCS)' : 'U/s 9(5)'}
+              </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#1E293B', marginLeft: 'auto' }}>
               <Globe size={14} />
@@ -7436,22 +7605,82 @@ export default function Gstr1IffDashboard({
             </div>
           </div>
 
-          {/* Light Blue Empty Records Notice Box matching Image 2 */}
-          <div style={{
-            backgroundColor: '#CEE9F7',
-            border: '1px solid #B8E0F7',
-            padding: '16px 20px',
-            fontSize: '13px',
-            color: '#075985',
-            borderRadius: '2px',
-            marginBottom: '24px',
-            width: '100%',
-            boxSizing: 'border-box'
-          }}>
-            There are no records to be displayed.
-          </div>
+          {/* Records Table or Light Blue Empty Notice Box */}
+          {ecoTab === 'tcs' && !isCurrentTaxpayerPeriodReset && ecoTcsRecords.length > 0 ? (
+            <div style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              marginBottom: '24px',
+              overflowX: 'auto',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+            }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1px solid #CBD5E1', color: '#1E293B', fontWeight: 700 }}>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>GSTIN of ECO</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Trade/Legal Name</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Net Value (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Integrated Tax (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Central Tax (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>State/UT Tax (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Cess (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ecoTcsRecords.map((rec) => (
+                    <tr key={rec.id} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 600, color: '#1B4687' }}>{rec.ecoGstin}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.tradeName}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600 }}>{(parseFloat(rec.netValue) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>{(parseFloat(rec.integratedTax) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>{(parseFloat(rec.centralTax) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>{(parseFloat(rec.stateTax) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>{(parseFloat(rec.cess) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = deleteUserEcoTcsRecord(period, rec.id, gstin);
+                            setEcoTcsRecords(updated);
+                            setRefreshToast(`Record for ${rec.ecoGstin} deleted.`);
+                            setTimeout(() => setRefreshToast(''), 3000);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#DC2626',
+                            cursor: 'pointer',
+                            padding: '4px'
+                          }}
+                          title="Delete record"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div style={{
+              backgroundColor: '#CEE9F7',
+              border: '1px solid #B8E0F7',
+              padding: '16px 20px',
+              fontSize: '13px',
+              color: '#075985',
+              borderRadius: '2px',
+              marginBottom: '24px',
+              width: '100%',
+              boxSizing: 'border-box'
+            }}>
+              There are no records to be displayed.
+            </div>
+          )}
 
-          {/* Action Buttons Row matching Image 2 */}
+          {/* Action Buttons Row matching Image 1 & 2 */}
           <div style={{
             display: 'flex',
             justifyContent: 'flex-end',
@@ -7479,9 +7708,9 @@ export default function Gstr1IffDashboard({
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              onClick={() => setCurrentView('eco_tcs_add')}
               style={{
-                backgroundColor: '#9FB0C3',
+                backgroundColor: '#1E3A8A',
                 color: '#FFFFFF',
                 border: 'none',
                 padding: '7px 24px',
@@ -7491,6 +7720,8 @@ export default function Gstr1IffDashboard({
                 cursor: 'pointer',
                 letterSpacing: '0.3px'
               }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#1D4ED8'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#1E3A8A'}
             >
               ADD RECORD
             </button>
@@ -7498,6 +7729,86 @@ export default function Gstr1IffDashboard({
 
         </div>
       </div>
+    );
+  }
+
+  // View: 15 - Supplies U/s 9(5) - B2B - Add Details matching Image 1
+  if (currentView === 'sec9_5_r2r_add') {
+    return (
+      <Gstr1AddSec95R2rDetails
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        onBack={() => setCurrentView('sec9_5')}
+        onSaveSuccess={(newRecord) => {
+          const updated = getUserSec95R2rRecords(period, gstin);
+          setSec95R2rRecords(updated);
+          setRefreshToast(`Record for ${newRecord.recipientGstin} saved successfully.`);
+          setTimeout(() => setRefreshToast(''), 4000);
+          setCurrentView('sec9_5');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  // View: 15 - Supplies U/s 9(5) - B2C - Add Details matching Screenshot
+  if (currentView === 'sec9_5_r2u_add') {
+    return (
+      <Gstr1AddSec95R2uDetails
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        onBack={() => setCurrentView('sec9_5')}
+        onSaveSuccess={(newRecord) => {
+          const updated = getUserSec95R2uRecords(period, gstin);
+          setSec95R2uRecords(updated);
+          setRefreshToast(`B2C Record for ${newRecord.pos} saved successfully.`);
+          setTimeout(() => setRefreshToast(''), 4000);
+          setCurrentView('sec9_5');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  // View: 15 - Supplies U/s 9(5) - URP2B - Add Details matching Screenshot
+  if (currentView === 'sec9_5_u2r_add') {
+    return (
+      <Gstr1AddSec95U2rDetails
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        onBack={() => setCurrentView('sec9_5')}
+        onSaveSuccess={(newRecord) => {
+          const updated = getUserSec95U2rRecords(period, gstin);
+          setSec95U2rRecords(updated);
+          setRefreshToast(`URP2B Record for ${newRecord.recipientGstin} saved successfully.`);
+          setTimeout(() => setRefreshToast(''), 4000);
+          setCurrentView('sec9_5');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  // View: 15 - Supplies U/s 9(5) - URP2C - Add Details matching Reference Image
+  if (currentView === 'sec9_5_u2u_add') {
+    return (
+      <Gstr1AddSec95U2uDetails
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        onBack={() => setCurrentView('sec9_5')}
+        onSaveSuccess={(newRecord) => {
+          const updated = getUserSec95U2uRecords(period, gstin);
+          setSec95U2uRecords(updated);
+          setRefreshToast(`URP2C Record for ${newRecord.recipientGstin || newRecord.pos} saved successfully.`);
+          setTimeout(() => setRefreshToast(''), 4000);
+          setCurrentView('sec9_5');
+        }}
+        onNavigate={onNavigate}
+      />
     );
   }
 
@@ -7658,20 +7969,256 @@ export default function Gstr1IffDashboard({
             </div>
           </div>
 
-          {/* Light Blue Empty Records Notice Box matching Image 2 */}
-          <div style={{
-            backgroundColor: '#CEE9F7',
-            border: '1px solid #B8E0F7',
-            padding: '16px 20px',
-            fontSize: '13px',
-            color: '#075985',
-            borderRadius: '2px',
-            marginBottom: '24px',
-            width: '100%',
-            boxSizing: 'border-box'
-          }}>
-            There are no records to be displayed.
-          </div>
+          {/* Records Table or Light Blue Empty Notice Box */}
+          {sec9_5Tab === 'r2r' && !isCurrentTaxpayerPeriodReset && sec95R2rRecords.length > 0 ? (
+            <div style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              marginBottom: '24px',
+              overflowX: 'auto',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+            }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1px solid #CBD5E1', color: '#1E293B', fontWeight: 700 }}>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Supplier GSTIN</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Recipient GSTIN</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Document No.</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Document Date</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>POS</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Supply Type</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Total Value (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sec95R2rRecords.map((rec) => (
+                    <tr key={rec.id} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 600, color: '#1B4687' }}>{rec.supplierGstin}</td>
+                      <td style={{ padding: '10px 14px', fontWeight: 600, color: '#1E293B' }}>{rec.recipientGstin}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.docNumber}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.docDate}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.pos}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.supplyType}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600 }}>{(parseFloat(rec.totalValue) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = deleteUserSec95R2rRecord(period, rec.id, gstin);
+                            setSec95R2rRecords(updated);
+                            setRefreshToast(`Record ${rec.docNumber} deleted.`);
+                            setTimeout(() => setRefreshToast(''), 3000);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#DC2626',
+                            cursor: 'pointer',
+                            padding: '4px'
+                          }}
+                          title="Delete record"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : sec9_5Tab === 'r2u' && !isCurrentTaxpayerPeriodReset && sec95R2uRecords.length > 0 ? (
+            <div style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              marginBottom: '24px',
+              overflowX: 'auto',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+            }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1px solid #CBD5E1', color: '#1E293B', fontWeight: 700 }}>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Supplier GSTIN</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>POS</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Supply Type</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>Rate</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Taxable Value (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Integrated Tax (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Central Tax (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>State/UT Tax (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sec95R2uRecords.map((rec) => (
+                    <tr key={rec.id} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 600, color: '#1B4687' }}>{rec.supplierGstin}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.pos}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.supplyType}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 600 }}>{rec.rate}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600 }}>{(parseFloat(rec.taxableValue) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>{(parseFloat(rec.igst) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>{(parseFloat(rec.cgst) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right' }}>{(parseFloat(rec.sgst) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = deleteUserSec95R2uRecord(period, rec.id, gstin);
+                            setSec95R2uRecords(updated);
+                            setRefreshToast(`Record deleted.`);
+                            setTimeout(() => setRefreshToast(''), 3000);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#DC2626',
+                            cursor: 'pointer',
+                            padding: '4px'
+                          }}
+                          title="Delete record"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : sec9_5Tab === 'u2r' && !isCurrentTaxpayerPeriodReset && sec95U2rRecords.length > 0 ? (
+            <div style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              marginBottom: '24px',
+              overflowX: 'auto',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+            }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1px solid #CBD5E1', color: '#1E293B', fontWeight: 700 }}>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Recipient GSTIN</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Recipient Name</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Document No.</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Document Date</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>POS</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Supply Type</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Total Value (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sec95U2rRecords.map((rec) => (
+                    <tr key={rec.id} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 600, color: '#1B4687' }}>{rec.recipientGstin}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.recipientName}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.docNumber}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.docDate}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.pos}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.supplyType}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600 }}>{(parseFloat(rec.totalValue) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = deleteUserSec95U2rRecord(period, rec.id, gstin);
+                            setSec95U2rRecords(updated);
+                            setRefreshToast(`Record ${rec.docNumber} deleted.`);
+                            setTimeout(() => setRefreshToast(''), 3000);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#DC2626',
+                            cursor: 'pointer',
+                            padding: '4px'
+                          }}
+                          title="Delete record"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : sec9_5Tab === 'u2u' && !isCurrentTaxpayerPeriodReset && sec95U2uRecords.length > 0 ? (
+            <div style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '2px',
+              marginBottom: '24px',
+              overflowX: 'auto',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+            }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#F1F5F9', borderBottom: '1px solid #CBD5E1', color: '#1E293B', fontWeight: 700 }}>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Recipient GSTIN</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Recipient Name</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Document No.</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Document Date</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>POS</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'left' }}>Supply Type</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Total Value (₹)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sec95U2uRecords.map((rec) => (
+                    <tr key={rec.id} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 600, color: '#1B4687' }}>{rec.recipientGstin}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.recipientName}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.docNumber}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.docDate}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.pos}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>{rec.supplyType}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600 }}>{(parseFloat(rec.totalValue) || 0).toFixed(2)}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = deleteUserSec95U2uRecord(period, rec.id, gstin);
+                            setSec95U2uRecords(updated);
+                            setRefreshToast(`Record ${rec.docNumber} deleted.`);
+                            setTimeout(() => setRefreshToast(''), 3000);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#DC2626',
+                            cursor: 'pointer',
+                            padding: '4px'
+                          }}
+                          title="Delete record"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div style={{
+              backgroundColor: '#CEE9F7',
+              border: '1px solid #B8E0F7',
+              padding: '16px 20px',
+              fontSize: '13px',
+              color: '#075985',
+              borderRadius: '2px',
+              marginBottom: '24px',
+              width: '100%',
+              boxSizing: 'border-box'
+            }}>
+              There are no records to be displayed.
+            </div>
+          )}
 
           {/* Action Buttons Row matching Image 2 */}
           <div style={{
@@ -7701,9 +8248,21 @@ export default function Gstr1IffDashboard({
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              onClick={() => {
+                if (sec9_5Tab === 'r2r') {
+                  setCurrentView('sec9_5_r2r_add');
+                } else if (sec9_5Tab === 'r2u') {
+                  setCurrentView('sec9_5_r2u_add');
+                } else if (sec9_5Tab === 'u2r') {
+                  setCurrentView('sec9_5_u2r_add');
+                } else if (sec9_5Tab === 'u2u') {
+                  setCurrentView('sec9_5_u2u_add');
+                } else {
+                  setShowAddModal(true);
+                }
+              }}
               style={{
-                backgroundColor: '#9FB0C3',
+                backgroundColor: (sec9_5Tab === 'r2r' || sec9_5Tab === 'r2u' || sec9_5Tab === 'u2r' || sec9_5Tab === 'u2u') ? '#1E3A8A' : '#9FB0C3',
                 color: '#FFFFFF',
                 border: 'none',
                 padding: '7px 24px',
@@ -7712,6 +8271,12 @@ export default function Gstr1IffDashboard({
                 borderRadius: '2px',
                 cursor: 'pointer',
                 letterSpacing: '0.3px'
+              }}
+              onMouseEnter={(e) => {
+                if (sec9_5Tab === 'r2r' || sec9_5Tab === 'r2u' || sec9_5Tab === 'u2r' || sec9_5Tab === 'u2u') e.target.style.backgroundColor = '#1D4ED8';
+              }}
+              onMouseLeave={(e) => {
+                if (sec9_5Tab === 'r2r' || sec9_5Tab === 'r2u' || sec9_5Tab === 'u2r' || sec9_5Tab === 'u2u') e.target.style.backgroundColor = '#1E3A8A';
               }}
             >
               ADD RECORD
@@ -10720,6 +11285,35 @@ export default function Gstr1IffDashboard({
     );
   }
 
+  if (viewMode === 'consolidated_summary') {
+    return (
+      <Gstr1ConsolidatedSummary
+        currentTaxpayer={currentTaxpayer}
+        gstin={gstin}
+        period={period}
+        financialYear={financialYear}
+        onBack={() => setViewMode('dashboard')}
+        onFileSuccess={(arn) => {
+          setIsFiledPeriod(true);
+          setFilingArn(arn);
+          setSummaryGenerated(true);
+          setViewMode('dashboard');
+        }}
+        userInvoices={userInvoices}
+        b2clInvoices={b2clInvoices}
+        exportInvoices={exportInvoices}
+        b2csRecords={b2csRecords}
+        cdnrNotes={cdnrNotes}
+        cdnurNotes={cdnurNotes}
+        advanceTaxRecords={advanceTaxRecords}
+        advanceAdjustments={advanceAdjustments}
+        hsnRecords={hsnRecords}
+        totalDocRows={totalDocRows}
+        nilValues={nilValues}
+      />
+    );
+  }
+
   return (
     <div style={{ backgroundColor: '#F8FAFC', minHeight: '88vh', width: '100%', paddingBottom: '60px' }}>
       <div style={{ maxWidth: '1240px', width: '100%', margin: '0 auto', padding: '16px 24px', boxSizing: 'border-box' }}>
@@ -11440,54 +12034,78 @@ export default function Gstr1IffDashboard({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                if (!isFiledPeriod) {
-                  setShowErrorRecordsModal(true);
-                } else {
-                  setShowSummaryModal(true);
-                }
-              }}
-              style={{
-                backgroundColor: '#204982',
-                color: '#FFFFFF',
-                border: 'none',
-                padding: '7px 22px',
-                fontSize: '12px',
-                fontWeight: 700,
-                borderRadius: '2px',
-                cursor: 'pointer',
-                letterSpacing: '0.2px',
-                transition: 'background-color 0.15s ease'
-              }}
-              onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-              onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-            >
-              {!isFiledPeriod ? 'GENERATE SUMMARY' : 'VIEW SUMMARY'}
-            </button>
-
-            {!isFiledPeriod && (
+            {!isFiledPeriod && !summaryGenerated && (
               <button
                 type="button"
-                onClick={() => setShowFileConfirmModal(true)}
+                onClick={() => {
+                  setSummaryGenerated(true);
+                  setShowSummaryBanner(true);
+                  setRefreshToast('Your request for summary generation has been accepted. Please check back after some time.');
+                  setTimeout(() => setRefreshToast(''), 4500);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 style={{
-                  backgroundColor: summaryGenerated ? '#16A34A' : '#204982',
+                  backgroundColor: '#204982',
                   color: '#FFFFFF',
                   border: 'none',
-                  padding: '7px 24px',
+                  padding: '7px 22px',
                   fontSize: '12px',
                   fontWeight: 700,
                   borderRadius: '2px',
                   cursor: 'pointer',
-                  letterSpacing: '0.3px',
-                  boxShadow: summaryGenerated ? '0 0 8px rgba(22, 163, 74, 0.4)' : 'none',
+                  letterSpacing: '0.2px',
                   transition: 'background-color 0.15s ease'
                 }}
-                onMouseEnter={(e) => e.target.style.backgroundColor = summaryGenerated ? '#15803D' : '#163661'}
-                onMouseLeave={(e) => e.target.style.backgroundColor = summaryGenerated ? '#16A34A' : '#204982'}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
               >
-                PROCEED TO FILE
+                GENERATE SUMMARY
+              </button>
+            )}
+
+            {!isFiledPeriod && summaryGenerated && (
+              <button
+                type="button"
+                onClick={() => setViewMode('consolidated_summary')}
+                style={{
+                  backgroundColor: '#204982',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 22px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.2px',
+                  transition: 'background-color 0.15s ease'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+              >
+                PROCEED TO FILE/SUMMARY
+              </button>
+            )}
+
+            {isFiledPeriod && (
+              <button
+                type="button"
+                onClick={() => setViewMode('consolidated_summary')}
+                style={{
+                  backgroundColor: '#204982',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  padding: '7px 22px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  borderRadius: '2px',
+                  cursor: 'pointer',
+                  letterSpacing: '0.2px',
+                  transition: 'background-color 0.15s ease'
+                }}
+                onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+                onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+              >
+                VIEW SUMMARY
               </button>
             )}
           </div>
@@ -11693,18 +12311,22 @@ export default function Gstr1IffDashboard({
                       <td style={{ padding: '8px 12px', textAlign: 'right' }}>{totalTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                       <td style={{ padding: '8px 12px', textAlign: 'right' }}>{totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     </tr>
-                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                      <td style={{ padding: '8px 12px', fontWeight: 600 }}>12 - HSN-wise Summary</td>
-                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{periodCounts.hsn}</td>
-                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{totalTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                    </tr>
-                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                      <td style={{ padding: '8px 12px', fontWeight: 600 }}>13 - Documents Issued</td>
-                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>{periodCounts.doc}</td>
-                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>-</td>
-                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>-</td>
-                    </tr>
+                    {periodCounts.hsn > 0 && (
+                      <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 600 }}>12 - HSN-wise Summary</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{periodCounts.hsn}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{totalTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                    )}
+                    {periodCounts.doc > 0 && (
+                      <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 600 }}>13 - Documents Issued</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{periodCounts.doc}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>-</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>-</td>
+                      </tr>
+                    )}
                     <tr style={{ backgroundColor: '#F1F5F9', fontWeight: 700 }}>
                       <td style={{ padding: '10px 12px' }}>Total Outward Supplies</td>
                       <td style={{ padding: '10px 12px', textAlign: 'right' }}>{periodCounts.b2b}</td>
@@ -12013,15 +12635,13 @@ export default function Gstr1IffDashboard({
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. 29AAACP7879D1Z0"
+                    placeholder="e.g. 33AKLPP9231B2Z9"
                     maxLength={15}
                     value={newInvGstin}
                     onChange={(e) => {
                       const val = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15);
                       setNewInvGstin(val);
-                      if (val === '29AAACP7879D1Z0') setNewInvName('TALLY SOLUTIONS PVT LTD');
-                      else if (val === '33AKLPP9231B2Z9') setNewInvName('Padma Jewellery');
-                      else if (val === '37AAICG1062F1ZT') setNewInvName('GNCS PRIVATE LIMITED');
+                      if (val === '33AKLPP9231B2Z9') setNewInvName('Padma Jewellery');
                     }}
                     style={{
                       width: '100%',
@@ -12301,6 +12921,11 @@ export default function Gstr1IffDashboard({
                     setRefreshToast(`GSTR-1 for ${displayPeriodName(period)} filed successfully! ARN: ${newArn}`);
                     setTimeout(() => setRefreshToast(''), 4500);
 
+                    const filedDateFormatted = new Date().toLocaleDateString('en-GB');
+                    const todayIso = new Date().toISOString().split('T')[0];
+                    localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}`, filedDateFormatted);
+                    localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}_${period}`, filedDateFormatted);
+
                     try {
                       await api.fileGstr1({
                         gstin: gstin,
@@ -12309,8 +12934,11 @@ export default function Gstr1IffDashboard({
                         totalOutwardTaxable: 200000.0,
                         totalTaxLiability: 36000.0,
                         verificationMode: 'DSC',
-                        arn: newArn
+                        arn: newArn,
+                        filingDate: todayIso
                       });
+                      window.dispatchEvent(new CustomEvent('gst_gstr1_filed', { detail: { supplierGstin: gstin, period, arn: newArn } }));
+                      window.dispatchEvent(new CustomEvent('gst_ims_updated', { detail: { supplierGstin: gstin, period } }));
                     } catch (e) {
                       console.warn('Backend GSTR-1 filing recording failed:', e);
                     }
@@ -12341,6 +12969,11 @@ export default function Gstr1IffDashboard({
                     setRefreshToast(`GSTR-1 for ${displayPeriodName(period)} filed successfully with EVC! ARN: ${newArn}`);
                     setTimeout(() => setRefreshToast(''), 4500);
 
+                    const filedDateFormatted = new Date().toLocaleDateString('en-GB');
+                    const todayIso = new Date().toISOString().split('T')[0];
+                    localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}`, filedDateFormatted);
+                    localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}_${period}`, filedDateFormatted);
+
                     try {
                       await api.fileGstr1({
                         gstin: gstin,
@@ -12349,8 +12982,11 @@ export default function Gstr1IffDashboard({
                         totalOutwardTaxable: 200000.0,
                         totalTaxLiability: 36000.0,
                         verificationMode: 'EVC_OTP',
-                        arn: newArn
+                        arn: newArn,
+                        filingDate: todayIso
                       });
+                      window.dispatchEvent(new CustomEvent('gst_gstr1_filed', { detail: { supplierGstin: gstin, period, arn: newArn } }));
+                      window.dispatchEvent(new CustomEvent('gst_ims_updated', { detail: { supplierGstin: gstin, period } }));
                     } catch (e) {
                       console.warn('Backend GSTR-1 filing recording failed:', e);
                     }

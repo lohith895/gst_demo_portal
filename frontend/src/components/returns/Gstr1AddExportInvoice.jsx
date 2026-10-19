@@ -192,6 +192,7 @@ export default function Gstr1AddExportInvoice({
       taxableValue: totalTaxable,
       igst: totalIgst,
       cess: totalCess,
+      source: 'GSTR-1/IFF',
       createdAt: new Date().toISOString()
     };
 
@@ -692,7 +693,7 @@ export default function Gstr1AddExportInvoice({
               </label>
               <input
                 type="text"
-                value=""
+                value="GSTR-1/IFF"
                 readOnly
                 disabled
                 style={{

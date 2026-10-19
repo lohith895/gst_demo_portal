@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { jsPDF } from 'jspdf';
 import { 
   RotateCw, 
   X, 
@@ -19,18 +20,76 @@ export default function Gstr3bDashboard({
   financialYear = '2026-27',
   onBack,
   onNavigate,
-  initialShowSummaryModal = false
+  initialShowSummaryModal = true
 }) {
-  const [showSummaryModal, setShowSummaryModal] = useState(initialShowSummaryModal);
+  const [showSummaryModal, setShowSummaryModal] = useState(initialShowSummaryModal !== undefined ? initialShowSummaryModal : true);
   const [showFacilitationModal, setShowFacilitationModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showSaveBanner, setShowSaveBanner] = useState(true);
   const [activeTileDetail, setActiveTileDetail] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [hoveredButtonTooltip, setHoveredButtonTooltip] = useState(null);
 
   // Dynamic taxpayer identity
   const gstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
   const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
+
+  const [isPaymentCompleted, setIsPaymentCompleted] = useState(() => {
+    try {
+      const g = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
+      const p = period || 'October';
+      return localStorage.getItem(`gst_3b_payment_completed_${g}_${p}`) === 'true'
+        || localStorage.getItem(`gst_3b_payment_completed_${g}`) === 'true'
+        || localStorage.getItem(`gst_ims_filed_${g}_${p}`) === 'true'
+        || localStorage.getItem(`gst_ims_filed_${g}`) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleCompletePayment = async () => {
+    const g = currentTaxpayer?.gstin || gstin;
+    const p = period || 'September';
+    const liab = summaryData?.table31?.total || { igst: 0, cgst: 0, sgst: 0 };
+
+    // 1. File GSTR-3B in backend database and update ledger
+    try {
+      await api.fileGstr3b({
+        gstin: g,
+        period: p,
+        fy: financialYear || '2026-27',
+        igstLiab: Number(liab.igst || 0),
+        cgstLiab: Number(liab.cgst || 0),
+        sgstLiab: Number(liab.sgst || 0),
+        verificationMode: 'EVC_OTP'
+      });
+    } catch (e) {
+      console.warn('Backend GSTR-3B filing notice:', e.message);
+    }
+
+    // 2. Notify backend to finalize IMS records
+    try {
+      await api.complete3bImsFiling(g, p);
+    } catch (e) {
+      console.warn('Backend complete 3B filing sync notice:', e);
+    }
+
+    // 3. Update localStorage
+    localStorage.setItem(`gst_3b_payment_completed_${g}_${p}`, 'true');
+    localStorage.setItem(`gst_3b_payment_completed_${g}`, 'true');
+    localStorage.setItem(`gst_ims_filed_${g}_${p}`, 'true');
+    localStorage.setItem(`gst_ims_filed_${g}`, 'true');
+
+    // 4. Dispatch global events so IMS and returns dashboards update reactively
+    window.dispatchEvent(new CustomEvent('gst_3b_payment_completed', { detail: { gstin: g, period: p } }));
+    window.dispatchEvent(new CustomEvent('gst_ims_updated', { detail: { gstin: g, period: p } }));
+
+    // 5. Update state and notify user
+    setIsPaymentCompleted(true);
+    setShowPaymentModal(false);
+    fetchGstr3bSummary();
+    alert('Payment of Tax & Liability Set-off completed successfully! GSTR-3B has been filed.');
+  };
 
   // Dynamic GSTR-3B statutory due date (20th of the succeeding month)
   const getDueDate = (m) => {
@@ -54,34 +113,47 @@ export default function Gstr3bDashboard({
   const normPeriod = normalizeMonthName(period);
   const periodCode = getMonthCode(normPeriod);
 
-  const [reconData, setReconData] = useState(null);
-  const [outwardLiability, setOutwardLiability] = useState(null);
+  const [summaryData, setSummaryData] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // 1. Fetch dynamic GSTR-2B reconciliation / ITC data for this taxpayer
-    api.getImsGstr2bReconciliation(gstin, periodCode)
+  const fetchGstr3bSummary = () => {
+    setLoading(true);
+    api.getGstr3bSummary(gstin, periodCode)
       .then(data => {
-        if (data) setReconData(data);
-      })
-      .catch(err => {
-        console.warn('GSTR-2B reconciliation fetch notice:', err.message);
-      });
-
-    // 2. Fetch dynamic GSTR-1 outward invoices
-    api.getGstr1Invoices(gstin, periodCode)
-      .then(invoices => {
-        if (Array.isArray(invoices) && invoices.length > 0) {
-          const sum = invoices.reduce((acc, inv) => {
-            acc.igst += Number(inv.igst || 0);
-            acc.cgst += Number(inv.cgst || 0);
-            acc.sgst += Number(inv.sgst || 0);
-            acc.cess += Number(inv.cess || 0);
-            return acc;
-          }, { igst: 0, cgst: 0, sgst: 0, cess: 0 });
-          setOutwardLiability(sum);
+        if (data) {
+          setSummaryData(data);
+          if (data.status === 'Filed') {
+            setIsPaymentCompleted(true);
+          }
         }
       })
-      .catch(() => {});
+      .catch(err => {
+        console.warn('GSTR-3B summary fetch notice:', err.message);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    fetchGstr3bSummary();
+    setShowSummaryModal(true);
+
+    const handleSync = () => {
+      fetchGstr3bSummary();
+    };
+
+    window.addEventListener('gst_3b_payment_completed', handleSync);
+    window.addEventListener('gst_ims_updated', handleSync);
+    window.addEventListener('gst_gstr1_filed', handleSync);
+    window.addEventListener('gst_gstr2b_computed', handleSync);
+
+    return () => {
+      window.removeEventListener('gst_3b_payment_completed', handleSync);
+      window.removeEventListener('gst_ims_updated', handleSync);
+      window.removeEventListener('gst_gstr1_filed', handleSync);
+      window.removeEventListener('gst_gstr2b_computed', handleSync);
+    };
   }, [gstin, periodCode]);
 
   const formatAmount = (num, fallback = '0.00') => {
@@ -89,109 +161,473 @@ export default function Gstr3bDashboard({
     return Number(num).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  // Base dynamic period data
-  const getPeriodData = (m) => {
-    const dataMap = {
-      'September': {
-        status: 'Not Filed',
-        tile31: { igst: '1,342.37', cgst: '23,490.00', sgst: '23,490.00', cess: '0.00' },
-        tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '6,609.62', cgst: '6,709.21', sgst: '6,709.21', cess: '0.00' },
-        tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' }
-      },
-      'August': {
-        status: 'Not Filed',
-        tile31: { igst: '1,342.37', cgst: '23,490.00', sgst: '23,490.00', cess: '0.00' },
-        tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '6,609.62', cgst: '6,709.21', sgst: '6,709.21', cess: '0.00' },
-        tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' }
-      },
-      'October': {
-        status: 'Not Filed',
-        tile31: { igst: '1,342.37', cgst: '23,490.00', sgst: '23,490.00', cess: '0.00' },
-        tile311: { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' },
-        tile32: { taxable: '0.00', igst: '0.00' },
-        tile4: { igst: '6,609.62', cgst: '6,709.21', sgst: '6,709.21', cess: '0.00' },
-        tile5: { interstate: '0.00', intrastate: '0.00' },
-        tile51: { igst: '0.00', cgst: '37.16', sgst: '41.35', cess: '0.00' }
-      }
-    };
-    return dataMap[m] || dataMap['September'];
-  };
-
-  const returnData = getPeriodData(period);
-  const computed2b = getGstr2bComputedData(normPeriod, gstin);
-
-  // Dynamic Tile 4: Eligible ITC directly linked with GSTR-2B data
-  const dynamicTile4 = {
-    igst: reconData?.eligibleItcIgst != null 
-      ? formatAmount(reconData.eligibleItcIgst)
-      : (computed2b?.eligibleIgst != null 
-          ? formatAmount(computed2b.eligibleIgst) 
-          : returnData.tile4.igst),
-    cgst: reconData?.eligibleItcCgst != null 
-      ? formatAmount(reconData.eligibleItcCgst)
-      : (computed2b?.eligibleCgst != null 
-          ? formatAmount(computed2b.eligibleCgst) 
-          : returnData.tile4.cgst),
-    sgst: reconData?.eligibleItcSgst != null 
-      ? formatAmount(reconData.eligibleItcSgst)
-      : (computed2b?.eligibleSgst != null 
-          ? formatAmount(computed2b.eligibleSgst) 
-          : returnData.tile4.sgst),
-    cess: reconData?.eligibleItcCess != null 
-      ? formatAmount(reconData.eligibleItcCess)
-      : (computed2b?.eligibleCess != null 
-          ? formatAmount(computed2b.eligibleCess) 
-          : returnData.tile4.cess)
-  };
-
-  // Dynamic Tile 3.1: Outward Tax Liability from GSTR-1
+  // Dynamic Tile 3.1: Tax on outward and reverse charge inward supplies
   const dynamicTile31 = {
-    igst: outwardLiability 
-      ? formatAmount(outwardLiability.igst)
-      : returnData.tile31.igst,
-    cgst: outwardLiability 
-      ? formatAmount(outwardLiability.cgst)
-      : returnData.tile31.cgst,
-    sgst: outwardLiability 
-      ? formatAmount(outwardLiability.sgst)
-      : returnData.tile31.sgst,
-    cess: outwardLiability 
-      ? formatAmount(outwardLiability.cess)
-      : returnData.tile31.cess
+    taxable: formatAmount(summaryData?.table31?.total?.taxableValue ?? 0),
+    igst: formatAmount(summaryData?.table31?.total?.igst ?? 0),
+    cgst: formatAmount(summaryData?.table31?.total?.cgst ?? 0),
+    sgst: formatAmount(summaryData?.table31?.total?.sgst ?? 0),
+    cess: formatAmount(summaryData?.table31?.total?.cess ?? 0)
   };
 
-  const isNotFiled = returnData.status === 'Not Filed';
+  // Dynamic Tile 3.1.1: Supplies notified under section 9(5)
+  const dynamicTile311 = {
+    taxable: formatAmount(summaryData?.table311?.total?.taxableValue ?? 0),
+    igst: formatAmount(summaryData?.table311?.total?.igst ?? 0),
+    cgst: formatAmount(summaryData?.table311?.total?.cgst ?? 0),
+    sgst: formatAmount(summaryData?.table311?.total?.sgst ?? 0),
+    cess: formatAmount(summaryData?.table311?.total?.cess ?? 0)
+  };
 
-  // File download handlers
+  // Dynamic Tile 3.2: Inter-state supplies to unregistered, composition, UIN
+  const dynamicTile32 = {
+    taxable: formatAmount(summaryData?.table32?.totalTaxableValue ?? 0),
+    igst: formatAmount(summaryData?.table32?.totalIgst ?? 0)
+  };
+
+  // Dynamic Tile 4: Eligible ITC (Auto-drafted from GSTR-2B / IMS)
+  const dynamicTile4 = {
+    taxable: formatAmount(summaryData?.table4?.allOtherItc?.taxableValue ?? 0),
+    igst: formatAmount(summaryData?.table4?.netItc?.igst ?? 0),
+    cgst: formatAmount(summaryData?.table4?.netItc?.cgst ?? 0),
+    sgst: formatAmount(summaryData?.table4?.netItc?.sgst ?? 0),
+    cess: formatAmount(summaryData?.table4?.netItc?.cess ?? 0)
+  };
+
+  // Dynamic Tile 5: Values of exempt, nil-rated and non-GST inward supplies
+  const dynamicTile5 = {
+    interstate: formatAmount(summaryData?.table5?.interStateSupplies ?? 0),
+    intrastate: formatAmount(summaryData?.table5?.intraStateSupplies ?? 0)
+  };
+
+  // Dynamic Tile 5.1: Interest and Late fee for previous tax period
+  const dynamicTile51 = {
+    igst: formatAmount(summaryData?.table51?.interestIgst ?? 0),
+    cgst: formatAmount((summaryData?.table51?.interestCgst ?? 0) + (summaryData?.table51?.lateFeeCgst ?? 0)),
+    sgst: formatAmount((summaryData?.table51?.interestSgst ?? 0) + (summaryData?.table51?.lateFeeSgst ?? 0)),
+    cess: formatAmount(summaryData?.table51?.interestCess ?? 0)
+  };
+
+  const filingStatus = isPaymentCompleted 
+    ? 'Filed' 
+    : (summaryData?.status || 'Not Filed');
+  const isNotFiled = filingStatus === 'Not Filed';
+
+  // File download handlers with official GST portal layout
+  const downloadGstr3bPdf = (isDraft = false) => {
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth(); // 210mm
+      const pageHeight = doc.internal.pageSize.getHeight(); // 297mm
+      const margin = 12;
+      const contentWidth = pageWidth - (margin * 2); // 186mm
+      let currentY = 12;
+      let pageNumber = 1;
+
+      const drawHeader = () => {
+        // Official GST Navy Header Banner
+        doc.setFillColor(30, 58, 95); // #1E3A5F
+        doc.rect(0, 0, pageWidth, 20, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.text('FORM GSTR-3B', pageWidth / 2, 8.5, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        const sub = isDraft 
+          ? '[See Rule 61(5)] - Summary Page of Form GSTR-3B for Review' 
+          : '[See Rule 61(5)] - Auto-drafted System Generated Summary for Form GSTR-3B';
+        doc.text(sub, pageWidth / 2, 14.5, { align: 'center' });
+        doc.setTextColor(0, 0, 0);
+      };
+
+      const addFooter = (pNum, totalP) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(120, 120, 120);
+        doc.setDrawColor(210, 215, 220);
+        doc.line(margin, pageHeight - 9, pageWidth - margin, pageHeight - 9);
+        const titleStr = isDraft ? 'FORM GSTR-3B Draft Summary' : 'FORM GSTR-3B System Generated Summary';
+        doc.text(`Goods and Services Tax Portal • ${titleStr}`, margin, pageHeight - 5);
+        doc.text(`Page ${pNum} of ${totalP}`, pageWidth - margin, pageHeight - 5, { align: 'right' });
+      };
+
+      const checkPageBreak = (neededHeight) => {
+        if (currentY + neededHeight > pageHeight - 16) {
+          doc.addPage();
+          pageNumber++;
+          drawHeader();
+          currentY = 25;
+        }
+      };
+
+      drawHeader();
+      currentY = 24;
+
+      // Generation info
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(7.5);
+      doc.setTextColor(90, 100, 110);
+      const noteStr = isDraft 
+        ? '(Summary draft generated for review prior to tax liability set-off & filing)'
+        : '(System auto-drafted based on GSTR-1/1A, GSTR-2B, and Electronic Cash/Credit Ledgers)';
+      doc.text(noteStr, pageWidth / 2, currentY, { align: 'center' });
+      currentY += 4.5;
+
+      // Taxpayer Profile Box
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(margin, currentY, contentWidth, 23, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(30, 41, 59);
+
+      // Row 1
+      doc.text('1. GSTIN:', margin + 3, currentY + 5.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(gstin, margin + 22, currentY + 5.5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('2. Legal Name:', margin + 68, currentY + 5.5);
+      doc.setFont('helvetica', 'normal');
+      const dispLegalName = summaryData?.legalName || legalName;
+      doc.text(dispLegalName.length > 32 ? dispLegalName.substring(0, 32) + '...' : dispLegalName, margin + 92, currentY + 5.5);
+
+      // Row 2
+      doc.setFont('helvetica', 'bold');
+      doc.text('3. Trade Name:', margin + 3, currentY + 12);
+      doc.setFont('helvetica', 'normal');
+      const dispTradeName = summaryData?.tradeName || currentTaxpayer?.tradeName || dispLegalName;
+      doc.text(dispTradeName.length > 28 ? dispTradeName.substring(0, 28) + '...' : dispTradeName, margin + 25, currentY + 12);
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('4. Financial Year:', margin + 68, currentY + 12);
+      doc.setFont('helvetica', 'normal');
+      doc.text(financialYear, margin + 95, currentY + 12);
+
+      // Row 3
+      doc.setFont('helvetica', 'bold');
+      doc.text('5. Tax Period:', margin + 3, currentY + 18.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`${period} (${periodCode})`, margin + 25, currentY + 18.5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('6. Status & Due Date:', margin + 68, currentY + 18.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`${filingStatus} • Due: ${summaryData?.dueDate || getDueDate(period)}`, margin + 102, currentY + 18.5);
+
+      currentY += 27;
+
+      // Table 1: Auto-Drafting Sources Status Table
+      checkPageBreak(30);
+      doc.setFillColor(30, 58, 95);
+      doc.rect(margin, currentY, contentWidth, 5.5, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.text('1. System Auto-Drafting Summary Status', margin + 3, currentY + 4);
+      currentY += 5.5;
+
+      const srcW = [50, 30, 26, 26, 54];
+      doc.setFillColor(235, 241, 248);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(margin, currentY, contentWidth, 6, 'FD');
+      doc.setTextColor(30, 41, 59);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+
+      let sx = margin;
+      doc.text('GSTR-3B Table', sx + 2, currentY + 4.2);
+      sx += srcW[0];
+      doc.text('Source Form', sx + 2, currentY + 4.2);
+      sx += srcW[1];
+      doc.text('Form Status', sx + 2, currentY + 4.2);
+      sx += srcW[2];
+      doc.text('Summary Status', sx + 2, currentY + 4.2);
+      sx += srcW[3];
+      doc.text('Auto-Drafting Advisory', sx + 2, currentY + 4.2);
+      currentY += 6;
+
+      const srcRows = [
+        ['3.1(a, b, c, e), 3.1.1 & 3.2 Liability', 'GSTR-1/1A', 'Filed', 'Yes', 'Generated based on GSTR-1 outward records filed'],
+        ['3.1(d) Reverse Charge Inward', 'GSTR-2B', 'Generated', 'Yes', 'Auto-drafted from GSTR-2B inward RCM invoices'],
+        ['4A(1, 3, 4, 5), 4D(2) Input Tax Credit', 'GSTR-2B', 'Generated', 'Yes', 'Auto-drafted from GSTR-2B reconciled ITC']
+      ];
+
+      srcRows.forEach((r, idx) => {
+        const bg = idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
+        doc.setFillColor(bg[0], bg[1], bg[2]);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(margin, currentY, contentWidth, 5.5, 'FD');
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.8);
+        doc.setTextColor(30, 41, 59);
+
+        let rx = margin;
+        doc.text(r[0], rx + 2, currentY + 3.8);
+        rx += srcW[0];
+        doc.text(r[1], rx + 2, currentY + 3.8);
+        rx += srcW[1];
+        doc.text(r[2], rx + 2, currentY + 3.8);
+        rx += srcW[2];
+        doc.text(r[3], rx + 2, currentY + 3.8);
+        rx += srcW[3];
+        doc.text(r[4], rx + 2, currentY + 3.8);
+        currentY += 5.5;
+      });
+
+      currentY += 4;
+
+      // Table 3.1: Outward Supplies & Reverse Charge Inward
+      checkPageBreak(50);
+      doc.setFillColor(30, 58, 95);
+      doc.rect(margin, currentY, contentWidth, 5.5, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.text('3.1 Details of Outward Supplies and inward supplies liable to reverse charge', margin + 3, currentY + 4);
+      currentY += 5.5;
+
+      const t31W = [76, 26, 21, 21, 21, 21];
+      doc.setFillColor(235, 241, 248);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(margin, currentY, contentWidth, 6, 'FD');
+      doc.setTextColor(30, 41, 59);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.8);
+
+      let tx = margin;
+      doc.text('Nature of Supplies', tx + 2, currentY + 4.2);
+      tx += t31W[0];
+      doc.text('Taxable (₹)', tx + t31W[1] - 2, currentY + 4.2, { align: 'right' });
+      tx += t31W[1];
+      doc.text('IGST (₹)', tx + t31W[2] - 2, currentY + 4.2, { align: 'right' });
+      tx += t31W[2];
+      doc.text('CGST (₹)', tx + t31W[3] - 2, currentY + 4.2, { align: 'right' });
+      tx += t31W[3];
+      doc.text('SGST (₹)', tx + t31W[4] - 2, currentY + 4.2, { align: 'right' });
+      tx += t31W[4];
+      doc.text('Cess (₹)', tx + t31W[5] - 2, currentY + 4.2, { align: 'right' });
+      currentY += 6;
+
+      const t31 = summaryData?.table31 || {};
+      const t31Rows = [
+        ['(a) Outward taxable supplies (other than zero, nil, exempt)', formatAmount(t31.outwardTaxable?.taxableValue), formatAmount(t31.outwardTaxable?.igst), formatAmount(t31.outwardTaxable?.cgst), formatAmount(t31.outwardTaxable?.sgst), formatAmount(t31.outwardTaxable?.cess)],
+        ['(b) Outward taxable supplies (zero rated)', formatAmount(t31.zeroRated?.taxableValue), formatAmount(t31.zeroRated?.igst), formatAmount(t31.zeroRated?.cgst), formatAmount(t31.zeroRated?.sgst), formatAmount(t31.zeroRated?.cess)],
+        ['(c) Other outward supplies (Nil rated, exempted)', formatAmount(t31.nilExempt?.taxableValue), '0.00', '0.00', '0.00', '0.00'],
+        ['(d) Inward supplies (liable to reverse charge)', formatAmount(t31.inwardReverseCharge?.taxableValue), formatAmount(t31.inwardReverseCharge?.igst), formatAmount(t31.inwardReverseCharge?.cgst), formatAmount(t31.inwardReverseCharge?.sgst), formatAmount(t31.inwardReverseCharge?.cess)],
+        ['(e) Non-GST outward supplies', formatAmount(t31.nonGst?.taxableValue), '0.00', '0.00', '0.00', '0.00'],
+        ['Total Outward Tax Liability', formatAmount(t31.total?.taxableValue), formatAmount(t31.total?.igst), formatAmount(t31.total?.cgst), formatAmount(t31.total?.sgst), formatAmount(t31.total?.cess)]
+      ];
+
+      t31Rows.forEach((r, idx) => {
+        const isTotal = idx === t31Rows.length - 1;
+        const bg = isTotal ? [241, 245, 249] : (idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252]);
+        doc.setFillColor(bg[0], bg[1], bg[2]);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(margin, currentY, contentWidth, 5.5, 'FD');
+        doc.setFont('helvetica', isTotal ? 'bold' : 'normal');
+        doc.setFontSize(6.8);
+        doc.setTextColor(30, 41, 59);
+
+        let colX = margin;
+        doc.text(r[0], colX + 2, currentY + 3.8);
+        colX += t31W[0];
+        doc.text(r[1], colX + t31W[1] - 2, currentY + 3.8, { align: 'right' });
+        colX += t31W[1];
+        doc.text(r[2], colX + t31W[2] - 2, currentY + 3.8, { align: 'right' });
+        colX += t31W[2];
+        doc.text(r[3], colX + t31W[3] - 2, currentY + 3.8, { align: 'right' });
+        colX += t31W[3];
+        doc.text(r[4], colX + t31W[4] - 2, currentY + 3.8, { align: 'right' });
+        colX += t31W[4];
+        doc.text(r[5], colX + t31W[5] - 2, currentY + 3.8, { align: 'right' });
+        currentY += 5.5;
+      });
+
+      currentY += 4;
+
+      // Table 4: Eligible Input Tax Credit (ITC)
+      checkPageBreak(65);
+      doc.setFillColor(30, 58, 95);
+      doc.rect(margin, currentY, contentWidth, 5.5, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.text('4. Eligible Input Tax Credit (ITC)', margin + 3, currentY + 4);
+      currentY += 5.5;
+
+      const t4W = [102, 21, 21, 21, 21];
+      doc.setFillColor(235, 241, 248);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(margin, currentY, contentWidth, 6, 'FD');
+      doc.setTextColor(30, 41, 59);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.8);
+
+      let t4x = margin;
+      doc.text('Details', t4x + 2, currentY + 4.2);
+      t4x += t4W[0];
+      doc.text('Integrated (₹)', t4x + t4W[1] - 2, currentY + 4.2, { align: 'right' });
+      t4x += t4W[1];
+      doc.text('Central (₹)', t4x + t4W[2] - 2, currentY + 4.2, { align: 'right' });
+      t4x += t4W[2];
+      doc.text('State/UT (₹)', t4x + t4W[3] - 2, currentY + 4.2, { align: 'right' });
+      t4x += t4W[3];
+      doc.text('Cess (₹)', t4x + t4W[4] - 2, currentY + 4.2, { align: 'right' });
+      currentY += 6;
+
+      const t4 = summaryData?.table4 || {};
+      const t4Rows = [
+        ['(A) ITC Available (whether in full or part)', '', '', '', ''],
+        ['  (1) Import of Goods', formatAmount(t4.importGoods?.igst), '0.00', '0.00', formatAmount(t4.importGoods?.cess)],
+        ['  (2) Import of Services', formatAmount(t4.importServices?.igst), '0.00', '0.00', formatAmount(t4.importServices?.cess)],
+        ['  (3) Inward supplies liable to reverse charge', formatAmount(t4.inwardReverseCharge?.igst), formatAmount(t4.inwardReverseCharge?.cgst), formatAmount(t4.inwardReverseCharge?.sgst), formatAmount(t4.inwardReverseCharge?.cess)],
+        ['  (4) Inward supplies from ISD', formatAmount(t4.isd?.igst), formatAmount(t4.isd?.cgst), formatAmount(t4.isd?.sgst), formatAmount(t4.isd?.cess)],
+        ['  (5) All other ITC', formatAmount(t4.allOtherItc?.igst), formatAmount(t4.allOtherItc?.cgst), formatAmount(t4.allOtherItc?.sgst), formatAmount(t4.allOtherItc?.cess)],
+        ['Total ITC Available (A)', formatAmount(t4.totalItcAvailable?.igst), formatAmount(t4.totalItcAvailable?.cgst), formatAmount(t4.totalItcAvailable?.sgst), formatAmount(t4.totalItcAvailable?.cess)],
+        ['(B) ITC Reversed (Rules 38, 42, 43 & Others)', formatAmount(t4.totalItcReversed?.igst), formatAmount(t4.totalItcReversed?.cgst), formatAmount(t4.totalItcReversed?.sgst), formatAmount(t4.totalItcReversed?.cess)],
+        ['(C) Net ITC Available (A) - (B)', formatAmount(t4.netItc?.igst), formatAmount(t4.netItc?.cgst), formatAmount(t4.netItc?.sgst), formatAmount(t4.netItc?.cess)]
+      ];
+
+      t4Rows.forEach((r, idx) => {
+        const isHeaderRow = r[0].startsWith('(A)');
+        const isTotalRow = r[0].startsWith('Total ITC') || r[0].startsWith('(C) Net ITC');
+        const bg = isHeaderRow ? [241, 245, 249] : (isTotalRow ? [235, 241, 248] : (idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252]));
+        doc.setFillColor(bg[0], bg[1], bg[2]);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(margin, currentY, contentWidth, 5.5, 'FD');
+        doc.setFont('helvetica', (isHeaderRow || isTotalRow) ? 'bold' : 'normal');
+        doc.setFontSize(6.8);
+        doc.setTextColor(30, 41, 59);
+
+        let colX = margin;
+        doc.text(r[0], colX + 2, currentY + 3.8);
+        colX += t4W[0];
+        if (r[1]) doc.text(r[1], colX + t4W[1] - 2, currentY + 3.8, { align: 'right' });
+        colX += t4W[1];
+        if (r[2]) doc.text(r[2], colX + t4W[2] - 2, currentY + 3.8, { align: 'right' });
+        colX += t4W[2];
+        if (r[3]) doc.text(r[3], colX + t4W[3] - 2, currentY + 3.8, { align: 'right' });
+        colX += t4W[3];
+        if (r[4]) doc.text(r[4], colX + t4W[4] - 2, currentY + 3.8, { align: 'right' });
+        currentY += 5.5;
+      });
+
+      currentY += 4;
+
+      // Table 5.1 & Offset: Interest, Late Fee & Cash Set-off Summary
+      checkPageBreak(38);
+      doc.setFillColor(30, 58, 95);
+      doc.rect(margin, currentY, contentWidth, 5.5, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.text('5.1 Interest & Late Fee / Payment of Tax (Offset)', margin + 3, currentY + 4);
+      currentY += 5.5;
+
+      const t51W = [102, 21, 21, 21, 21];
+      doc.setFillColor(235, 241, 248);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(margin, currentY, contentWidth, 6, 'FD');
+      doc.setTextColor(30, 41, 59);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.8);
+
+      let ptx = margin;
+      doc.text('Head Description', ptx + 2, currentY + 4.2);
+      ptx += t51W[0];
+      doc.text('Integrated (₹)', ptx + t51W[1] - 2, currentY + 4.2, { align: 'right' });
+      ptx += t51W[1];
+      doc.text('Central (₹)', ptx + t51W[2] - 2, currentY + 4.2, { align: 'right' });
+      ptx += t51W[2];
+      doc.text('State/UT (₹)', ptx + t51W[3] - 2, currentY + 4.2, { align: 'right' });
+      ptx += t51W[3];
+      doc.text('Cess (₹)', ptx + t51W[4] - 2, currentY + 4.2, { align: 'right' });
+      currentY += 6;
+
+      const off = summaryData?.offsetSummary || {};
+      const t51 = summaryData?.table51 || {};
+      const offsetRows = [
+        ['Total Tax Liability Payable', formatAmount(t31.total?.igst), formatAmount(t31.total?.cgst), formatAmount(t31.total?.sgst), formatAmount(t31.total?.cess)],
+        ['Paid through ITC Set-off', formatAmount(off.paidViaItc?.igst), formatAmount(off.paidViaItc?.cgst), formatAmount(off.paidViaItc?.sgst), formatAmount(off.paidViaItc?.cess)],
+        ['Tax Paid in Cash (Net Payable)', formatAmount(off.netCashPayable?.igst), formatAmount(off.netCashPayable?.cgst), formatAmount(off.netCashPayable?.sgst), formatAmount(off.netCashPayable?.cess)],
+        ['Interest & Late Fee', formatAmount(t51.interestIgst), formatAmount((t51.interestCgst || 0) + (t51.lateFeeCgst || 0)), formatAmount((t51.interestSgst || 0) + (t51.lateFeeSgst || 0)), formatAmount(t51.interestCess)]
+      ];
+
+      offsetRows.forEach((r, idx) => {
+        const bg = idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
+        doc.setFillColor(bg[0], bg[1], bg[2]);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(margin, currentY, contentWidth, 5.5, 'FD');
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.8);
+        doc.setTextColor(30, 41, 59);
+
+        let colX = margin;
+        doc.text(r[0], colX + 2, currentY + 3.8);
+        colX += t51W[0];
+        doc.text(r[1], colX + t51W[1] - 2, currentY + 3.8, { align: 'right' });
+        colX += t51W[1];
+        doc.text(r[2], colX + t51W[2] - 2, currentY + 3.8, { align: 'right' });
+        colX += t51W[2];
+        doc.text(r[3], colX + t51W[3] - 2, currentY + 3.8, { align: 'right' });
+        colX += t51W[3];
+        doc.text(r[4], colX + t51W[4] - 2, currentY + 3.8, { align: 'right' });
+        currentY += 5.5;
+      });
+
+      currentY += 6;
+
+      // Verification Box
+      checkPageBreak(18);
+      doc.setDrawColor(203, 213, 225);
+      doc.setFillColor(250, 250, 250);
+      doc.rect(margin, currentY, contentWidth, 14, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(30, 41, 59);
+      doc.text('Verification & Self-Declaration:', margin + 3, currentY + 4);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text('I hereby solemnly affirm and declare that the information given herein above is true and correct to the best of my knowledge and belief and nothing has been concealed there from.', margin + 3, currentY + 8);
+      doc.text(`Authorized Signatory: ${dispLegalName} • Date: ${new Date().toLocaleDateString('en-GB')}`, margin + 3, currentY + 11.5);
+
+      // Add footers with total page numbers
+      const totalPages = doc.internal.getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        addFooter(i, totalPages);
+      }
+
+      // Download PDF file
+      const fileName = isDraft 
+        ? `FORM_GSTR3B_Draft_Summary_${gstin}_${periodCode}_${financialYear}.pdf`
+        : `FORM_GSTR3B_System_Generated_${gstin}_${periodCode}_${financialYear}.pdf`;
+      doc.save(fileName);
+    } catch (err) {
+      console.error('Error generating GSTR-3B PDF:', err);
+      alert('Generating PDF summary...');
+    }
+  };
+
   const handleDownloadDraft = () => {
-    const draftText = `DRAFT FORM GSTR-3B\n` +
-      `GSTIN: ${gstin}\n` +
-      `Legal Name: ${legalName}\n` +
-      `Financial Year: ${financialYear}\n` +
-      `Return Period: ${period}\n` +
-      `Status: Not Filed\n` +
-      `Due Date: ${getDueDate(period)}\n\n` +
-      `3.1 Outward supplies: IGST ₹${dynamicTile31.igst}, CGST ₹${dynamicTile31.cgst}, SGST ₹${dynamicTile31.sgst}\n` +
-      `4. Eligible ITC: IGST ₹${dynamicTile4.igst}, CGST ₹${dynamicTile4.cgst}, SGST ₹${dynamicTile4.sgst}\n` +
-      `5.1 Interest & Late Fee: CGST ₹${returnData.tile51.cgst}, SGST ₹${returnData.tile51.sgst}\n`;
-
-    const blob = new Blob([draftText], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `GSTR3B_Draft_${period}_${financialYear}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadGstr3bPdf(true);
   };
 
   const handleDownloadSystemGenerated = () => {
-    setShowSummaryModal(true);
+    downloadGstr3bPdf(false);
+  };
+
+  const handleSaveGstr3b = () => {
+    try {
+      localStorage.setItem(`gst_3b_saved_${gstin}_${periodCode}`, 'true');
+      localStorage.setItem(`gst_3b_saved_${gstin}`, 'true');
+    } catch {}
+    setShowSaveBanner(true);
+    alert('Save request is accepted. Please check status in sometime.');
   };
 
   return (
@@ -277,7 +713,7 @@ export default function Gstr3bDashboard({
             <div>
               <div style={{ marginBottom: '8px' }}>
                 <span style={{ fontWeight: 600 }}>Legal Name - </span>
-                <span>{legalName}</span>
+                <span>{summaryData?.legalName || legalName}</span>
               </div>
               <div>
                 <span style={{ fontWeight: 600 }}>Return Period - </span>
@@ -288,11 +724,16 @@ export default function Gstr3bDashboard({
             <div>
               <div style={{ marginBottom: '8px' }}>
                 <span style={{ fontWeight: 600 }}>Status - </span>
-                <span>{returnData.status}</span>
+                <span style={{
+                  color: filingStatus === 'Filed' ? '#16A34A' : '#1E293B',
+                  fontWeight: filingStatus === 'Filed' ? 700 : 500
+                }}>
+                  {filingStatus}
+                </span>
               </div>
               <div>
                 <span style={{ fontWeight: 600 }}>Due Date - </span>
-                <span>{getDueDate(period)}</span>
+                <span>{summaryData?.dueDate || getDueDate(period)}</span>
               </div>
             </div>
           </div>
@@ -499,21 +940,21 @@ export default function Gstr3bDashboard({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Integrated Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile311.igst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile311.igst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Central Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile311.cgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile311.cgst}</div>
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>State/UT Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile311.sgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile311.sgst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>CESS (₹)</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile311.cess}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile311.cess}</div>
                 </div>
               </div>
             </div>
@@ -558,11 +999,11 @@ export default function Gstr3bDashboard({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Taxable Value</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile32.taxable}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile32.taxable}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Integrated Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile32.igst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile32.igst}</div>
                 </div>
               </div>
             </div>
@@ -666,11 +1107,11 @@ export default function Gstr3bDashboard({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Inter-state supplies</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile5.interstate}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile5.interstate}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Intra-state supplies</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile5.intrastate}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile5.intrastate}</div>
                 </div>
               </div>
             </div>
@@ -715,21 +1156,21 @@ export default function Gstr3bDashboard({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Integrated Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile51.igst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile51.igst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>Central Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile51.cgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile51.cgst}</div>
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>State/UT Tax</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile51.sgst}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile51.sgst}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11.5px', color: '#1E293B', marginBottom: '3px' }}>CESS (₹)</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{returnData.tile51.cess}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>₹{dynamicTile51.cess}</div>
                 </div>
               </div>
             </div>
@@ -802,31 +1243,66 @@ export default function Gstr3bDashboard({
           </button>
 
           {/* SYSTEM GENERATED GSTR-3B */}
-          <button
-            type="button"
-            onClick={handleDownloadSystemGenerated}
-            style={{
-              backgroundColor: '#D32F2F',
-              color: '#FFFFFF',
-              border: 'none',
-              padding: '8px 22px',
-              fontSize: '12px',
-              fontWeight: 700,
-              borderRadius: '2px',
-              cursor: 'pointer'
-            }}
-            onMouseEnter={(e) => e.target.style.backgroundColor = '#B71C1C'}
-            onMouseLeave={(e) => e.target.style.backgroundColor = '#D32F2F'}
+          <div
+            style={{ position: 'relative', display: 'inline-flex' }}
+            onMouseEnter={() => setHoveredButtonTooltip('system_generated')}
+            onMouseLeave={() => setHoveredButtonTooltip(null)}
           >
-            SYSTEM GENERATED GSTR-3B
-          </button>
+            {hoveredButtonTooltip === 'system_generated' && (
+              <div style={{
+                position: 'absolute',
+                bottom: 'calc(100% + 9px)',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                backgroundColor: '#1E1E1E',
+                color: '#FFFFFF',
+                fontSize: '12px',
+                fontWeight: 500,
+                padding: '6px 12px',
+                borderRadius: '2px',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+                pointerEvents: 'none',
+                zIndex: 1000
+              }}>
+                Click here to download GSTR-3B system generated PDF
+                <div style={{
+                  position: 'absolute',
+                  bottom: '-5px',
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  width: 0,
+                  height: 0,
+                  borderLeft: '5px solid transparent',
+                  borderRight: '5px solid transparent',
+                  borderTop: '5px solid #1E1E1E'
+                }} />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleDownloadSystemGenerated}
+              style={{
+                backgroundColor: '#D32F2F',
+                color: '#FFFFFF',
+                border: 'none',
+                padding: '8px 22px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: 'pointer'
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#B71C1C'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#D32F2F'}
+            >
+              SYSTEM GENERATED GSTR-3B
+            </button>
+          </div>
 
           {/* SAVE GSTR3B */}
           <button
             type="button"
-            onClick={() => {
-              setShowSaveBanner(true);
-            }}
+            onClick={handleSaveGstr3b}
             style={{
               backgroundColor: '#1E3A5F',
               color: '#FFFFFF',
@@ -844,44 +1320,126 @@ export default function Gstr3bDashboard({
           </button>
 
           {/* PREVIEW DRAFT GSTR-3B */}
-          <button
-            type="button"
-            onClick={handleDownloadDraft}
-            style={{
-              backgroundColor: '#1E3A5F',
-              color: '#FFFFFF',
-              border: 'none',
-              padding: '8px 22px',
-              fontSize: '12px',
-              fontWeight: 700,
-              borderRadius: '2px',
-              cursor: 'pointer'
-            }}
-            onMouseEnter={(e) => e.target.style.backgroundColor = '#132845'}
-            onMouseLeave={(e) => e.target.style.backgroundColor = '#1E3A5F'}
+          <div
+            style={{ position: 'relative', display: 'inline-flex' }}
+            onMouseEnter={() => setHoveredButtonTooltip('preview_draft')}
+            onMouseLeave={() => setHoveredButtonTooltip(null)}
           >
-            PREVIEW DRAFT GSTR-3B
-          </button>
+            {hoveredButtonTooltip === 'preview_draft' && (
+              <div style={{
+                position: 'absolute',
+                bottom: 'calc(100% + 9px)',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                backgroundColor: '#1E1E1E',
+                color: '#FFFFFF',
+                fontSize: '12px',
+                fontWeight: 500,
+                padding: '6px 12px',
+                borderRadius: '2px',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+                pointerEvents: 'none',
+                zIndex: 1000
+              }}>
+                Please click here to download the Summary page of GSTR-3b for your review
+                <div style={{
+                  position: 'absolute',
+                  bottom: '-5px',
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  width: 0,
+                  height: 0,
+                  borderLeft: '5px solid transparent',
+                  borderRight: '5px solid transparent',
+                  borderTop: '5px solid #1E1E1E'
+                }} />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleDownloadDraft}
+              style={{
+                backgroundColor: '#1E3A5F',
+                color: '#FFFFFF',
+                border: 'none',
+                padding: '8px 22px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: 'pointer'
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#132845'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#1E3A5F'}
+            >
+              PREVIEW DRAFT GSTR-3B
+            </button>
+          </div>
 
           {/* PROCEED TO PAYMENT */}
-          <button
-            type="button"
-            onClick={() => setShowPaymentModal(true)}
-            style={{
-              backgroundColor: '#1E3A5F',
-              color: '#FFFFFF',
-              border: 'none',
-              padding: '8px 22px',
-              fontSize: '12px',
-              fontWeight: 700,
-              borderRadius: '2px',
-              cursor: 'pointer'
-            }}
-            onMouseEnter={(e) => e.target.style.backgroundColor = '#132845'}
-            onMouseLeave={(e) => e.target.style.backgroundColor = '#1E3A5F'}
+          <div
+            style={{ position: 'relative', display: 'inline-flex' }}
+            onMouseEnter={() => setHoveredButtonTooltip('proceed_payment')}
+            onMouseLeave={() => setHoveredButtonTooltip(null)}
           >
-            PROCEED TO PAYMENT
-          </button>
+            {hoveredButtonTooltip === 'proceed_payment' && (
+              <div style={{
+                position: 'absolute',
+                bottom: 'calc(100% + 9px)',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                backgroundColor: '#1E1E1E',
+                color: '#FFFFFF',
+                fontSize: '12px',
+                fontWeight: 500,
+                padding: '6px 14px',
+                borderRadius: '2px',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+                pointerEvents: 'none',
+                zIndex: 1000
+              }}>
+                Payment of Tax
+                <div style={{
+                  position: 'absolute',
+                  bottom: '-5px',
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  width: 0,
+                  height: 0,
+                  borderLeft: '5px solid transparent',
+                  borderRight: '5px solid transparent',
+                  borderTop: '5px solid #1E1E1E'
+                }} />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={isPaymentCompleted ? undefined : () => setShowPaymentModal(true)}
+              disabled={isPaymentCompleted}
+              style={{
+                backgroundColor: isPaymentCompleted ? '#16A34A' : '#1E3A5F',
+                color: '#FFFFFF',
+                border: 'none',
+                padding: '8px 22px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: isPaymentCompleted ? 'default' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+              onMouseEnter={(e) => {
+                if (!isPaymentCompleted) e.target.style.backgroundColor = '#132845';
+              }}
+              onMouseLeave={(e) => {
+                if (!isPaymentCompleted) e.target.style.backgroundColor = isPaymentCompleted ? '#16A34A' : '#1E3A5F';
+              }}
+            >
+              {isPaymentCompleted ? '✓ PAYMENT COMPLETED & FILED' : 'PROCEED TO PAYMENT'}
+            </button>
+          </div>
         </div>
 
       </div>
@@ -1098,41 +1656,55 @@ export default function Gstr3bDashboard({
                     </tr>
                     <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
                       <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(1) Import of goods</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.importGoods?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.importGoods?.cess)}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(2) Import of services</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.importServices?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.importServices?.cess)}</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
                       <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(3) Inward supplies liable to reverse charge</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.inwardReverseCharge?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.inwardReverseCharge?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.inwardReverseCharge?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.inwardReverseCharge?.cess)}</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
                       <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(4) Inward supplies from ISD</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.isd?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.isd?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.isd?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.isd?.cess)}</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: '#F0FDF4' }}>
                       <td style={{ padding: '8px 10px', paddingLeft: '20px', fontWeight: 600 }}>(5) All other ITC (Auto-drafted from GSTR-2B)</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.igst}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.cgst}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.sgst}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile4.cess}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table4?.allOtherItc?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table4?.allOtherItc?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table4?.allOtherItc?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table4?.allOtherItc?.cess)}</td>
                     </tr>
                     <tr style={{ backgroundColor: '#F8FAFC', fontWeight: 700 }}>
                       <td colSpan={5} style={{ padding: '6px 10px' }}>(B) ITC Reversed</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(2) Others</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(1) As per rules 38, 42 & 43 & section 17(5)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedRule38_42_43?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedRule38_42_43?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedRule38_42_43?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedRule38_42_43?.cess)}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px', paddingLeft: '20px' }}>(2) Others (IMS Rejected / Supplier Credit Notes)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedOthers?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedOthers?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedOthers?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table4?.reversedOthers?.cess)}</td>
                     </tr>
                     <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
                       <td style={{ padding: '10px' }}>(C) Net ITC Available (A) - (B)</td>
@@ -1163,31 +1735,47 @@ export default function Gstr3bDashboard({
                   <tbody>
                     <tr style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: '#F0FDF4' }}>
                       <td style={{ padding: '8px 10px' }}>(a) Outward taxable supplies (other than zero rated, nil rated and exempted)</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>2,68,450.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.igst}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.cgst}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.sgst}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{dynamicTile31.cess}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{formatAmount(summaryData?.table31?.outwardTaxable?.taxableValue)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table31?.outwardTaxable?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table31?.outwardTaxable?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table31?.outwardTaxable?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>{formatAmount(summaryData?.table31?.outwardTaxable?.cess)}</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
                       <td style={{ padding: '8px 10px' }}>(b) Outward taxable supplies (zero rated)</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.zeroRated?.taxableValue)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.zeroRated?.igst)}</td>
                       <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
                       <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.zeroRated?.cess)}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(c) Other outward supplies (Nil rated, exempted)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.nilExempt?.taxableValue)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
                       <td style={{ padding: '8px 10px' }}>(d) Inward supplies (liable to reverse charge)</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.inwardReverseCharge?.taxableValue)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.inwardReverseCharge?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.inwardReverseCharge?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.inwardReverseCharge?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.inwardReverseCharge?.cess)}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(e) Non-GST outward supplies</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table31?.nonGst?.taxableValue)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
                     </tr>
                     <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
                       <td style={{ padding: '10px' }}>Total Tax Liability</td>
-                      <td style={{ padding: '10px', textAlign: 'right' }}>2,68,450.00</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.taxable}</td>
                       <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.igst}</td>
                       <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.cgst}</td>
                       <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile31.sgst}</td>
@@ -1198,10 +1786,156 @@ export default function Gstr3bDashboard({
               </div>
             )}
 
-            {/* Other detail views */}
-            {activeTileDetail !== '4' && activeTileDetail !== '3.1' && (
-              <div style={{ padding: '20px', backgroundColor: '#F8FAFC', borderRadius: '4px', textAlign: 'center', color: '#64748B', fontSize: '13px' }}>
-                No additional sub-records reported for Table {activeTileDetail} in the current return period.
+            {/* Tile 3.1.1 Detail View */}
+            {activeTileDetail === '3.1.1' && (
+              <div style={{ fontSize: '12px', marginBottom: '20px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #CBD5E1' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#1E3A5F', color: '#FFF' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Nature of Supplies</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Taxable Value (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Integrated Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Central Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>State/UT Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Cess (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(i) Taxable supplies on which ECO pays tax u/s 9(5)</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesEcoPays?.taxableValue)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesEcoPays?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesEcoPays?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesEcoPays?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesEcoPays?.cess)}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(ii) Taxable supplies made by registered person through ECO</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesThroughEco?.taxableValue)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesThroughEco?.igst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesThroughEco?.cgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesThroughEco?.sgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table311?.suppliesThroughEco?.cess)}</td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
+                      <td style={{ padding: '10px' }}>Total</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile311.taxable}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile311.igst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile311.cgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile311.sgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile311.cess}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Tile 3.2 Detail View */}
+            {activeTileDetail === '3.2' && (
+              <div style={{ fontSize: '12px', marginBottom: '20px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #CBD5E1' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#1E3A5F', color: '#FFF' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Place of Supply (State/UT)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Total Taxable Value (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Amount of Integrated Tax (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summaryData?.table32?.suppliesToUnregistered?.length > 0 ? (
+                      summaryData.table32.suppliesToUnregistered.map((item, idx) => (
+                        <tr key={idx} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                          <td style={{ padding: '8px 10px' }}>{item.placeOfSupply}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(item.taxableValue)}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{formatAmount(item.igst)}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={3} style={{ padding: '14px', textAlign: 'center', color: '#64748B' }}>
+                          No inter-state supplies made to unregistered persons in this period.
+                        </td>
+                      </tr>
+                    )}
+                    <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
+                      <td style={{ padding: '10px' }}>Total Inter-state Supplies to Unregistered Persons</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile32.taxable}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile32.igst}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Tile 5 Detail View */}
+            {activeTileDetail === '5' && (
+              <div style={{ fontSize: '12px', marginBottom: '20px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #CBD5E1' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#1E3A5F', color: '#FFF' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Nature of Supplies</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Inter-State Supplies (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Intra-State Supplies (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>From a supplier under composition scheme, Exempt and Nil rated supply</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{dynamicTile5.interstate}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{dynamicTile5.intrastate}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>Non-GST inward supplies</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>0.00</td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
+                      <td style={{ padding: '10px' }}>Total</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile5.interstate}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile5.intrastate}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Tile 5.1 Detail View */}
+            {activeTileDetail === '5.1' && (
+              <div style={{ fontSize: '12px', marginBottom: '20px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #CBD5E1' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#1E3A5F', color: '#FFF' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Details</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Integrated Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Central Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>State/UT Tax (₹)</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Cess (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(A) Interest for previous tax period</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table51?.interestIgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table51?.interestCgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table51?.interestSgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table51?.interestCess)}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                      <td style={{ padding: '8px 10px' }}>(B) Late fee for previous tax period</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table51?.lateFeeCgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>{formatAmount(summaryData?.table51?.lateFeeSgst)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right' }}>-</td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#EFF6FF', fontWeight: 700 }}>
+                      <td style={{ padding: '10px' }}>Total Interest and Late Fee</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile51.igst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile51.cgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile51.sgst}</td>
+                      <td style={{ padding: '10px', textAlign: 'right' }}>{dynamicTile51.cess}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             )}
 
@@ -1267,7 +2001,7 @@ export default function Gstr3bDashboard({
             backgroundColor: '#FFFFFF',
             borderRadius: '4px',
             width: '100%',
-            maxWidth: '620px',
+            maxWidth: '650px',
             padding: '22px 24px',
             boxShadow: '0 10px 25px rgba(0,0,0,0.2)'
           }}>
@@ -1278,19 +2012,57 @@ export default function Gstr3bDashboard({
               Your output tax liability will be offset against eligible ITC from Electronic Credit Ledger. Any balance remaining will be paid via Electronic Cash Ledger.
             </p>
 
-            <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', padding: '12px 16px', borderRadius: '4px', marginBottom: '18px', fontSize: '12px' }}>
+            <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', padding: '12px 16px', borderRadius: '4px', marginBottom: '14px', fontSize: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                 <span>Total Tax Liability:</span>
-                <span style={{ fontWeight: 700 }}>₹48,322.37</span>
+                <span style={{ fontWeight: 700 }}>₹{formatAmount(summaryData?.offsetSummary?.totalLiability?.totalTax ?? 0)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', color: '#15803D' }}>
                 <span>Paid via ITC (Credit Ledger):</span>
-                <span style={{ fontWeight: 700 }}>₹{dynamicTile4.igst}</span>
+                <span style={{ fontWeight: 700 }}>₹{formatAmount(summaryData?.offsetSummary?.paidViaItc?.totalTax ?? 0)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: '#1E293B', fontWeight: 700, borderTop: '1px solid #E2E8F0', paddingTop: '6px' }}>
                 <span>Net Cash Payable:</span>
-                <span style={{ color: '#2563EB' }}>₹41,712.75</span>
+                <span style={{ color: '#2563EB' }}>₹{formatAmount(summaryData?.offsetSummary?.netCashPayable?.totalTax ?? 0)}</span>
               </div>
+            </div>
+
+            {/* Set-off breakdown table */}
+            <div style={{ marginBottom: '16px', fontSize: '11.5px', overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #CBD5E1' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#1E3A5F', color: '#FFFFFF' }}>
+                    <th style={{ padding: '6px 8px', textAlign: 'left' }}>Description</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'right' }}>Integrated Tax (₹)</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'right' }}>Central Tax (₹)</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'right' }}>State/UT Tax (₹)</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'right' }}>Cess (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                    <td style={{ padding: '6px 8px', fontWeight: 600 }}>Tax Liability</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.totalLiability?.igst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.totalLiability?.cgst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.totalLiability?.sgst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.totalLiability?.cess)}</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#15803D' }}>
+                    <td style={{ padding: '6px 8px', fontWeight: 600 }}>Paid through ITC</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.paidViaItc?.igst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.paidViaItc?.cgst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.paidViaItc?.sgst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.paidViaItc?.cess)}</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid #E2E8F0', backgroundColor: '#EFF6FF', fontWeight: 700 }}>
+                    <td style={{ padding: '6px 8px' }}>Cash Payable</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.netCashPayable?.igst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.netCashPayable?.cgst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.netCashPayable?.sgst)}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatAmount(summaryData?.offsetSummary?.netCashPayable?.cess)}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
@@ -1303,13 +2075,10 @@ export default function Gstr3bDashboard({
               </button>
               <button 
                 type="button" 
-                onClick={() => {
-                  setShowPaymentModal(false);
-                  alert('Tax liabilities offset successfully! GSTR-3B is ready for filing with DSC/EVC.');
-                }}
+                onClick={handleCompletePayment}
                 style={{ backgroundColor: '#1E3A5F', color: '#FFF', border: 'none', padding: '6px 24px', borderRadius: '2px', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
               >
-                SET-OFF LIABILITIES
+                SET-OFF LIABILITIES & COMPLETE PAYMENT
               </button>
             </div>
           </div>
