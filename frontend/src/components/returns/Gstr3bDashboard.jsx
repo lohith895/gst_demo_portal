@@ -13,6 +13,12 @@ import {
   normalizeMonthName, 
   getMonthCode 
 } from '../../services/returnsFilingState';
+import Gstr3bTable31Details from './Gstr3bTable31Details';
+import Gstr3bTable311Details from './Gstr3bTable311Details';
+import Gstr3bTable32Details from './Gstr3bTable32Details';
+import Gstr3bTable4Details from './Gstr3bTable4Details';
+import Gstr3bTable5Details from './Gstr3bTable5Details';
+import Gstr3bTable51Details from './Gstr3bTable51Details';
 
 export default function Gstr3bDashboard({
   currentTaxpayer,
@@ -22,10 +28,11 @@ export default function Gstr3bDashboard({
   onNavigate,
   initialShowSummaryModal = true
 }) {
+  const [current3bView, setCurrent3bView] = useState('dashboard');
   const [showSummaryModal, setShowSummaryModal] = useState(initialShowSummaryModal !== undefined ? initialShowSummaryModal : true);
   const [showFacilitationModal, setShowFacilitationModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
-  const [showSaveBanner, setShowSaveBanner] = useState(true);
+  const [showSaveBanner, setShowSaveBanner] = useState(false);
   const [activeTileDetail, setActiveTileDetail] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [hoveredButtonTooltip, setHoveredButtonTooltip] = useState(null);
@@ -121,6 +128,42 @@ export default function Gstr3bDashboard({
     api.getGstr3bSummary(gstin, periodCode)
       .then(data => {
         if (data) {
+          try {
+            const stored = localStorage.getItem(`gst_3b_table31_computed_${gstin}_${normPeriod}`);
+            if (stored) {
+              data.table31 = JSON.parse(stored);
+            }
+          } catch (e) {}
+          try {
+            const stored311 = localStorage.getItem(`gst_3b_table311_computed_${gstin}_${normPeriod}`);
+            if (stored311) {
+              data.table311 = JSON.parse(stored311);
+            }
+          } catch (e) {}
+          try {
+            const stored32 = localStorage.getItem(`gst_3b_table32_computed_${gstin}_${normPeriod}`);
+            if (stored32) {
+              data.table32 = JSON.parse(stored32);
+            }
+          } catch (e) {}
+          try {
+            const stored4 = localStorage.getItem(`gst_3b_table4_computed_${gstin}_${normPeriod}`);
+            if (stored4) {
+              data.table4 = JSON.parse(stored4);
+            }
+          } catch (e) {}
+          try {
+            const stored5 = localStorage.getItem(`gst_3b_table5_computed_${gstin}_${normPeriod}`);
+            if (stored5) {
+              data.table5 = JSON.parse(stored5);
+            }
+          } catch (e) {}
+          try {
+            const stored51 = localStorage.getItem(`gst_3b_table51_computed_${gstin}_${normPeriod}`);
+            if (stored51) {
+              data.table51 = JSON.parse(stored51);
+            }
+          } catch (e) {}
           setSummaryData(data);
           if (data.status === 'Filed') {
             setIsPaymentCompleted(true);
@@ -144,12 +187,20 @@ export default function Gstr3bDashboard({
     };
 
     window.addEventListener('gst_3b_payment_completed', handleSync);
+    window.addEventListener('gst_3b_table32_updated', handleSync);
+    window.addEventListener('gst_3b_table4_updated', handleSync);
+    window.addEventListener('gst_3b_table5_updated', handleSync);
+    window.addEventListener('gst_3b_table51_updated', handleSync);
     window.addEventListener('gst_ims_updated', handleSync);
     window.addEventListener('gst_gstr1_filed', handleSync);
     window.addEventListener('gst_gstr2b_computed', handleSync);
 
     return () => {
       window.removeEventListener('gst_3b_payment_completed', handleSync);
+      window.removeEventListener('gst_3b_table32_updated', handleSync);
+      window.removeEventListener('gst_3b_table4_updated', handleSync);
+      window.removeEventListener('gst_3b_table5_updated', handleSync);
+      window.removeEventListener('gst_3b_table51_updated', handleSync);
       window.removeEventListener('gst_ims_updated', handleSync);
       window.removeEventListener('gst_gstr1_filed', handleSync);
       window.removeEventListener('gst_gstr2b_computed', handleSync);
@@ -630,6 +681,132 @@ export default function Gstr3bDashboard({
     alert('Save request is accepted. Please check status in sometime.');
   };
 
+  if (current3bView === 'table3_1') {
+    return (
+      <Gstr3bTable31Details
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        summaryData={summaryData}
+        onBack={() => setCurrent3bView('dashboard')}
+        onConfirm={(updatedTable31) => {
+          setSummaryData(prev => ({
+            ...prev,
+            table31: updatedTable31
+          }));
+          setShowSaveBanner(true);
+          setCurrent3bView('dashboard');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (current3bView === 'table3_1_1') {
+    return (
+      <Gstr3bTable311Details
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        summaryData={summaryData}
+        onBack={() => setCurrent3bView('dashboard')}
+        onConfirm={(updatedTable311) => {
+          setSummaryData(prev => ({
+            ...prev,
+            table311: updatedTable311
+          }));
+          setShowSaveBanner(true);
+          setCurrent3bView('dashboard');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (current3bView === 'table3_2') {
+    return (
+      <Gstr3bTable32Details
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        summaryData={summaryData}
+        onBack={() => setCurrent3bView('dashboard')}
+        onConfirm={(updatedTable32) => {
+          setSummaryData(prev => ({
+            ...prev,
+            table32: updatedTable32
+          }));
+          setShowSaveBanner(true);
+          setCurrent3bView('dashboard');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (current3bView === 'table4') {
+    return (
+      <Gstr3bTable4Details
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        summaryData={summaryData}
+        onBack={() => setCurrent3bView('dashboard')}
+        onConfirm={(updatedTable4) => {
+          setSummaryData(prev => ({
+            ...prev,
+            table4: updatedTable4
+          }));
+          setShowSaveBanner(true);
+          setCurrent3bView('dashboard');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (current3bView === 'table5') {
+    return (
+      <Gstr3bTable5Details
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        summaryData={summaryData}
+        onBack={() => setCurrent3bView('dashboard')}
+        onConfirm={(updatedTable5) => {
+          setSummaryData(prev => ({
+            ...prev,
+            table5: updatedTable5
+          }));
+          setShowSaveBanner(true);
+          setCurrent3bView('dashboard');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (current3bView === 'table5_1') {
+    return (
+      <Gstr3bTable51Details
+        currentTaxpayer={currentTaxpayer}
+        period={period}
+        financialYear={financialYear}
+        summaryData={summaryData}
+        onBack={() => setCurrent3bView('dashboard')}
+        onConfirm={(updatedTable51) => {
+          setSummaryData(prev => ({
+            ...prev,
+            table51: updatedTable51
+          }));
+          setShowSaveBanner(true);
+          setCurrent3bView('dashboard');
+        }}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   return (
     <div style={{ backgroundColor: '#F8FAFC', minHeight: '88vh', paddingBottom: '60px' }}>
       <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '16px 24px' }}>
@@ -844,7 +1021,7 @@ export default function Gstr3bDashboard({
         }}>
           {/* TILE 1: Table 3.1 Tax on outward and reverse charge inward supplies */}
           <div 
-            onClick={() => setActiveTileDetail('3.1')}
+            onClick={() => setCurrent3bView('table3_1')}
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #CBD5E1',
@@ -903,7 +1080,7 @@ export default function Gstr3bDashboard({
 
           {/* TILE 2: Table 3.1.1 Supplies notified under section 9(5) of the CGST Act, 2017 */}
           <div 
-            onClick={() => setActiveTileDetail('3.1.1')}
+            onClick={() => setCurrent3bView('table3_1_1')}
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #CBD5E1',
@@ -962,7 +1139,7 @@ export default function Gstr3bDashboard({
 
           {/* TILE 3: Table 3.2 Inter-state supplies */}
           <div 
-            onClick={() => setActiveTileDetail('3.2')}
+            onClick={() => setCurrent3bView('table3_2')}
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #CBD5E1',
@@ -1011,7 +1188,7 @@ export default function Gstr3bDashboard({
 
           {/* TILE 4: Table 4. Eligible ITC */}
           <div 
-            onClick={() => setActiveTileDetail('4')}
+            onClick={() => setCurrent3bView('table4')}
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #CBD5E1',
@@ -1070,7 +1247,7 @@ export default function Gstr3bDashboard({
 
           {/* TILE 5: Table 5. Exempt, nil and Non GST inward supplies */}
           <div 
-            onClick={() => setActiveTileDetail('5')}
+            onClick={() => setCurrent3bView('table5')}
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #CBD5E1',
@@ -1119,7 +1296,7 @@ export default function Gstr3bDashboard({
 
           {/* TILE 6: Table 5.1 Interest and Late fee for previous tax period */}
           <div 
-            onClick={() => setActiveTileDetail('5.1')}
+            onClick={() => setCurrent3bView('table5_1')}
             style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #CBD5E1',
