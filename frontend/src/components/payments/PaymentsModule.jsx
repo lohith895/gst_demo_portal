@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import ReasonForChallan from './ReasonForChallan';
+import PaymentSelectionPage from './PaymentSelectionPage';
 
 // Helper: Convert numbers to Indian Currency Words
 function numberToWords(num) {
@@ -34,17 +35,6 @@ function numberToWords(num) {
 
   return convert(Math.floor(num)).trim() + ' Rupees Only';
 }
-
-const OTC_BANKS = [
-  'AXIS BANK', 'BANDHAN BANK LIMITED', 'BANK OF BARODA', 'BANK OF INDIA',
-  'BANK OF MAHARASHTRA', 'CANARA BANK', 'CENTRAL BANK OF INDIA', 'CITY UNION BANK LIMITED',
-  'DBS BANK INDIA LIMITED', 'DCB BANK LIMITED', 'DHANLAXMI BANK LIMITED', 'FEDERAL BANK',
-  'HDFC BANK', 'ICICI BANK LIMITED', 'IDBI BANK', 'IDFC FIRST BANK LIMITED',
-  'INDIAN BANK', 'INDIAN OVERSEAS BANK', 'INDUSIND BANK', 'JAMMU AND KASHMIR BANK LIMITED',
-  'KARNATAKA BANK LIMITED', 'KARUR VYSYA BANK', 'KOTAK MAHINDRA BANK LIMITED', 'PUNJAB AND SIND BANK',
-  'PUNJAB NATIONAL BANK', 'RBL BANK LIMITED', 'SOUTH INDIAN BANK', 'STATE BANK OF INDIA',
-  'TAMILNAD MERCANTILE BANK LTD', 'UCO BANK', 'UNION BANK OF INDIA', 'YES BANK'
-];
 
 export default function PaymentsModule({ currentTaxpayer, onNavigate, autoFillAmounts, initialSubTab = 'create' }) {
   const [activeTab, setActiveTab] = useState(initialSubTab); // 'create' | 'saved' | 'history'
@@ -80,10 +70,22 @@ export default function PaymentsModule({ currentTaxpayer, onNavigate, autoFillAm
   const [historyCpinQuery, setHistoryCpinQuery] = useState('');
   const [showHistoryBanner, setShowHistoryBanner] = useState(true);
 
-  // Pre-login fallback
   const [preloginGstin] = useState('27AABCA1234F1Z8');
   const activeGstin = currentTaxpayer ? currentTaxpayer.gstin : preloginGstin;
   const stateName = currentTaxpayer?.stateName || 'Telangana';
+
+  // Dynamic Banks loaded from backend API (No hardcoding)
+  const [dynamicBanks, setDynamicBanks] = useState([]);
+
+  useEffect(() => {
+    api.getPaymentBanks('NET_BANKING')
+      .then(res => {
+        if (res && res.length > 0) {
+          setDynamicBanks(res);
+        }
+      })
+      .catch(err => console.error('Failed to load banks dynamically:', err));
+  }, []);
 
   // Seed default history matching exact user screenshot
   const [historyRecords, setHistoryRecords] = useState([
@@ -155,37 +157,51 @@ export default function PaymentsModule({ currentTaxpayer, onNavigate, autoFillAm
     }
 
     try {
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const cpinStr = `2610${Math.floor(1000000000 + Math.random() * 9000000000)}`;
-      const createdStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-      
-      const newChallanObj = {
-        cpin: cpinStr,
-        totalAmount: grandTotal,
-        paymentMode: paymentMode === 'E_PAYMENT' ? 'E-Payment' : paymentMode === 'OTC' ? 'Over The Counter' : 'NEFT/RTGS',
-        createdDate: now.toISOString(),
-        status: 'PENDING',
-        gstin: activeGstin
+      // 1. Authoritative Challan creation on backend
+      const challanPayload = {
+        gstin: activeGstin,
+        tradeName: currentTaxpayer?.tradeName || currentTaxpayer?.legalName,
+        taxpayerLegalName: currentTaxpayer?.legalName,
+        taxpayerEmail: currentTaxpayer?.email,
+        taxpayerMobile: currentTaxpayer?.mobile,
+        taxpayerAddress: currentTaxpayer?.address,
+        taxpayerStateName: currentTaxpayer?.stateName,
+        reasonForChallan: reasonData.reasonLabel || 'Any other payment',
+        paymentMode: 'E_PAYMENT',
+        cgst: grid.cgst,
+        igst: grid.igst,
+        sgst: grid.sgst,
+        cess: grid.cess,
+        totalAmount: grandTotal
       };
 
-      setCreatedChallan(newChallanObj);
+      const authoritativeChallan = await api.createChallan(challanPayload);
+      setCreatedChallan(authoritativeChallan);
 
       // Add to Challan History
+      const pad = (n) => String(n).padStart(2, '0');
+      const now = new Date(authoritativeChallan.createdDate || Date.now());
+      const createdStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      const expiryDate = new Date(authoritativeChallan.expiryDate || (Date.now() + 15 * 86400000));
+      const expiryStr = `${pad(expiryDate.getDate())}/${pad(expiryDate.getMonth() + 1)}/${expiryDate.getFullYear()}`;
+
       const newHistoryEntry = {
-        cpin: cpinStr,
+        cpin: authoritativeChallan.cpin,
         createdOn: createdStr,
-        amount: grandTotal,
-        mode: paymentMode === 'E_PAYMENT' ? 'E-Payment' : paymentMode === 'OTC' ? 'OTC' : 'NEFT/RTGS',
+        amount: authoritativeChallan.totalAmount,
+        mode: 'E-Payment',
         reason: reasonData.reason === 'monthly' ? 'MPQR' : 'AOP',
-        expiry: `${pad(now.getDate())}/${pad(now.getMonth() + 2)}/${now.getFullYear()}`,
+        expiry: expiryStr,
         depositDate: '-',
         status: 'PENDING'
       };
-      setHistoryRecords([newHistoryEntry, ...historyRecords]);
-      setShowPaymentModal(true);
+      setHistoryRecords(prev => [newHistoryEntry, ...prev.filter(r => r.cpin !== authoritativeChallan.cpin)]);
+
+      // 2. Open dynamic payment selection page
+      setCreateStep('payment_selection');
     } catch (e) {
-      alert('Error creating challan: ' + e.message);
+      console.error('Error generating challan:', e);
+      alert('Error creating challan: ' + (e.message || 'Server error'));
     }
   };
 
@@ -227,6 +243,34 @@ export default function PaymentsModule({ currentTaxpayer, onNavigate, autoFillAm
         onNavigate={onNavigate}
         onProceed={handleProceedFromReason}
         initialData={reasonData}
+      />
+    );
+  }
+
+  // If in Create tab and at 'payment_selection' step, render PaymentSelectionPage (matching Image 1)
+  if (activeTab === 'create' && createStep === 'payment_selection' && createdChallan) {
+    return (
+      <PaymentSelectionPage
+        challan={createdChallan}
+        currentTaxpayer={currentTaxpayer}
+        onBack={() => setCreateStep('deposit_details')}
+        onPaymentSuccess={(verified) => {
+          setCreatedChallan(prev => ({
+            ...prev,
+            status: 'PAID',
+            cin: verified.cin,
+            brn: verified.brn,
+            paymentDate: verified.paymentDate,
+            bankName: verified.bankName,
+            paymentMode: verified.paymentMode
+          }));
+          setHistoryRecords(prev => prev.map(r => r.cpin === verified.cpin ? {
+            ...r,
+            status: 'PAID',
+            depositDate: new Date().toLocaleDateString('en-GB')
+          } : r));
+        }}
+        onNavigate={onNavigate}
       />
     );
   }
@@ -779,19 +823,22 @@ export default function PaymentsModule({ currentTaxpayer, onNavigate, autoFillAm
                         fontSize: '12.5px',
                         color: '#1E293B'
                       }}>
-                        {OTC_BANKS.map(bank => (
-                          <label key={bank} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                            <input
-                              type="radio"
-                              name="otc_bank"
-                              value={bank}
-                              checked={otcBank === bank}
-                              onChange={() => setOtcBank(bank)}
-                              style={{ accentColor: '#16A34A' }}
-                            />
-                            <span>{bank}</span>
-                          </label>
-                        ))}
+                        {dynamicBanks.map(b => {
+                          const bank = b.bankName || b;
+                          return (
+                            <label key={bank} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                              <input
+                                type="radio"
+                                name="otc_bank"
+                                value={bank}
+                                checked={otcBank === bank}
+                                onChange={() => setOtcBank(bank)}
+                                style={{ accentColor: '#16A34A' }}
+                              />
+                              <span>{bank}</span>
+                            </label>
+                          );
+                        })}
                       </div>
 
                       {/* Instrument Radios */}
@@ -859,9 +906,10 @@ export default function PaymentsModule({ currentTaxpayer, onNavigate, autoFillAm
                         }}
                       >
                         <option value="">Select Bank</option>
-                        {OTC_BANKS.map(bank => (
-                          <option key={bank} value={bank}>{bank}</option>
-                        ))}
+                        {dynamicBanks.map(b => {
+                          const bank = b.bankName || b;
+                          return <option key={bank} value={bank}>{bank}</option>;
+                        })}
                       </select>
 
                       <div style={{ marginTop: '10px', fontSize: '12px', color: '#64748B' }}>

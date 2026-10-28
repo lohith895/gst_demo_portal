@@ -33,6 +33,8 @@ import TrackApplicationStatus from './components/services/TrackApplicationStatus
 import HelpModule from './components/common/HelpModule';
 import EInvoicePage from './components/einvoice/EInvoicePage';
 import NewsAndUpdatesPage from './components/news/NewsAndUpdatesPage';
+import StepwayBankApp from './components/demo-bank/StepwayBankApp';
+import StepwayBankCallback from './components/demo-bank/StepwayBankCallback';
 import { api } from './services/api';
 
 export default function App() {
@@ -46,8 +48,12 @@ export default function App() {
     }
   });
   const getInitialTab = () => {
-    const hash = window.location.hash.replace(/^#\/?/, '');
-    return hash || 'home';
+    const rawHash = window.location.hash.replace(/^#\/?/, '');
+    const cleanTab = rawHash.split('?')[0].replace(/\/$/, '');
+    if (cleanTab === 'demo-bank/callback' || cleanTab === 'demo-bank-callback') {
+      return 'demo-bank-callback';
+    }
+    return cleanTab || 'home';
   };
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
@@ -58,8 +64,13 @@ export default function App() {
   useEffect(() => {
     loadTaxpayers();
     const handleHash = () => {
-      const hash = window.location.hash.replace(/^#\/?/, '');
-      if (hash) setActiveTab(hash);
+      const rawHash = window.location.hash.replace(/^#\/?/, '');
+      const cleanTab = rawHash.split('?')[0].replace(/\/$/, '');
+      if (cleanTab === 'demo-bank/callback' || cleanTab === 'demo-bank-callback') {
+        setActiveTab('demo-bank-callback');
+      } else if (cleanTab) {
+        setActiveTab(cleanTab);
+      }
     };
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
@@ -146,6 +157,11 @@ export default function App() {
     setCurrentTaxpayer(newTp);
     setActiveTab('welcome');
   };
+
+  // Standalone Stepway Trainings Bank Demo Interface (Images 1-3)
+  if (activeTab === 'demo-bank') {
+    return <StepwayBankApp onNavigateHome={() => handleNavigate('home')} />;
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -421,6 +437,12 @@ export default function App() {
         {activeTab === 'news-and-updates' && (
           <NewsAndUpdatesPage 
             onNavigateHome={() => handleNavigate('home')} 
+          />
+        )}
+
+        {activeTab === 'demo-bank-callback' && (
+          <StepwayBankCallback 
+            onNavigate={handleNavigate}
           />
         )}
       </main>

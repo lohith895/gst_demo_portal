@@ -11,7 +11,12 @@ import { api } from '../../services/api';
 import { 
   getGstr2bComputedData, 
   normalizeMonthName, 
-  getMonthCode 
+  getMonthCode,
+  isPeriodReset,
+  isGstr2bReset,
+  isGstr3bReset,
+  isGstr3bFiled,
+  markGstr3bFiled
 } from '../../services/returnsFilingState';
 import Gstr3bTable31Details from './Gstr3bTable31Details';
 import Gstr3bTable311Details from './Gstr3bTable311Details';
@@ -43,20 +48,17 @@ export default function Gstr3bDashboard({
 
   const [isPaymentCompleted, setIsPaymentCompleted] = useState(() => {
     try {
-      const g = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
-      const p = period || 'October';
-      return localStorage.getItem(`gst_3b_payment_completed_${g}_${p}`) === 'true'
-        || localStorage.getItem(`gst_3b_payment_completed_${g}`) === 'true'
-        || localStorage.getItem(`gst_ims_filed_${g}_${p}`) === 'true'
-        || localStorage.getItem(`gst_ims_filed_${g}`) === 'true';
+      const g = (currentTaxpayer?.gstin || gstin || '37AAICG1062F1ZT').trim().toUpperCase();
+      const p = normalizeMonthName(period || 'October');
+      return isGstr3bFiled(p, g);
     } catch {
       return false;
     }
   });
 
   const handleCompletePayment = async () => {
-    const g = currentTaxpayer?.gstin || gstin;
-    const p = period || 'September';
+    const g = (currentTaxpayer?.gstin || gstin).trim().toUpperCase();
+    const p = normalizeMonthName(period || 'September');
     const liab = summaryData?.table31?.total || { igst: 0, cgst: 0, sgst: 0 };
 
     // 1. File GSTR-3B in backend database and update ledger
@@ -81,17 +83,10 @@ export default function Gstr3bDashboard({
       console.warn('Backend complete 3B filing sync notice:', e);
     }
 
-    // 3. Update localStorage
-    localStorage.setItem(`gst_3b_payment_completed_${g}_${p}`, 'true');
-    localStorage.setItem(`gst_3b_payment_completed_${g}`, 'true');
-    localStorage.setItem(`gst_ims_filed_${g}_${p}`, 'true');
-    localStorage.setItem(`gst_ims_filed_${g}`, 'true');
+    // 3. Mark GSTR-3B filed via centralized service helper (strictly scoped to period & gstin)
+    markGstr3bFiled(p, g);
 
-    // 4. Dispatch global events so IMS and returns dashboards update reactively
-    window.dispatchEvent(new CustomEvent('gst_3b_payment_completed', { detail: { gstin: g, period: p } }));
-    window.dispatchEvent(new CustomEvent('gst_ims_updated', { detail: { gstin: g, period: p } }));
-
-    // 5. Update state and notify user
+    // 4. Update state and notify user
     setIsPaymentCompleted(true);
     setShowPaymentModal(false);
     fetchGstr3bSummary();
@@ -128,46 +123,130 @@ export default function Gstr3bDashboard({
     api.getGstr3bSummary(gstin, periodCode)
       .then(data => {
         if (data) {
-          try {
-            const stored = localStorage.getItem(`gst_3b_table31_computed_${gstin}_${normPeriod}`);
-            if (stored) {
-              data.table31 = JSON.parse(stored);
+          const is3bReset = isGstr3bReset(normPeriod, gstin) ||
+            localStorage.getItem(`gst_3b_reset_${gstin}_${normPeriod}`) === 'true' ||
+            localStorage.getItem(`gst_3b_reset_${normPeriod}`) === 'true';
+
+          if (is3bReset) {
+            data.table31 = {
+              outwardTaxableSupplies: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              zeroRatedSupplies: { taxableValue: 0, igst: 0, cess: 0 },
+              nilRatedExemptSupplies: { taxableValue: 0 },
+              inwardSuppliesRcm: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              nonGstOutwardSupplies: { taxableValue: 0 },
+              total: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 }
+            };
+            data.table311 = {
+              ecoTaxableSuppliesU95: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              ecoSuppliesByRegistered: { taxableValue: 0 },
+              total: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 }
+            };
+            data.table32 = {
+              totalTaxableValue: 0,
+              totalIgst: 0,
+              suppliesToUnregistered: [],
+              suppliesToComposition: [],
+              suppliesToUin: []
+            };
+            data.table4 = {
+              importGoods: { taxableValue: 0, igst: 0, cess: 0 },
+              importServices: { taxableValue: 0, igst: 0, cess: 0 },
+              inwardReverseCharge: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              isd: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              allOtherItc: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              totalItcAvailable: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              reversedRule38_42_43: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              reversedOthers: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              totalItcReversed: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              netItc: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              ineligibleAsPer17_5: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+              ineligibleOthers: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 }
+            };
+            data.table5 = {
+              interStateSupplies: 0,
+              intraStateSupplies: 0,
+              nonGstSupplies: 0
+            };
+            data.table51 = {
+              interestIgst: 0, interestCgst: 0, interestSgst: 0, interestCess: 0,
+              lateFeeCgst: 0, lateFeeSgst: 0,
+              totalInterest: 0, totalLateFee: 0
+            };
+            data.status = 'Not Filed';
+            setIsPaymentCompleted(false);
+          } else {
+            if (isPeriodReset(normPeriod, gstin)) {
+              data.table31 = {
+                outwardTaxableSupplies: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                zeroRatedSupplies: { taxableValue: 0, igst: 0, cess: 0 },
+                nilRatedExemptSupplies: { taxableValue: 0 },
+                inwardSuppliesRcm: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                nonGstOutwardSupplies: { taxableValue: 0 },
+                total: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 }
+              };
+              data.table311 = {
+                ecoTaxableSuppliesU95: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                ecoSuppliesByRegistered: { taxableValue: 0 },
+                total: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 }
+              };
             }
-          } catch (e) {}
-          try {
-            const stored311 = localStorage.getItem(`gst_3b_table311_computed_${gstin}_${normPeriod}`);
-            if (stored311) {
-              data.table311 = JSON.parse(stored311);
+            if (isGstr2bReset(normPeriod, gstin)) {
+              data.table4 = {
+                importGoods: { taxableValue: 0, igst: 0, cess: 0 },
+                importServices: { taxableValue: 0, igst: 0, cess: 0 },
+                inwardReverseCharge: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                isd: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                allOtherItc: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                totalItcAvailable: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                reversedRule38_42_43: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                reversedOthers: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                totalItcReversed: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                netItc: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                ineligibleAsPer17_5: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 },
+                ineligibleOthers: { taxableValue: 0, igst: 0, cgst: 0, sgst: 0, cess: 0 }
+              };
             }
-          } catch (e) {}
-          try {
-            const stored32 = localStorage.getItem(`gst_3b_table32_computed_${gstin}_${normPeriod}`);
-            if (stored32) {
-              data.table32 = JSON.parse(stored32);
+            try {
+              const stored = localStorage.getItem(`gst_3b_table31_computed_${gstin}_${normPeriod}`);
+              if (stored) {
+                data.table31 = JSON.parse(stored);
+              }
+            } catch (e) {}
+            try {
+              const stored311 = localStorage.getItem(`gst_3b_table311_computed_${gstin}_${normPeriod}`);
+              if (stored311) {
+                data.table311 = JSON.parse(stored311);
+              }
+            } catch (e) {}
+            try {
+              const stored32 = localStorage.getItem(`gst_3b_table32_computed_${gstin}_${normPeriod}`);
+              if (stored32) {
+                data.table32 = JSON.parse(stored32);
+              }
+            } catch (e) {}
+            try {
+              const stored4 = localStorage.getItem(`gst_3b_table4_computed_${gstin}_${normPeriod}`);
+              if (stored4) {
+                data.table4 = JSON.parse(stored4);
+              }
+            } catch (e) {}
+            try {
+              const stored5 = localStorage.getItem(`gst_3b_table5_computed_${gstin}_${normPeriod}`);
+              if (stored5) {
+                data.table5 = JSON.parse(stored5);
+              }
+            } catch (e) {}
+            try {
+              const stored51 = localStorage.getItem(`gst_3b_table51_computed_${gstin}_${normPeriod}`);
+              if (stored51) {
+                data.table51 = JSON.parse(stored51);
+              }
+            } catch (e) {}
+            if (data.status === 'Filed') {
+              setIsPaymentCompleted(true);
             }
-          } catch (e) {}
-          try {
-            const stored4 = localStorage.getItem(`gst_3b_table4_computed_${gstin}_${normPeriod}`);
-            if (stored4) {
-              data.table4 = JSON.parse(stored4);
-            }
-          } catch (e) {}
-          try {
-            const stored5 = localStorage.getItem(`gst_3b_table5_computed_${gstin}_${normPeriod}`);
-            if (stored5) {
-              data.table5 = JSON.parse(stored5);
-            }
-          } catch (e) {}
-          try {
-            const stored51 = localStorage.getItem(`gst_3b_table51_computed_${gstin}_${normPeriod}`);
-            if (stored51) {
-              data.table51 = JSON.parse(stored51);
-            }
-          } catch (e) {}
-          setSummaryData(data);
-          if (data.status === 'Filed') {
-            setIsPaymentCompleted(true);
           }
+          setSummaryData(data);
         }
       })
       .catch(err => {
@@ -194,6 +273,9 @@ export default function Gstr3bDashboard({
     window.addEventListener('gst_ims_updated', handleSync);
     window.addEventListener('gst_gstr1_filed', handleSync);
     window.addEventListener('gst_gstr2b_computed', handleSync);
+    window.addEventListener('gst_gstr1_reset', handleSync);
+    window.addEventListener('gst_gstr2b_reset', handleSync);
+    window.addEventListener('gst_3b_reset', handleSync);
 
     return () => {
       window.removeEventListener('gst_3b_payment_completed', handleSync);
@@ -204,8 +286,11 @@ export default function Gstr3bDashboard({
       window.removeEventListener('gst_ims_updated', handleSync);
       window.removeEventListener('gst_gstr1_filed', handleSync);
       window.removeEventListener('gst_gstr2b_computed', handleSync);
+      window.removeEventListener('gst_gstr1_reset', handleSync);
+      window.removeEventListener('gst_gstr2b_reset', handleSync);
+      window.removeEventListener('gst_3b_reset', handleSync);
     };
-  }, [gstin, periodCode]);
+  }, [gstin, periodCode, normPeriod]);
 
   const formatAmount = (num, fallback = '0.00') => {
     if (num === undefined || num === null || isNaN(num)) return fallback;

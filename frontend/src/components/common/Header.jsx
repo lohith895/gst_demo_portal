@@ -9,7 +9,6 @@ import {
   HelpCircle, 
   Download, 
   Layers,
-  ArrowRightLeft,
   ChevronRight,
   X,
   ExternalLink,
@@ -117,36 +116,6 @@ export default function Header({
             >
               A<sup>-</sup>
             </span>
-          </div>
-
-          {/* Discreet Demo Persona Switcher */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: '12px', borderLeft: '1px solid rgba(255,255,255,0.2)', paddingLeft: '12px' }}>
-            <span style={{ color: '#FCD34D', fontSize: '11px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '3px' }}>
-              <ArrowRightLeft size={11} /> Educational Persona:
-            </span>
-            <select 
-              value={currentTaxpayer ? currentTaxpayer.gstin : ''} 
-              onChange={(e) => {
-                const selected = taxpayers.find(t => t.gstin === e.target.value);
-                onSelectTaxpayer(selected || null);
-              }}
-              style={{
-                background: '#102A45',
-                color: '#FFFFFF',
-                border: '1px solid #3B82F6',
-                borderRadius: '3px',
-                padding: '1px 6px',
-                fontSize: '11px',
-                cursor: 'pointer'
-              }}
-            >
-              <option value="">Public Visitor (Logged Out)</option>
-              {taxpayers.map(t => (
-                <option key={t.gstin} value={t.gstin}>
-                  {t.tradeName} ({t.taxpayerType})
-                </option>
-              ))}
-            </select>
           </div>
 
         </div>

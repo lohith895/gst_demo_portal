@@ -28,7 +28,14 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { isGstr2bComputed, markGstr2bComputed, getGstr2bComputedData } from '../../services/returnsFilingState';
+import { 
+  isGstr2bComputed, 
+  markGstr2bComputed, 
+  getGstr2bComputedData,
+  isGstr3bFiled,
+  normalizeMonthName,
+  getMonthCode
+} from '../../services/returnsFilingState';
 
 export default function ImsDashboard({ 
   currentTaxpayer, 
@@ -296,7 +303,7 @@ export default function ImsDashboard({
       supplierName: 'RTCOMPU SOLUTIONS INDIA PRIVATE LIMITED',
       invNo: 'TN262722688',
       type: 'Regular',
-      imsStatus: 'NO_ACTION',
+      imsStatus: 'REJECTED',
       source: 'GSTR-1/IFF',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
@@ -344,7 +351,7 @@ export default function ImsDashboard({
       supplierName: 'RTCOMPU SOLUTIONS INDIA PRIVATE LIMITED',
       invNo: 'TPI262702682',
       type: 'Regular',
-      imsStatus: 'NO_ACTION',
+      imsStatus: 'PENDING',
       source: 'GSTR-1/IFF',
       returnPeriod: 'September - 26',
       filingStatus: 'Filed',
@@ -845,29 +852,39 @@ export default function ImsDashboard({
 
   const [is3bPaymentCompleted, setIs3bPaymentCompleted] = useState(() => {
     try {
-      const g = currentTaxpayer?.gstin || gstin;
+      const g = (currentTaxpayer?.gstin || gstin || '').trim().toUpperCase();
       const p = targetPeriod || 'October';
-      return localStorage.getItem(`gst_3b_payment_completed_${g}_${p}`) === 'true'
-        || localStorage.getItem(`gst_3b_payment_completed_${g}`) === 'true'
-        || localStorage.getItem(`gst_ims_filed_${g}_${p}`) === 'true'
-        || localStorage.getItem(`gst_ims_filed_${g}`) === 'true';
+      return isGstr3bFiled(p, g);
     } catch {
       return false;
     }
   });
 
   useEffect(() => {
-    const handle3bPaid = () => {
-      setIs3bPaymentCompleted(true);
-      fetchBackendImsData();
+    const handle3bPaid = (e) => {
+      const currentG = (currentTaxpayer?.gstin || gstin || '').trim().toUpperCase();
+      const currentP = normalizeMonthName(targetPeriod || 'October');
+      if (e?.detail) {
+        const evG = (e.detail.gstin || '').trim().toUpperCase();
+        const evP = normalizeMonthName(e.detail.period || '');
+        if ((!evG || evG === currentG) && (!evP || evP === currentP)) {
+          setIs3bPaymentCompleted(isGstr3bFiled(currentP, currentG));
+          fetchBackendImsData();
+        }
+      } else {
+        setIs3bPaymentCompleted(isGstr3bFiled(currentP, currentG));
+        fetchBackendImsData();
+      }
     };
     window.addEventListener('gst_3b_payment_completed', handle3bPaid);
+    window.addEventListener('gst_3b_reset', handle3bPaid);
     window.addEventListener('gst_ims_updated', handle3bPaid);
     return () => {
       window.removeEventListener('gst_3b_payment_completed', handle3bPaid);
+      window.removeEventListener('gst_3b_reset', handle3bPaid);
       window.removeEventListener('gst_ims_updated', handle3bPaid);
     };
-  }, []);
+  }, [targetPeriod, gstin, currentTaxpayer]);
 
   // Dynamic counts for B2B Invoices - When GSTR-3B payment is completed, accepted & rejected become 0 (filed), pending count is shown!
   const b2bNoActionCount = is3bPaymentCompleted ? 0 : b2bInvoices.filter(i => !i.imsStatus || i.imsStatus === 'NO_ACTION').length;
@@ -1498,6 +1515,11 @@ export default function ImsDashboard({
   };
 
   const handleProceedComputeGstr2b = () => {
+    if (is3bPaymentCompleted) {
+      alert('GSTR-2B is locked because GSTR-3B for this return period has already been filed.');
+      setShowComputeModal(false);
+      return;
+    }
     // 1. Calculate statutory ITC reconciliation from current IMS datasets
     const acceptedB2b = b2bInvoices.filter(i => i.imsStatus === 'ACCEPTED' || (!i.imsStatus || i.imsStatus === 'NO_ACTION'));
     const rejectedB2b = b2bInvoices.filter(i => i.imsStatus === 'REJECTED');
@@ -1629,10 +1651,26 @@ export default function ImsDashboard({
   // Filtered dataset for master table display with defensive checks
   const filteredDataset = currentDataset.filter(row => {
     if (!row) return false;
-    if (statusFilter !== 'ALL') {
-      if (statusFilter === 'NO_ACTION' && row.imsStatus !== 'NO_ACTION') return false;
-      if (statusFilter !== 'NO_ACTION' && row.imsStatus !== statusFilter) return false;
+
+    // Requirements 2, 3, 4, 5: Check whether GSTR-3B is filed for this row's GSTIN and tax period
+    const rowPeriod = row.returnPeriod || targetPeriod;
+    const rowGstin = (row.receiverGstin || currentTaxpayer?.gstin || gstin || '').trim().toUpperCase();
+    const isRow3bFiled = isGstr3bFiled(rowPeriod, rowGstin) || is3bPaymentCompleted;
+
+    if (isRow3bFiled) {
+      // Requirements 2 & 3: Once GSTR-3B is filed, automatically hide all Accepted and Rejected invoices!
+      // Display only invoices that are in Pending status.
+      if (row.imsStatus !== 'PENDING') {
+        return false;
+      }
+    } else {
+      // Requirement 4: Until GSTR-3B filing is completed, function normally according to current status
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'NO_ACTION' && row.imsStatus !== 'NO_ACTION') return false;
+        if (statusFilter !== 'NO_ACTION' && row.imsStatus !== statusFilter) return false;
+      }
     }
+
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       return (
@@ -1883,6 +1921,50 @@ export default function ImsDashboard({
                 <span style={{ fontWeight: 600, color: '#1E427B' }}>{tradeName}</span>
               </div>
             </div>
+
+            {/* Requirement 2, 3, 4, 5: Notice Banner when GSTR-3B has been filed */}
+            {is3bPaymentCompleted && (
+              <div style={{
+                backgroundColor: '#EFF6FF',
+                border: '1px solid #93C5FD',
+                borderRadius: '4px',
+                padding: '14px 20px',
+                marginBottom: '20px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '14px',
+                color: '#1E3A8A',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+              }}>
+                <div style={{
+                  backgroundColor: '#2563EB',
+                  borderRadius: '50%',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <Lock size={18} color="#FFFFFF" />
+                </div>
+                <div style={{ flex: 1, fontSize: '13px', lineHeight: 1.5 }}>
+                  <strong>GSTR-3B Filed for {targetPeriod} {financialYear}:</strong> FORM GSTR-3B has been filed successfully and completely. As per statutory GST rules, accepted and rejected invoices are finalized and hidden from the active IMS list. <strong>Displaying pending invoices only.</strong> FORM GSTR-2B is automatically locked for further modifications.
+                </div>
+                <span style={{
+                  backgroundColor: '#1E40AF',
+                  color: '#FFFFFF',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  padding: '4px 10px',
+                  borderRadius: '12px',
+                  letterSpacing: '0.5px',
+                  whiteSpace: 'nowrap'
+                }}>
+                  GSTR-3B FILED
+                </span>
+              </div>
+            )}
 
             {/* 3 Segmented Pill Tabs Bar matching Screenshot */}
             <div style={{
@@ -2621,24 +2703,30 @@ export default function ImsDashboard({
               </button>
 
               <button
-                onClick={() => setShowComputeModal(true)}
+                disabled={is3bPaymentCompleted}
+                onClick={is3bPaymentCompleted ? undefined : () => setShowComputeModal(true)}
+                title={is3bPaymentCompleted ? 'GSTR-2B is locked because GSTR-3B for this period has been filed.' : undefined}
                 style={{
-                  backgroundColor: '#204982',
+                  backgroundColor: is3bPaymentCompleted ? '#94A3B8' : '#204982',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '3px',
                   padding: '9px 24px',
                   fontWeight: 700,
                   fontSize: '13px',
-                  cursor: 'pointer',
+                  cursor: is3bPaymentCompleted ? 'not-allowed' : 'pointer',
                   letterSpacing: '0.4px',
                   textTransform: 'uppercase',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px'
+                  gap: '6px',
+                  opacity: is3bPaymentCompleted ? 0.85 : 1
                 }}
               >
-                {isGstr2bComputedLocally ? 'RE-COMPUTE GSTR-2B (SEP 2026)' : 'COMPUTE GSTR-2B (SEP 2026)'}
+                {is3bPaymentCompleted && <Lock size={14} />}
+                {is3bPaymentCompleted 
+                  ? 'GSTR-2B LOCKED (3B FILED)' 
+                  : (isGstr2bComputedLocally ? `RE-COMPUTE GSTR-2B (${(targetPeriod || 'SEP').slice(0,3).toUpperCase()} 2026)` : `COMPUTE GSTR-2B (${(targetPeriod || 'SEP').slice(0,3).toUpperCase()} 2026)`)}
               </button>
 
               {isGstr2bComputedLocally && (
@@ -2774,6 +2862,39 @@ export default function ImsDashboard({
               </div>
             </div>
 
+            {/* Requirement 2, 3, 4, 5: Notice Banner for GSTR-3B filed state in invoice detail view */}
+            {is3bPaymentCompleted && (
+              <div style={{
+                backgroundColor: '#EFF6FF',
+                border: '1px solid #BFDBFE',
+                borderRadius: '4px',
+                padding: '12px 18px',
+                marginBottom: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                color: '#1E40AF',
+                fontSize: '13px'
+              }}>
+                <Info size={18} color="#2563EB" style={{ flexShrink: 0 }} />
+                <div style={{ flex: 1, lineHeight: 1.45 }}>
+                  <strong>GSTR-3B Filed for {targetPeriod}:</strong> Accepted and Rejected invoices are finalized and hidden from the active IMS list. <strong>Displaying pending invoices only.</strong> Underlying historical records and audit logs are safely preserved.
+                </div>
+                <span style={{
+                  backgroundColor: '#DBEAFE',
+                  color: '#1E40AF',
+                  fontWeight: 700,
+                  fontSize: '11px',
+                  padding: '4px 10px',
+                  borderRadius: '12px',
+                  letterSpacing: '0.4px',
+                  whiteSpace: 'nowrap'
+                }}>
+                  PENDING ONLY
+                </span>
+              </div>
+            )}
+
             {/* Controls Bar above table */}
             <div style={{
               display: 'flex',
@@ -2890,7 +3011,7 @@ export default function ImsDashboard({
                     minWidth: '150px',
                     padding: '6px 0'
                   }}>
-                    {['ALL', 'NO_ACTION', 'ACCEPTED', 'REJECTED', 'PENDING'].map(st => (
+                    {(is3bPaymentCompleted ? ['PENDING'] : ['ALL', 'NO_ACTION', 'ACCEPTED', 'REJECTED', 'PENDING']).map(st => (
                       <div
                         key={st}
                         onClick={() => {
@@ -2907,7 +3028,7 @@ export default function ImsDashboard({
                           fontWeight: statusFilter === st ? 700 : 500
                         }}
                       >
-                        {st === 'NO_ACTION' ? 'No Action' : st === 'ALL' ? 'All Invoices' : st.charAt(0) + st.slice(1).toLowerCase()}
+                        {is3bPaymentCompleted ? 'Pending Invoices Only (3B Filed)' : (st === 'NO_ACTION' ? 'No Action' : st === 'ALL' ? 'All Invoices' : st.charAt(0) + st.slice(1).toLowerCase())}
                       </div>
                     ))}
                   </div>
@@ -3320,6 +3441,23 @@ export default function ImsDashboard({
                       </tr>
                     );
                   })}
+
+                  {currentMasterRecords.length === 0 && (
+                    <tr>
+                      <td colSpan={24} style={{ padding: '36px 20px', textAlign: 'center', color: '#64748B', backgroundColor: '#F8FAFC' }}>
+                        <div style={{ fontSize: '14px', fontWeight: 600, marginBottom: '4px', color: '#334155' }}>
+                          {is3bPaymentCompleted 
+                            ? 'No pending invoices found for this tax period.' 
+                            : 'No records found matching the selected filter.'}
+                        </div>
+                        {is3bPaymentCompleted && (
+                          <div style={{ fontSize: '12.5px', color: '#64748B' }}>
+                            FORM GSTR-3B has been filed for this period. All accepted and rejected invoices have been finalized and hidden from the active IMS list.
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

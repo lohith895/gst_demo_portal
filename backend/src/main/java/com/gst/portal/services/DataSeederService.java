@@ -26,6 +26,8 @@ public class DataSeederService implements CommandLineRunner {
         private final ApplicationRecordRepository applicationRecordRepository;
         private final HsnSummaryRepository hsnSummaryRepository;
         private final DocumentIssuedRepository documentIssuedRepository;
+        private final PaymentMethodConfigRepository paymentMethodConfigRepository;
+        private final PaymentBankRepository paymentBankRepository;
 
         @Override
         public void run(String... args) {
@@ -40,6 +42,7 @@ public class DataSeederService implements CommandLineRunner {
                         seedApplications();
                         seedOrUpdateImsInvoices();
                         seedOrUpdateEducationalTaxpayersAndGstr1();
+                        seedPaymentConfiguration();
                         log.info("GST Portal demo data successfully seeded!");
                 } else {
                         log.info("MongoDB contains taxpayers. Ensuring profile details are populated...");
@@ -47,6 +50,7 @@ public class DataSeederService implements CommandLineRunner {
                         seedApplications();
                         seedOrUpdateImsInvoices();
                         seedOrUpdateEducationalTaxpayersAndGstr1();
+                        seedPaymentConfiguration();
                 }
         }
 
@@ -1921,6 +1925,100 @@ public class DataSeederService implements CommandLineRunner {
                                         .cancelled(cancel)
                                         .netIssued(net)
                                         .build());
+                }
+        }
+
+        private void seedPaymentConfiguration() {
+                if (paymentMethodConfigRepository.count() == 0) {
+                        log.info("Seeding dynamic payment method configurations into MongoDB...");
+                        paymentMethodConfigRepository.saveAll(List.of(
+                                        PaymentMethodConfig.builder()
+                                                        .methodCode("PREFERRED_BANKS")
+                                                        .displayName("Preferred Banks")
+                                                        .icon("bi-building-fill")
+                                                        .selectionTitle("Preferred Bank")
+                                                        .hasTransactionChargesLink(false)
+                                                        .transactionChargesUrl(null)
+                                                        .termsRequired(true)
+                                                        .termsText("I agree to the terms and conditions.")
+                                                        .displayOrder(1)
+                                                        .enabled(true)
+                                                        .build(),
+                                        PaymentMethodConfig.builder()
+                                                        .methodCode("NET_BANKING")
+                                                        .displayName("Net Banking")
+                                                        .icon("bi-laptop")
+                                                        .selectionTitle("*Please select a bank*")
+                                                        .hasTransactionChargesLink(false)
+                                                        .transactionChargesUrl(null)
+                                                        .termsRequired(true)
+                                                        .termsText("I agree to the terms and conditions.")
+                                                        .displayOrder(2)
+                                                        .enabled(true)
+                                                        .build(),
+                                        PaymentMethodConfig.builder()
+                                                        .methodCode("CARDS")
+                                                        .displayName("Credit/Debit Card")
+                                                        .icon("bi-credit-card-2-front-fill")
+                                                        .selectionTitle("*Please select a bank*")
+                                                        .hasTransactionChargesLink(true)
+                                                        .transactionChargesUrl("#")
+                                                        .termsRequired(true)
+                                                        .termsText("I agree to the terms and conditions.")
+                                                        .displayOrder(3)
+                                                        .enabled(true)
+                                                        .build(),
+                                        PaymentMethodConfig.builder()
+                                                        .methodCode("UPI")
+                                                        .displayName("BHIM UPI")
+                                                        .icon("bi-qr-code-scan")
+                                                        .selectionTitle("*Please select a bank*")
+                                                        .hasTransactionChargesLink(true)
+                                                        .transactionChargesUrl("#")
+                                                        .termsRequired(true)
+                                                        .termsText("I agree to the terms and conditions.")
+                                                        .displayOrder(4)
+                                                        .enabled(true)
+                                                        .build()
+                        ));
+                }
+
+                if (paymentBankRepository.count() == 0) {
+                        log.info("Seeding authoritative payment gateway banks into MongoDB...");
+                        paymentBankRepository.saveAll(List.of(
+                                        PaymentBank.builder().bankCode("KVBL").bankName("KARUR VYSYA BANK").isPreferred(true).preferredOrder(1).supportedModes(List.of("PREFERRED_BANKS", "NET_BANKING", "UPI")).displayOrder(1).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("SBIN").bankName("STATE BANK OF INDIA").isPreferred(true).preferredOrder(2).supportedModes(List.of("PREFERRED_BANKS", "NET_BANKING", "CARDS", "UPI")).displayOrder(2).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("UTIB").bankName("AXIS BANK").isPreferred(true).preferredOrder(3).supportedModes(List.of("PREFERRED_BANKS", "NET_BANKING", "CARDS", "UPI")).displayOrder(3).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("BDBL").bankName("BANDHAN BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(4).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("BARB").bankName("BANK OF BARODA").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(5).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("BKID").bankName("BANK OF INDIA").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(6).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("MAHB").bankName("BANK OF MAHARASHTRA").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(7).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("CNRB").bankName("CANARA BANK").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(8).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("CBIN").bankName("CENTRAL BANK OF INDIA").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(9).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("CIUB").bankName("CITY UNION BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(10).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("DBSS").bankName("DBS BANK INDIA LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(11).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("DCBL").bankName("DCB BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(12).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("DLXB").bankName("DHANLAXMI BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(13).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("FDRL").bankName("FEDERAL BANK").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(14).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("HDFC").bankName("HDFC BANK").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(15).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("ICIC").bankName("ICICI BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(16).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("IBKL").bankName("IDBI BANK").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(17).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("IDFB").bankName("IDFC FIRST BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(18).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("IDIB").bankName("INDIAN BANK").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS")).displayOrder(19).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("IOBA").bankName("INDIAN OVERSEAS BANK").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(20).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("INDB").bankName("INDUSIND BANK").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(21).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("JAKA").bankName("JAMMU AND KASHMIR BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(22).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("KARB").bankName("KARNATAKA BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING", "UPI")).displayOrder(23).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("KKBK").bankName("KOTAK MAHINDRA BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(24).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("PSIB").bankName("PUNJAB AND SIND BANK").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(25).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("PUNB").bankName("PUNJAB NATIONAL BANK").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(26).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("RATN").bankName("RBL BANK LIMITED").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(27).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("SIBL").bankName("SOUTH INDIAN BANK").isPreferred(false).supportedModes(List.of("NET_BANKING", "UPI")).displayOrder(28).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("TMBL").bankName("TAMILNAD MERCANTILE BANK LTD").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(29).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("UCBA").bankName("UCO BANK").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(30).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("UBIN").bankName("UNION BANK OF INDIA").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(31).enabled(true).build(),
+                                        PaymentBank.builder().bankCode("YESB").bankName("YES BANK").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(32).enabled(true).build()
+                        ));
                 }
         }
 }

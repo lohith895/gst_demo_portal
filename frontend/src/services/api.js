@@ -362,6 +362,14 @@ export const api = {
     return res.json();
   },
 
+  resetGstr3b: async (gstin, period) => {
+    const url = period
+      ? `${API_BASE}/returns/gstr3b/reset?gstin=${encodeURIComponent(gstin)}&period=${encodeURIComponent(period)}`
+      : `${API_BASE}/returns/gstr3b/reset?gstin=${encodeURIComponent(gstin)}`;
+    const res = await fetch(url, { method: 'POST' });
+    return res.ok;
+  },
+
   fileGstr1: async (payload) => {
     const res = await fetch(`${API_BASE}/returns/gstr1/file`, {
       method: 'POST',
@@ -418,6 +426,130 @@ export const api = {
   getChallan: async (cpin) => {
     const res = await fetch(`${API_BASE}/payments/challan/${encodeURIComponent(cpin)}`);
     if (!res.ok) throw new Error('Challan not found');
+    return res.json();
+  },
+
+  // Dynamic Payment Gateway Integration APIs (Data-driven, No Hardcoding)
+  getPaymentMethods: async () => {
+    const res = await fetch(`${API_BASE}/payments/config/methods`);
+    if (!res.ok) throw new Error('Failed to load payment methods');
+    return res.json();
+  },
+
+  getPaymentBanks: async (mode) => {
+    const url = mode ? `${API_BASE}/payments/config/banks?mode=${encodeURIComponent(mode)}` : `${API_BASE}/payments/config/banks`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Failed to load payment banks');
+    return res.json();
+  },
+
+  initiatePayment: async (data) => {
+    const res = await fetch(`${API_BASE}/payments/initiate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to initiate payment');
+    }
+    return res.json();
+  },
+
+  verifyPayment: async (data) => {
+    const res = await fetch(`${API_BASE}/payments/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Payment verification failed');
+    }
+    return res.json();
+  },
+
+  getPaymentTransactions: async (cpin) => {
+    const res = await fetch(`${API_BASE}/payments/transactions/${encodeURIComponent(cpin)}`);
+    return res.json();
+  },
+
+  getPaymentAuditLogs: async (cpin) => {
+    const res = await fetch(`${API_BASE}/payments/logs/${encodeURIComponent(cpin)}`);
+    return res.json();
+  },
+
+  // Stepway Trainings Bank Demo Integration APIs
+  createDemoBankSession: async (data) => {
+    const res = await fetch(`${API_BASE}/demo-bank/session/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to create demo bank session');
+    }
+    return res.json();
+  },
+
+  getDemoBankSession: async (sessionId) => {
+    const res = await fetch(`${API_BASE}/demo-bank/session/${encodeURIComponent(sessionId)}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Session not found or expired');
+    }
+    return res.json();
+  },
+
+  loginDemoBank: async (data) => {
+    const res = await fetch(`${API_BASE}/demo-bank/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Authentication failed');
+    }
+    return res.json();
+  },
+
+  getDemoBankDashboard: async (sessionId) => {
+    const url = sessionId
+      ? `${API_BASE}/demo-bank/dashboard?sessionId=${encodeURIComponent(sessionId)}`
+      : `${API_BASE}/demo-bank/dashboard`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load demo bank dashboard');
+    }
+    return res.json();
+  },
+
+  authorizeDemoBankTransfer: async (data) => {
+    const res = await fetch(`${API_BASE}/demo-bank/transfers/authorize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to authorize demo transfer');
+    }
+    return res.json();
+  },
+
+  verifyDemoBankSession: async (sessionId) => {
+    const res = await fetch(`${API_BASE}/demo-bank/verify-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to verify demo bank session');
+    }
     return res.json();
   },
 

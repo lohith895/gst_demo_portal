@@ -404,6 +404,14 @@ public class ReturnsController {
         }
     }
 
+    @PostMapping("/gstr3b/reset")
+    public ResponseEntity<?> resetGstr3b(
+            @RequestParam String gstin,
+            @RequestParam(required = false) String period) {
+        returnsService.resetGstr3b(gstin, period);
+        return ResponseEntity.ok().build();
+    }
+
     @Data
     public static class FileGstr1Request {
         private String gstin;

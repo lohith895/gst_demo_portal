@@ -252,8 +252,193 @@ export const isPeriodReset = (periodName, gstinParam = null) => {
   }
 };
 
+export const isGstr2bReset = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  try {
+    return localStorage.getItem(`gst_gstr2b_reset_${gstin}_${norm}`) === 'true' ||
+           localStorage.getItem(`gst_gstr2b_reset_${gstin}_${code}`) === 'true' ||
+           localStorage.getItem(`gst_gstr2b_reset_${norm}`) === 'true' ||
+           localStorage.getItem(`gst_gstr2b_reset_${code}`) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+export const isGstr3bReset = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  try {
+    return localStorage.getItem(`gst_3b_reset_${gstin}_${norm}`) === 'true' ||
+           localStorage.getItem(`gst_3b_reset_${gstin}_${code}`) === 'true' ||
+           localStorage.getItem(`gst_3b_reset_${norm}`) === 'true' ||
+           localStorage.getItem(`gst_3b_reset_${code}`) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+export const isGstr3bFiled = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  if (isGstr3bReset(norm, gstin)) return false;
+  try {
+    const filedList = JSON.parse(localStorage.getItem(`gst_filed_gstr3b_months_${gstin}`) || '[]');
+    if (filedList.includes(norm) || (code && filedList.includes(code))) return true;
+  } catch (e) {}
+  try {
+    if (localStorage.getItem(`gst_3b_payment_completed_${gstin}_${norm}`) === 'true' ||
+        (code && localStorage.getItem(`gst_3b_payment_completed_${gstin}_${code}`) === 'true') ||
+        localStorage.getItem(`gst_ims_filed_${gstin}_${norm}`) === 'true' ||
+        (code && localStorage.getItem(`gst_ims_filed_${gstin}_${code}`) === 'true')) {
+      return true;
+    }
+  } catch (e) {}
+  // Default for Q1: April, May, June are filed unless reset
+  if (['April', 'May', 'June'].includes(norm)) return true;
+  return false;
+};
+
+export const markGstr3bFiled = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+
+  try {
+    // Clear any reset flags for this period and GSTIN
+    localStorage.removeItem(`gst_3b_reset_${gstin}_${norm}`);
+    if (code) localStorage.removeItem(`gst_3b_reset_${gstin}_${code}`);
+
+    // Update filed months list
+    const filedList = JSON.parse(localStorage.getItem(`gst_filed_gstr3b_months_${gstin}`) || '[]');
+    if (!filedList.includes(norm)) filedList.push(norm);
+    if (code && !filedList.includes(code)) filedList.push(code);
+    localStorage.setItem(`gst_filed_gstr3b_months_${gstin}`, JSON.stringify(filedList));
+
+    // Save period-specific flags (strictly scoped to gstin and period)
+    localStorage.setItem(`gst_3b_payment_completed_${gstin}_${norm}`, 'true');
+    localStorage.setItem(`gst_ims_filed_${gstin}_${norm}`, 'true');
+    if (code) {
+      localStorage.setItem(`gst_3b_payment_completed_${gstin}_${code}`, 'true');
+      localStorage.setItem(`gst_ims_filed_${gstin}_${code}`, 'true');
+    }
+
+    // Dispatch events across application
+    window.dispatchEvent(new CustomEvent('gst_3b_payment_completed', { detail: { gstin, period: norm } }));
+    window.dispatchEvent(new CustomEvent('gst_ims_updated', { detail: { gstin, period: norm } }));
+    window.dispatchEvent(new CustomEvent('gst_filing_status_changed', { detail: { period: norm, form: 'GSTR-3B', status: 'Filed', gstin } }));
+  } catch (err) {
+    console.error('Error in markGstr3bFiled:', err);
+  }
+};
+
+export const isGstr2bLocked = (periodName, gstinParam = null) => {
+  return isGstr3bFiled(periodName, gstinParam);
+};
+
+
+export const resetGstr1Data = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+
+  try {
+    resetAllGstr1PeriodData(norm, gstin);
+    if (code) {
+      resetAllGstr1PeriodData(code, gstin);
+    }
+    window.dispatchEvent(new CustomEvent('gst_gstr1_reset', { detail: { period: norm, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_filing_status_changed', { detail: { period: norm, status: 'Not Filed', gstin } }));
+  } catch (err) {
+    console.error('Error executing resetGstr1Data:', err);
+  }
+};
+
+export const resetGstr2bData = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+
+  try {
+    localStorage.setItem(`gst_gstr2b_reset_${gstin}_${norm}`, 'true');
+    localStorage.setItem(`gst_gstr2b_reset_${gstin}_${code}`, 'true');
+    localStorage.setItem(`gst_gstr2b_reset_${norm}`, 'true');
+    localStorage.setItem(`gst_gstr2b_reset_${code}`, 'true');
+
+    resetGstr2bComputed(norm, gstin);
+    if (code) {
+      resetGstr2bComputed(code, gstin);
+    }
+
+    window.dispatchEvent(new CustomEvent('gst_gstr2b_reset', { detail: { period: norm, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_gstr2b_computed', { detail: { period: norm, gstin } }));
+  } catch (err) {
+    console.error('Error executing resetGstr2bData:', err);
+  }
+};
+
+export const resetGstr3bData = (periodName, gstinParam = null) => {
+  const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
+  const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+
+  try {
+    localStorage.setItem(`gst_3b_reset_${gstin}_${norm}`, 'true');
+    localStorage.setItem(`gst_3b_reset_${gstin}_${code}`, 'true');
+    localStorage.setItem(`gst_3b_reset_${norm}`, 'true');
+    localStorage.setItem(`gst_3b_reset_${code}`, 'true');
+
+    const tableKeys = ['table31', 'table311', 'table32', 'table4', 'table5', 'table51'];
+    tableKeys.forEach(t => {
+      localStorage.removeItem(`gst_3b_${t}_computed_${gstin}_${norm}`);
+      localStorage.removeItem(`gst_3b_${t}_computed_${gstin}_${code}`);
+      localStorage.removeItem(`gst_3b_${t}_computed_${norm}`);
+      localStorage.removeItem(`gst_3b_${t}_computed_${code}`);
+    });
+
+    localStorage.removeItem(`gst_3b_payment_completed_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_3b_payment_completed_${gstin}_${code}`);
+    localStorage.removeItem(`gst_3b_payment_completed_${gstin}`);
+    localStorage.removeItem(`gst_3b_payment_completed_${norm}`);
+    localStorage.removeItem(`gst_3b_saved_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_3b_saved_${gstin}_${code}`);
+    localStorage.removeItem(`gst_3b_saved_${gstin}`);
+    localStorage.removeItem(`gst_3b_saved_${norm}`);
+    localStorage.removeItem(`gst_3b_arn_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_3b_arn_${norm}`);
+
+    try {
+      const filed3b = JSON.parse(localStorage.getItem(`gst_filed_gstr3b_months_${gstin}`) || '[]');
+      const filtered3b = filed3b.filter(m => m !== norm && m !== code);
+      localStorage.setItem(`gst_filed_gstr3b_months_${gstin}`, JSON.stringify(filtered3b));
+    } catch (e) {}
+
+    localStorage.removeItem(`gst_ims_filed_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_ims_filed_${gstin}_${code}`);
+    localStorage.removeItem(`gst_ims_filed_${gstin}`);
+    localStorage.removeItem(`gst_ims_actions_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_ims_actions_${gstin}_${code}`);
+
+    window.dispatchEvent(new CustomEvent('gst_3b_reset', { detail: { period: norm, gstin } }));
+    window.dispatchEvent(new CustomEvent('gst_3b_payment_completed', { detail: { period: norm, gstin, status: 'Not Filed' } }));
+    window.dispatchEvent(new CustomEvent('gst_filing_status_changed', { detail: { period: norm, status: 'Not Filed', gstin } }));
+  } catch (err) {
+    console.error('Error executing resetGstr3bData:', err);
+  }
+};
+
+export const resetAllReturnsData = (periodName, gstinParam = null) => {
+  resetGstr1Data(periodName, gstinParam);
+  resetGstr2bData(periodName, gstinParam);
+  resetGstr3bData(periodName, gstinParam);
+  window.dispatchEvent(new CustomEvent('gst_ims_reset', { detail: { period: normalizeMonthName(periodName), gstin: gstinParam } }));
+};
+
 export const resetMonthFiling = (periodName, gstinParam = null) => {
-  resetAllGstr1PeriodData(periodName, gstinParam);
+  resetAllReturnsData(periodName, gstinParam);
 };
 
 export const getMonthArn = (periodName, gstinParam = null) => {
@@ -787,6 +972,7 @@ export const saveNilValues = (periodName, values, gstinParam = null) => {
 export const isGstr2bComputed = (periodName, gstinParam = null) => {
   const norm = normalizeMonthName(periodName);
   const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
+  if (isGstr2bReset(norm, gstin)) return false;
   try {
     if (localStorage.getItem(`gst_gstr2b_computed_${gstin}_${norm}`) === 'true') return true;
     const code = getMonthCode(norm);
@@ -801,10 +987,15 @@ export const isGstr2bComputed = (periodName, gstinParam = null) => {
 
 export const markGstr2bComputed = (periodName, gstinParam = null, computationData = null) => {
   const norm = normalizeMonthName(periodName);
+  const code = getMonthCode(norm);
   const gstin = (gstinParam || getActiveTaxpayerGstin()).trim().toUpperCase();
   try {
+    localStorage.removeItem(`gst_gstr2b_reset_${gstin}_${norm}`);
+    localStorage.removeItem(`gst_gstr2b_reset_${gstin}_${code}`);
+    localStorage.removeItem(`gst_gstr2b_reset_${norm}`);
+    localStorage.removeItem(`gst_gstr2b_reset_${code}`);
+
     localStorage.setItem(`gst_gstr2b_computed_${gstin}_${norm}`, 'true');
-    const code = getMonthCode(norm);
     if (code) {
       localStorage.setItem(`gst_gstr2b_computed_${gstin}_${code}`, 'true');
     }

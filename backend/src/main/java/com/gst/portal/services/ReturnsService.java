@@ -603,6 +603,22 @@ public class ReturnsService {
         } catch (Exception ignored) {}
     }
 
+    public void resetGstr3b(String gstin, String period) {
+        if (gstin == null || gstin.isBlank()) return;
+        try {
+            List<ReturnFiling> filings = returnFilingRepository.findByGstinIgnoreCaseOrderByFiledDateDesc(gstin);
+            List<ReturnFiling> filingsToDelete = filings.stream().filter(f -> {
+                if (!"GSTR3B".equalsIgnoreCase(f.getReturnType()) && !"GSTR-3B".equalsIgnoreCase(f.getReturnType())) return false;
+                if (period == null || period.isBlank()) return true;
+                return period.equalsIgnoreCase(f.getReturnPeriod()) ||
+                       (f.getReturnPeriod() != null && f.getReturnPeriod().replace(" ", "").equalsIgnoreCase(period.replace(" ", "")));
+            }).toList();
+            if (!filingsToDelete.isEmpty()) {
+                returnFilingRepository.deleteAll(filingsToDelete);
+            }
+        } catch (Exception ignored) {}
+    }
+
     // -------------------------------------------------------------
     // Table 12: HSN Summary
     // -------------------------------------------------------------

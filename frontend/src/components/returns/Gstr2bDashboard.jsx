@@ -14,15 +14,19 @@ import {
   ArrowUpDown,
   Globe,
   X,
-  CheckCircle2
+  CheckCircle2,
+  Lock
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { 
   isGstr2bComputed, 
+  isGstr2bReset,
   markGstr2bComputed, 
   getGstr2bComputedData, 
   normalizeMonthName,
-  getMonthCode
+  getMonthCode,
+  isGstr3bFiled,
+  isGstr2bLocked
 } from '../../services/returnsFilingState';
 import { jsPDF } from 'jspdf';
 
@@ -106,7 +110,21 @@ export default function Gstr2bDashboard({
   const [reconData, setReconData] = useState(null);
   const [isLoadingRecon, setIsLoadingRecon] = useState(false);
 
+  // Requirement 1 & 5: Automatically lock GSTR-2B when GSTR-3B for this period/GSTIN is filed
+  const [isLocked, setIsLocked] = useState(() => {
+    try {
+      return isGstr2bLocked(normPeriod, gstin);
+    } catch {
+      return false;
+    }
+  });
+
   const fetchReconciliation = async () => {
+    if (isGstr2bReset(normPeriod, gstin)) {
+      setReconData(null);
+      setComputedStatus(false);
+      return;
+    }
     try {
       setIsLoadingRecon(true);
       const data = await api.getImsGstr2bReconciliation(gstin, periodCode);
@@ -127,6 +145,7 @@ export default function Gstr2bDashboard({
     const isComp = isGstr2bComputed(normPeriod, gstin);
     setComputedStatus(isComp);
     setComputedData(getGstr2bComputedData(normPeriod, gstin));
+    setIsLocked(isGstr2bLocked(normPeriod, gstin));
     fetchReconciliation();
 
     const handleComputedEvent = (e) => {
@@ -138,8 +157,37 @@ export default function Gstr2bDashboard({
         fetchReconciliation();
       }
     };
+
+    const handleResetEvent = (e) => {
+      const p = e.detail?.period;
+      const g = e.detail?.gstin;
+      if ((!g || g.toUpperCase() === gstin.toUpperCase()) && (!p || p === normPeriod || p === period)) {
+        setComputedStatus(false);
+        setComputedData(null);
+        setReconData(null);
+      }
+    };
+
+    const handle3bFilingEvent = (e) => {
+      const p = e.detail?.period ? normalizeMonthName(e.detail.period) : null;
+      const g = e.detail?.gstin ? e.detail.gstin.toUpperCase() : null;
+      if ((!g || g === gstin.toUpperCase()) && (!p || p === normPeriod)) {
+        setIsLocked(isGstr2bLocked(normPeriod, gstin));
+      }
+    };
+
     window.addEventListener('gst_gstr2b_computed', handleComputedEvent);
-    return () => window.removeEventListener('gst_gstr2b_computed', handleComputedEvent);
+    window.addEventListener('gst_gstr2b_reset', handleResetEvent);
+    window.addEventListener('gst_3b_payment_completed', handle3bFilingEvent);
+    window.addEventListener('gst_3b_reset', handle3bFilingEvent);
+    window.addEventListener('gst_filing_status_changed', handle3bFilingEvent);
+    return () => {
+      window.removeEventListener('gst_gstr2b_computed', handleComputedEvent);
+      window.removeEventListener('gst_gstr2b_reset', handleResetEvent);
+      window.removeEventListener('gst_3b_payment_completed', handle3bFilingEvent);
+      window.removeEventListener('gst_3b_reset', handle3bFilingEvent);
+      window.removeEventListener('gst_filing_status_changed', handle3bFilingEvent);
+    };
   }, [normPeriod, gstin, periodCode]);
 
   const hasReconciliationRecords = Boolean(reconData && (reconData.totalRecords > 0 || reconData.acceptedRecords > 0));
@@ -1182,6 +1230,56 @@ export default function Gstr2bDashboard({
           </div>
         </div>
 
+        {/* Requirement 1: Statutory Lock Banner when GSTR-3B is filed for this period */}
+        {isLocked && (
+          <div style={{
+            backgroundColor: '#FEF2F2',
+            border: '1px solid #FCA5A5',
+            borderRadius: '4px',
+            padding: '14px 20px',
+            marginBottom: '18px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '14px',
+            color: '#991B1B',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+          }}>
+            <div style={{
+              backgroundColor: '#DC2626',
+              borderRadius: '50%',
+              width: '32px',
+              height: '32px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}>
+              <Lock size={18} color="#FFFFFF" />
+            </div>
+            <div style={{ flex: 1, lineHeight: 1.45 }}>
+              <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '2px', color: '#991B1B' }}>
+                FORM GSTR-2B Locked ({period} {financialYear})
+              </div>
+              <div style={{ fontSize: '12.5px', color: '#7F1D1D' }}>
+                FORM GSTR-3B for tax period <strong>{period} {financialYear}</strong> has been successfully filed and completely set off. As per GST statutory provisions, FORM GSTR-2B for this tax period is automatically locked to prevent further changes, modifications, or re-computation.
+              </div>
+            </div>
+            <span style={{
+              backgroundColor: '#DC2626',
+              color: '#FFFFFF',
+              fontSize: '11px',
+              fontWeight: 700,
+              padding: '4px 10px',
+              borderRadius: '12px',
+              textTransform: 'uppercase',
+              letterSpacing: '0.5px',
+              flexShrink: 0
+            }}>
+              LOCKED
+            </span>
+          </div>
+        )}
+
         {/* Cyan/Teal Header Bar matching Image 3 */}
         <div style={{
           backgroundColor: '#00BFA5',
@@ -1198,9 +1296,27 @@ export default function Gstr2bDashboard({
             fontWeight: 700,
             margin: 0,
             color: '#FFFFFF',
-            letterSpacing: '0.2px'
+            letterSpacing: '0.2px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
           }}>
-            GSTR-2B- AUTO-DRAFTED ITC STATEMENT
+            <span>GSTR-2B- AUTO-DRAFTED ITC STATEMENT</span>
+            {isLocked && (
+              <span style={{
+                backgroundColor: 'rgba(0,0,0,0.2)',
+                color: '#FFFFFF',
+                fontSize: '11px',
+                fontWeight: 700,
+                padding: '2px 8px',
+                borderRadius: '10px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}>
+                <Lock size={11} /> LOCKED
+              </span>
+            )}
           </h2>
           <div>
             <ChevronUp size={20} color="#FFFFFF" style={{ cursor: 'pointer' }} />
@@ -1218,7 +1334,7 @@ export default function Gstr2bDashboard({
         }}>
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
             gap: '10px 24px',
             fontSize: '12.5px',
             color: '#1E293B'
@@ -1253,6 +1369,19 @@ export default function Gstr2bDashboard({
               <div>
                 <span style={{ fontWeight: 600 }}>Generation date - </span>
                 <span>{isUncomputedGstr2b ? '' : getGenerationDate()}</span>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ marginBottom: '6px' }}>
+                <span style={{ fontWeight: 600 }}>Status - </span>
+                {isLocked ? (
+                  <span style={{ color: '#DC2626', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <Lock size={12} color="#DC2626" /> Locked (GSTR-3B Filed)
+                  </span>
+                ) : (
+                  <span style={{ color: '#16A34A', fontWeight: 600 }}>Active</span>
+                )}
               </div>
             </div>
           </div>
@@ -1367,27 +1496,38 @@ export default function Gstr2bDashboard({
                 <div style={{ marginTop: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <button
                     type="button"
+                    disabled={isLocked}
                     onClick={async () => {
+                      if (isLocked) {
+                        alert('GSTR-2B is locked because GSTR-3B for this return period has already been filed.');
+                        return;
+                      }
                       markGstr2bComputed(period, gstin);
                       setComputedStatus(true);
                       await fetchReconciliation();
                       setComputedData(getGstr2bComputedData(period, gstin));
                     }}
                     style={{
-                      backgroundColor: '#204982',
+                      backgroundColor: isLocked ? '#94A3B8' : '#204982',
                       color: '#FFFFFF',
                       border: 'none',
                       borderRadius: '3px',
                       padding: '9px 22px',
                       fontWeight: 700,
                       fontSize: '13px',
-                      cursor: 'pointer',
+                      cursor: isLocked ? 'not-allowed' : 'pointer',
                       letterSpacing: '0.3px',
                       textTransform: 'uppercase',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      opacity: isLocked ? 0.85 : 1
                     }}
+                    title={isLocked ? 'GSTR-2B is locked because GSTR-3B has already been filed for this period.' : undefined}
                   >
-                    COMPUTE GSTR-2B ({period.toUpperCase()} {financialYear.split('-')[0]})
+                    {isLocked && <Lock size={14} />}
+                    {isLocked ? 'GSTR-2B LOCKED (3B FILED)' : `COMPUTE GSTR-2B (${period.toUpperCase()} ${financialYear.split('-')[0]})`}
                   </button>
                   <button
                     type="button"

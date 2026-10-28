@@ -1,6 +1,10 @@
 package com.gst.portal.controllers;
 
 import com.gst.portal.models.Challan;
+import com.gst.portal.models.PaymentBank;
+import com.gst.portal.models.PaymentMethodConfig;
+import com.gst.portal.models.PaymentTransaction;
+import com.gst.portal.models.PaymentAuditLog;
 import com.gst.portal.repositories.ChallanRepository;
 import com.gst.portal.services.PaymentService;
 import lombok.Data;
@@ -9,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -19,8 +24,13 @@ public class PaymentController {
     private final ChallanRepository challanRepository;
 
     @PostMapping("/challan")
-    public Challan createChallan(@RequestBody Challan request) {
-        return paymentService.createChallan(request);
+    public ResponseEntity<?> createChallan(@RequestBody Challan request) {
+        try {
+            Challan created = paymentService.createChallan(request);
+            return ResponseEntity.ok(created);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     @GetMapping("/challans/{gstin}")
@@ -33,6 +43,60 @@ public class PaymentController {
         return challanRepository.findByCpin(cpin)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/config/methods")
+    public List<PaymentMethodConfig> getPaymentMethods() {
+        return paymentService.getPaymentMethods();
+    }
+
+    @GetMapping("/config/banks")
+    public List<PaymentBank> getBanksByMode(@RequestParam(required = false) String mode) {
+        return paymentService.getBanksByMode(mode);
+    }
+
+    @PostMapping("/initiate")
+    public ResponseEntity<?> initiatePayment(@RequestBody PaymentService.InitiatePaymentRequest request) {
+        try {
+            var response = paymentService.initiatePayment(request);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to initiate payment: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/verify")
+    public ResponseEntity<?> verifyPayment(@RequestBody PaymentService.VerifyPaymentRequest request) {
+        try {
+            var response = paymentService.verifyPayment(request);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to verify payment: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/webhook")
+    public ResponseEntity<?> handleWebhook(@RequestBody Map<String, Object> payload) {
+        try {
+            paymentService.processWebhook(payload);
+            return ResponseEntity.ok(Map.of("received", true));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/transactions/{cpin}")
+    public List<PaymentTransaction> getTransactionsByCpin(@PathVariable String cpin) {
+        return paymentService.getTransactionsByCpin(cpin);
+    }
+
+    @GetMapping("/logs/{cpin}")
+    public List<PaymentAuditLog> getAuditLogsByCpin(@PathVariable String cpin) {
+        return paymentService.getAuditLogsByCpin(cpin);
     }
 
     @Data

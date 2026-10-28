@@ -28,6 +28,12 @@ public class Challan {
     @Indexed
     private String gstin;
     private String tradeName;
+    private String reasonForChallan;
+    private String taxpayerLegalName;
+    private String taxpayerEmail;
+    private String taxpayerMobile;
+    private String taxpayerAddress;
+    private String taxpayerStateName;
 
     private LocalDateTime createdDate;
     private LocalDateTime paymentDate;

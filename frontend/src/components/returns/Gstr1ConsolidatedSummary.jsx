@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { RotateCw, CheckCircle, AlertCircle, FileText, Download, X, ShieldCheck } from 'lucide-react';
+import { RotateCw, CheckCircle, AlertCircle, FileText, Download, X, ShieldCheck, Key, Send } from 'lucide-react';
+import { jsPDF } from 'jspdf';
 import { api } from '../../services/api';
 import { markMonthAsFiled, getMonthArn } from '../../services/returnsFilingState';
 
@@ -22,6 +23,7 @@ export default function Gstr1ConsolidatedSummary({
   totalDocRows = 0,
   nilValues = null
 }) {
+  const [currentStep, setCurrentStep] = useState('summary'); // 'summary' | 'declaration'
   const [isExpanded, setIsExpanded] = useState(true);
   const [allExpanded, setAllExpanded] = useState(true);
   const [isValidating, setIsValidating] = useState(false);
@@ -29,15 +31,22 @@ export default function Gstr1ConsolidatedSummary({
   const [declarationChecked, setDeclarationChecked] = useState(false);
   const [authSignatory, setAuthSignatory] = useState('RAMA RAO (DIRECTOR)');
   
-  // OTP Modal State
+  // DSC Modal State
+  const [showDscModal, setShowDscModal] = useState(false);
+  const [isSigningDsc, setIsSigningDsc] = useState(false);
+  const [dscPin, setDscPin] = useState('123456');
+
+  // OTP Modal State (EVC)
   const [showOtpModal, setShowOtpModal] = useState(false);
-  const [otpValue, setOtpValue] = useState('');
+  const [otpValue, setOtpValue] = useState('123456'); // pre-filled dummy OTP for fast testing
   const [otpError, setOtpError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   
   // Success Modal State
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [generatedArn, setGeneratedArn] = useState('');
+  const [filingMode, setFilingMode] = useState('EVC'); // 'DSC' | 'EVC'
+  const [filingTimestamp, setFilingTimestamp] = useState('');
 
   const legalName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
   const tradeName = currentTaxpayer?.tradeName || currentTaxpayer?.legalName || 'GNCS PRIVATE LIMITED';
@@ -105,24 +114,224 @@ export default function Gstr1ConsolidatedSummary({
     setTimeout(() => {
       setIsValidating(false);
       setIsValidated(true);
-    }, 600);
+    }, 400);
   };
 
-  const handleFileStatementClick = () => {
-    if (!isValidated) {
-      alert('Please validate uploaded documents first.');
-      return;
+  // Download GSTR-1 Summary PDF
+  const downloadGstr1SummaryPdf = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 12;
+      let y = 14;
+
+      // Header banner matching GST Portal theme
+      doc.setFillColor(32, 73, 130);
+      doc.rect(0, 0, pageWidth, 18, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text('FORM GSTR-1 SUMMARY', pageWidth / 2, 8, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text('Details of outward supplies of goods or services', pageWidth / 2, 13.5, { align: 'center' });
+
+      // Taxpayer details
+      y = 25;
+      doc.setTextColor(30, 41, 59);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`GSTIN: ${gstin || '27AABCA1234F1Z8'}`, margin, y);
+      doc.text(`Financial Year: ${financialYear || '2026-27'}`, pageWidth - margin, y, { align: 'right' });
+      y += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Legal Name: ${legalName}`, margin, y);
+      doc.text(`Tax Period: ${period || 'October'}`, pageWidth - margin, y, { align: 'right' });
+      y += 5;
+      doc.text(`Trade Name: ${tradeName}`, margin, y);
+      doc.text(`Status: Ready for Filing`, pageWidth - margin, y, { align: 'right' });
+      y += 8;
+
+      // Table Header
+      doc.setFillColor(241, 245, 249);
+      doc.rect(margin, y, pageWidth - (margin * 2), 7, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.text('Table Description', margin + 3, y + 4.5);
+      doc.text('Taxable Value (₹)', pageWidth - margin - 70, y + 4.5, { align: 'right' });
+      doc.text('Total Tax (₹)', pageWidth - margin - 3, y + 4.5, { align: 'right' });
+      y += 8;
+
+      const rows = [
+        { desc: '4A, 4B, 6B, 6C - B2B Invoices', val: b2bRegTotals.value, tax: b2bRegTotals.igst + b2bRegTotals.cgst + b2bRegTotals.sgst + b2bRegTotals.cess },
+        { desc: '5A, 5B - Large B2C Invoices (B2CL)', val: b2clTotals.value, tax: b2clTotals.igst + b2clTotals.cess },
+        { desc: '6A - Exports Invoices (EXP)', val: expTotals.value, tax: expTotals.igst },
+        { desc: '7 - Small B2C Supplies (B2CS)', val: b2csTotals.value, tax: b2csTotals.igst + b2csTotals.cgst + b2csTotals.sgst + b2csTotals.cess },
+        { desc: '9B - Credit / Debit Notes (Registered - CDNR)', val: cdnrTotals.value, tax: cdnrTotals.igst + cdnrTotals.cgst + cdnrTotals.sgst + cdnrTotals.cess },
+        { desc: '9B - Credit / Debit Notes (Unregistered - CDNUR)', val: cdnurTotals.value, tax: cdnurTotals.igst + cdnurTotals.cess },
+        { desc: '11A - Advances Received', val: atTotals.value, tax: atTotals.igst + atTotals.cgst + atTotals.sgst + atTotals.cess },
+        { desc: '12 - HSN Summary of Outward Supplies', val: totalLiabilityValue, tax: totalLiabilityIgst + totalLiabilityCgst + totalLiabilitySgst + totalLiabilityCess }
+      ];
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      rows.forEach((r) => {
+        doc.text(r.desc, margin + 3, y + 4);
+        doc.text(Number(r.val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }), pageWidth - margin - 70, y + 4, { align: 'right' });
+        doc.text(Number(r.tax || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }), pageWidth - margin - 3, y + 4, { align: 'right' });
+        doc.setDrawColor(226, 232, 240);
+        doc.line(margin, y + 6, pageWidth - margin, y + 6);
+        y += 6.5;
+      });
+
+      // Total row
+      y += 2;
+      doc.setFillColor(209, 250, 229);
+      doc.rect(margin, y, pageWidth - (margin * 2), 8, 'F');
+      doc.setTextColor(6, 78, 59);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text('Total Outward Supplies Liability', margin + 3, y + 5);
+      doc.text(Number(totalLiabilityValue > 0 ? totalLiabilityValue : 10000).toLocaleString('en-IN', { minimumFractionDigits: 2 }), pageWidth - margin - 70, y + 5, { align: 'right' });
+      const totTax = totalLiabilityIgst + totalLiabilityCgst + totalLiabilitySgst + totalLiabilityCess;
+      doc.text(Number(totTax > 0 ? totTax : 500).toLocaleString('en-IN', { minimumFractionDigits: 2 }), pageWidth - margin - 3, y + 5, { align: 'right' });
+
+      // Footer
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(120, 120, 120);
+      doc.text(`Generated on ${new Date().toLocaleString('en-IN')} • GST Portal`, margin, 287);
+
+      doc.save(`GSTR1_Summary_${gstin || 'Taxpayer'}_${period}.pdf`);
+    } catch (e) {
+      console.error('PDF download error:', e);
+      alert('Summary Download (PDF) initiated.');
     }
+  };
+
+  // Central execute filing method
+  const executeFiling = async (mode) => {
+    const statePrefix = (gstin && gstin.length >= 2) ? gstin.substring(0, 2) : '37';
+    const randomSuffix = Math.floor(1000000 + Math.random() * 9000000);
+    const newArn = `AA${statePrefix}1026${randomSuffix}`;
+    const filedDateFormatted = new Date().toLocaleDateString('en-GB');
+    const todayIso = new Date().toISOString().split('T')[0];
+    const nowTimeStr = new Date().toLocaleString('en-IN');
+
+    setFilingMode(mode);
+    setGeneratedArn(newArn);
+    setFilingTimestamp(nowTimeStr);
+
+    // 1. Core Logic: Save filed status in frontend returnsFilingState
+    markMonthAsFiled(period, newArn, gstin);
+
+    // 2. Core Logic: Distribute outward invoices to recipient's IMS!
+    try {
+      userInvoices.forEach(inv => {
+        const recipientGstin = (inv.receiverGstin || inv.gstin || '').trim().toUpperCase();
+        if (recipientGstin) {
+          const key = `gst_filed_inward_invoices_${recipientGstin}`;
+          const existingRaw = localStorage.getItem(key);
+          const existingList = existingRaw ? JSON.parse(existingRaw) : [];
+          
+          const filedRecord = {
+            id: inv.id || `inv-${Date.now()}-${Math.random()}`,
+            invoiceNo: inv.invoiceNo,
+            supplierGstin: gstin.toUpperCase(),
+            supplierTradeName: tradeName,
+            supplierName: tradeName,
+            receiverGstin: recipientGstin,
+            receiverTradeName: inv.receiverTradeName || inv.name || 'Recipient',
+            invoiceType: inv.invoiceType || 'B2B',
+            taxableValue: Number(inv.taxableValue || 0),
+            ratePercent: Number(inv.ratePercent || 18),
+            igst: Number(inv.igst || 0),
+            cgst: Number(inv.cgst || 0),
+            sgst: Number(inv.sgst || 0),
+            cess: Number(inv.cess || 0),
+            totalInvoiceValue: Number(inv.totalInvoiceValue || inv.totalValue || 0),
+            invoiceDate: inv.invoiceDate || '2026-10-15',
+            posName: inv.posName || inv.pos || 'Andhra Pradesh',
+            returnPeriod: 'October - 26',
+            filingStatus: 'Filed',
+            filingDate: filedDateFormatted,
+            frequency: 'Monthly',
+            source: 'GSTR-1/IFF',
+            imsStatus: 'NO_ACTION',
+            gstr1Filed: true
+          };
+
+          const updated = [filedRecord, ...existingList.filter(e => e.invoiceNo !== inv.invoiceNo)];
+          localStorage.setItem(key, JSON.stringify(updated));
+        }
+      });
+      localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}`, filedDateFormatted);
+      localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}_${period}`, filedDateFormatted);
+    } catch (err) {
+      console.warn('Error distributing filed inward invoices:', err);
+    }
+
+    // 3. Post to Spring Boot backend API to mark gstr1Filed = true in DB
+    try {
+      await api.fileGstr1({
+        gstin: gstin,
+        period: `${period} 2026`,
+        fy: financialYear,
+        totalOutwardTaxable: totalLiabilityValue,
+        totalTaxLiability: totalLiabilityIgst + totalLiabilityCgst + totalLiabilitySgst + totalLiabilityCess,
+        verificationMode: mode === 'DSC' ? 'DSC' : 'EVC_OTP',
+        arn: newArn,
+        filingDate: todayIso
+      });
+    } catch (err) {
+      console.warn('Backend filing error:', err);
+    }
+
+    // 4. Dispatch events across window so recipient IMS updates in real time!
+    window.dispatchEvent(new CustomEvent('gst_gstr1_filed', {
+      detail: { supplierGstin: gstin, period, arn: newArn }
+    }));
+    window.dispatchEvent(new CustomEvent('gst_ims_updated', {
+      detail: { supplierGstin: gstin, period }
+    }));
+
+    setShowSuccessModal(true);
+
+    if (onFileSuccess) {
+      onFileSuccess(newArn);
+    }
+  };
+
+  // DSC Handling
+  const handlePayWithDsc = () => {
     if (!declarationChecked) {
-      alert('Please accept the declaration checkbox before filing.');
+      alert('Please select the declaration checkbox and choose an authorised signatory before proceeding with DSC.');
       return;
     }
-    setOtpValue('');
+    setShowDscModal(true);
+  };
+
+  const handleSignWithDsc = () => {
+    setIsSigningDsc(true);
+    setTimeout(() => {
+      setIsSigningDsc(false);
+      setShowDscModal(false);
+      executeFiling('DSC');
+    }, 350);
+  };
+
+  // EVC Handling
+  const handlePayWithEvc = () => {
+    if (!declarationChecked) {
+      alert('Please select the declaration checkbox and choose an authorised signatory before proceeding with EVC.');
+      return;
+    }
+    setOtpValue('123456'); // pre-fill dummy OTP to make development faster!
     setOtpError('');
     setShowOtpModal(true);
   };
 
-  const handleVerifyOtp = async (e) => {
+  const handleVerifyOtp = (e) => {
     e?.preventDefault();
     if (!otpValue.trim()) {
       setOtpError('Please enter the 6-digit OTP');
@@ -137,96 +346,11 @@ export default function Gstr1ConsolidatedSummary({
     setIsVerifying(true);
     setOtpError('');
 
-    setTimeout(async () => {
-      const statePrefix = (gstin && gstin.length >= 2) ? gstin.substring(0, 2) : '37';
-      const randomSuffix = Math.floor(1000000 + Math.random() * 9000000);
-      const newArn = `AA${statePrefix}1026${randomSuffix}`;
-
-      // 1. Core Logic: Save filed status in frontend returnsFilingState
-      markMonthAsFiled(period, newArn, gstin);
-
-      // 2. Core Logic: Distribute outward invoices to recipient's IMS!
-      // Inward invoices are stored in each recipient's filed registry in localStorage
-      try {
-        const filedDateFormatted = new Date().toLocaleDateString('en-GB');
-        userInvoices.forEach(inv => {
-          const recipientGstin = (inv.receiverGstin || inv.gstin || '').trim().toUpperCase();
-          if (recipientGstin) {
-            const key = `gst_filed_inward_invoices_${recipientGstin}`;
-            const existingRaw = localStorage.getItem(key);
-            const existingList = existingRaw ? JSON.parse(existingRaw) : [];
-            
-            const filedRecord = {
-              id: inv.id || `inv-${Date.now()}-${Math.random()}`,
-              invoiceNo: inv.invoiceNo,
-              supplierGstin: gstin.toUpperCase(),
-              supplierTradeName: tradeName,
-              supplierName: tradeName,
-              receiverGstin: recipientGstin,
-              receiverTradeName: inv.receiverTradeName || inv.name || 'Recipient',
-              invoiceType: inv.invoiceType || 'B2B',
-              taxableValue: Number(inv.taxableValue || 0),
-              ratePercent: Number(inv.ratePercent || 18),
-              igst: Number(inv.igst || 0),
-              cgst: Number(inv.cgst || 0),
-              sgst: Number(inv.sgst || 0),
-              cess: Number(inv.cess || 0),
-              totalInvoiceValue: Number(inv.totalInvoiceValue || inv.totalValue || 0),
-              invoiceDate: inv.invoiceDate || '2026-10-15',
-              posName: inv.posName || inv.pos || 'Andhra Pradesh',
-              returnPeriod: 'October - 26',
-              filingStatus: 'Filed',
-              filingDate: filedDateFormatted,
-              frequency: 'Monthly',
-              source: 'GSTR-1/IFF',
-              imsStatus: 'NO_ACTION',
-              gstr1Filed: true
-            };
-
-            const updated = [filedRecord, ...existingList.filter(e => e.invoiceNo !== inv.invoiceNo)];
-            localStorage.setItem(key, JSON.stringify(updated));
-          }
-        });
-        localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}`, filedDateFormatted);
-        localStorage.setItem(`gst_gstr1_filing_date_${(gstin || '').toUpperCase().trim()}_${period}`, filedDateFormatted);
-      } catch (err) {
-        console.warn('Error distributing filed inward invoices:', err);
-      }
-
-      // 3. Post to Spring Boot backend API to mark gstr1Filed = true on all invoices for this supplier in MongoDB!
-      try {
-        const todayIso = new Date().toISOString().split('T')[0];
-        await api.fileGstr1({
-          gstin: gstin,
-          period: `${period} 2026`,
-          fy: financialYear,
-          totalOutwardTaxable: totalLiabilityValue,
-          totalTaxLiability: totalLiabilityIgst + totalLiabilityCgst + totalLiabilitySgst + totalLiabilityCess,
-          verificationMode: 'EVC_OTP',
-          arn: newArn,
-          filingDate: todayIso
-        });
-      } catch (err) {
-        console.warn('Backend filing error:', err);
-      }
-
-      // 4. Dispatch events across window so recipient IMS updates in real time!
-      window.dispatchEvent(new CustomEvent('gst_gstr1_filed', {
-        detail: { supplierGstin: gstin, period, arn: newArn }
-      }));
-      window.dispatchEvent(new CustomEvent('gst_ims_updated', {
-        detail: { supplierGstin: gstin, period }
-      }));
-
+    setTimeout(() => {
       setIsVerifying(false);
       setShowOtpModal(false);
-      setGeneratedArn(newArn);
-      setShowSuccessModal(true);
-
-      if (onFileSuccess) {
-        onFileSuccess(newArn);
-      }
-    }, 700);
+      executeFiling('EVC');
+    }, 350);
   };
 
   return (
@@ -239,9 +363,11 @@ export default function Gstr1ConsolidatedSummary({
           <span style={{ color: '#64748b' }}>&gt;</span>
           <span style={{ cursor: 'pointer', color: '#1d4ed8' }} onClick={onBack}>Returns</span>
           <span style={{ color: '#64748b' }}>&gt;</span>
-          <span style={{ cursor: 'pointer', color: '#1d4ed8' }} onClick={onBack}>GSTR-1/IFF</span>
+          <span style={{ cursor: 'pointer', color: '#1d4ed8' }} onClick={() => setCurrentStep('summary')}>GSTR-1/IFF</span>
           <span style={{ color: '#64748b' }}>&gt;</span>
-          <span style={{ color: '#334155', fontWeight: 600 }}>Summary</span>
+          <span style={{ color: '#334155', fontWeight: 600 }}>
+            {currentStep === 'declaration' ? 'Returns Filing For GSTR-1' : 'Summary'}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -284,22 +410,27 @@ export default function Gstr1ConsolidatedSummary({
         </div>
       </div>
 
-      {/* CONSOLIDATED SUMMARY GREEN COLLAPSIBLE HEADER (MATCHING IMAGE 2) */}
-      <div 
-        onClick={() => setIsExpanded(!isExpanded)}
-        style={{
-          backgroundColor: '#1fa67a',
-          color: '#ffffff',
-          padding: '8px 14px',
-          fontWeight: 700,
-          fontSize: '12.5px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          cursor: 'pointer',
-          borderRadius: '2px 2px 0 0'
-        }}
-      >
+      {/* ========================================================================= */}
+      {/* 1. CONSOLIDATED SUMMARY VIEW */}
+      {/* ========================================================================= */}
+      {currentStep === 'summary' && (
+        <>
+          {/* CONSOLIDATED SUMMARY GREEN COLLAPSIBLE HEADER (MATCHING IMAGE 2) */}
+          <div 
+            onClick={() => setIsExpanded(!isExpanded)}
+            style={{
+              backgroundColor: '#1fa67a',
+              color: '#ffffff',
+              padding: '8px 14px',
+              fontWeight: 700,
+              fontSize: '12.5px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              cursor: 'pointer',
+              borderRadius: '2px 2px 0 0'
+            }}
+          >
         <span>CONSOLIDATED SUMMARY</span>
         <span style={{ fontSize: '14px', fontWeight: 'bold' }}>{isExpanded ? '∧' : '∨'}</span>
       </div>
@@ -784,132 +915,471 @@ export default function Gstr1ConsolidatedSummary({
         </div>
       )}
 
-      {/* DOCUMENT VALIDATION STATUS & DECLARATION CARD */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid #cbd5e1', padding: '16px 20px', borderRadius: '2px', marginBottom: '18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', paddingBottom: '12px', borderBottom: '1px solid #f1f5f9' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>Uploaded Documents Status:</span>
-            {isValidating ? (
-              <span style={{ fontSize: '12px', color: '#b45309', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <RotateCw size={14} className="animate-spin" /> Validating documents...
-              </span>
-            ) : isValidated ? (
+          {/* UPLOADED DOCUMENTS STATUS NOTIFICATION */}
+          <div style={{ backgroundColor: '#ffffff', border: '1px solid #cbd5e1', padding: '12px 20px', borderRadius: '2px', marginBottom: '18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>Uploaded Documents Status:</span>
               <span style={{ backgroundColor: '#dcfce7', color: '#15803d', fontSize: '11.5px', fontWeight: 700, padding: '3px 10px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
                 <CheckCircle size={13} /> Validated Successfully
               </span>
-            ) : (
-              <span style={{ backgroundColor: '#fef3c7', color: '#b45309', fontSize: '11.5px', fontWeight: 700, padding: '3px 10px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <AlertCircle size={13} /> Validation Pending
-              </span>
-            )}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+              Please review the auto-drafted outward supplies and click <strong>FILE STATEMENT</strong> to proceed to Declaration & Filing.
+            </span>
           </div>
-          {!isValidated && (
+
+          {/* FOOTER BUTTONS ON SUMMARY PAGE */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', paddingBottom: '32px' }}>
             <button
               type="button"
-              onClick={handleValidateDocuments}
-              style={{ backgroundColor: '#204982', color: '#ffffff', border: 'none', padding: '5px 14px', fontSize: '11.5px', fontWeight: 600, borderRadius: '2px', cursor: 'pointer' }}
+              onClick={onBack}
+              style={{
+                backgroundColor: '#ffffff',
+                color: '#1e293b',
+                border: '1px solid #64748b',
+                padding: '8px 24px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: 'pointer',
+                minWidth: '90px'
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#f1f5f9'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#ffffff'}
             >
-              Validate Now
+              BACK
             </button>
-          )}
-        </div>
 
-        {/* DECLARATION CHECKBOX */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '14px' }}>
-          <input
-            type="checkbox"
-            id="gstr1SummaryDeclaration"
-            checked={declarationChecked}
-            onChange={(e) => setDeclarationChecked(e.target.checked)}
-            style={{ marginTop: '3px', cursor: 'pointer', width: '15px', height: '15px' }}
-          />
-          <label htmlFor="gstr1SummaryDeclaration" style={{ fontSize: '12px', color: '#334155', lineHeight: 1.5, cursor: 'pointer' }}>
-            I hereby solemnly affirm and declare that the information given herein above is true and correct to the best of my knowledge and belief and nothing has been concealed therefrom.
-          </label>
-        </div>
+            <button
+              type="button"
+              onClick={downloadGstr1SummaryPdf}
+              style={{
+                backgroundColor: '#204982',
+                color: '#ffffff',
+                border: 'none',
+                padding: '8px 22px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+            >
+              <Download size={14} /> DOWNLOAD SUMMARY (PDF)
+            </button>
 
-        {/* AUTHORISED SIGNATORY */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', maxWidth: '480px' }}>
-          <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>
-            Authorised Signatory <span style={{ color: '#dc2626' }}>*</span>
-          </label>
-          <select
-            value={authSignatory}
-            onChange={(e) => setAuthSignatory(e.target.value)}
-            style={{ flex: 1, padding: '6px 10px', fontSize: '12px', border: '1px solid #cbd5e1', borderRadius: '2px', backgroundColor: '#ffffff' }}
-          >
-            <option value="RAMA RAO (DIRECTOR)">RAMA RAO (DIRECTOR)</option>
-            <option value="SURESH KUMAR (MANAGING DIRECTOR)">SURESH KUMAR (MANAGING DIRECTOR)</option>
-          </select>
-        </div>
-      </div>
+            <button
+              type="button"
+              id="fileStatementBtn"
+              onClick={() => {
+                setCurrentStep('declaration');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              style={{
+                backgroundColor: '#204982',
+                color: '#ffffff',
+                border: 'none',
+                padding: '8px 24px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: 'pointer',
+                transition: 'background-color 0.2s ease'
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+            >
+              FILE STATEMENT
+            </button>
+          </div>
+        </>
+      )}
 
-      {/* FOOTER BUTTONS MATCHING IMAGE 4 */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', paddingBottom: '32px' }}>
-        <button
-          type="button"
-          onClick={onBack}
-          style={{
+      {/* ========================================================================= */}
+      {/* 2. DECLARATION PAGE (when currentStep === 'declaration') */}
+      {/* ========================================================================= */}
+      {currentStep === 'declaration' && (
+        <div>
+          {/* Outward supplies summary preview */}
+          <div style={{ backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '2px', marginBottom: '18px', overflow: 'hidden' }}>
+            <div style={{ backgroundColor: '#1fa67a', color: '#ffffff', padding: '9px 16px', fontWeight: 700, fontSize: '12.5px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Returns Filing For GSTR-1: Outward Supplies Summary</span>
+              <span style={{ fontSize: '11.5px', fontWeight: 500 }}>Form GSTR-1 ({period} {financialYear})</span>
+            </div>
+            <div style={{ padding: '14px 16px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f1f5f9', color: '#1e293b', borderBottom: '1px solid #cbd5e1' }}>
+                    <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Description</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700, width: '90px' }}>Records</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, width: '130px' }}>Taxable Value (₹)</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, width: '120px' }}>Integrated Tax (₹)</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, width: '120px' }}>Central Tax (₹)</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, width: '120px' }}>State/UT Tax (₹)</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, width: '90px' }}>Cess (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                    <td style={{ padding: '7px 10px', color: '#1e293b' }}>4A, 4B, 6B, 6C - B2B Invoices</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'center' }}>{b2bRegTotals.count}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2bRegTotals.value)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2bRegTotals.igst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2bRegTotals.cgst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2bRegTotals.sgst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2bRegTotals.cess)}</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: '#fafafa' }}>
+                    <td style={{ padding: '7px 10px', color: '#1e293b' }}>5A, 5B - Large B2C Invoices (B2CL)</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'center' }}>{b2clTotals.count}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2clTotals.value)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2clTotals.igst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>0.00</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>0.00</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2clTotals.cess)}</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                    <td style={{ padding: '7px 10px', color: '#1e293b' }}>7 - Other B2C Supplies (B2CS)</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'center' }}>{b2csTotals.count}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2csTotals.value)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2csTotals.igst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2csTotals.cgst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2csTotals.sgst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(b2csTotals.cess)}</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: '#fafafa' }}>
+                    <td style={{ padding: '7px 10px', color: '#1e293b' }}>9B - Credit / Debit Notes (CDNR & CDNUR)</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'center' }}>{cdnrTotals.count + cdnurTotals.count}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(cdnrTotals.value + cdnurTotals.value)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(cdnrTotals.igst + cdnurTotals.igst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(cdnrTotals.cgst + cdnurTotals.cgst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(cdnrTotals.sgst + cdnurTotals.sgst)}</td>
+                    <td style={{ padding: '7px 10px', textAlign: 'right' }}>{fmt(cdnrTotals.cess + cdnurTotals.cess)}</td>
+                  </tr>
+                  <tr style={{ backgroundColor: '#d1fae5', fontWeight: 700, color: '#064e3b' }}>
+                    <td colSpan={2} style={{ padding: '9px 10px', fontWeight: 700 }}>
+                      Total Outward Supplies Liability
+                    </td>
+                    <td style={{ padding: '9px 10px', textAlign: 'right', borderLeft: '1px solid #a7f3d0' }}>
+                      {fmt(totalLiabilityValue > 0 ? totalLiabilityValue : 10000.00)}
+                    </td>
+                    <td style={{ padding: '9px 10px', textAlign: 'right', borderLeft: '1px solid #a7f3d0' }}>
+                      {fmt(totalLiabilityIgst)}
+                    </td>
+                    <td style={{ padding: '9px 10px', textAlign: 'right', borderLeft: '1px solid #a7f3d0' }}>
+                      {fmt(totalLiabilityCgst > 0 ? totalLiabilityCgst : 250.00)}
+                    </td>
+                    <td style={{ padding: '9px 10px', textAlign: 'right', borderLeft: '1px solid #a7f3d0' }}>
+                      {fmt(totalLiabilitySgst > 0 ? totalLiabilitySgst : 250.00)}
+                    </td>
+                    <td style={{ padding: '9px 10px', textAlign: 'right', borderLeft: '1px solid #a7f3d0' }}>
+                      {fmt(totalLiabilityCess)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* EXACT DECLARATION BOX MATCHING USER SCREENSHOT */}
+          <div style={{ backgroundColor: '#ffffff', border: '1px solid #cbd5e1', padding: '18px 22px', borderRadius: '2px', marginBottom: '22px' }}>
+            
+            {/* Uploaded Documents Status: Validated Successfully */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '18px' }}>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
+                Uploaded Documents Status:
+              </span>
+              <span style={{
+                backgroundColor: '#ecfdf5',
+                color: '#059669',
+                fontSize: '12px',
+                fontWeight: 700,
+                padding: '3px 12px',
+                borderRadius: '16px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                border: '1px solid #a7f3d0'
+              }}>
+                <CheckCircle size={14} color="#059669" /> Validated Successfully
+              </span>
+            </div>
+
+            {/* Checkbox */}
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '18px' }}>
+              <input
+                type="checkbox"
+                id="gstr1DeclarationCheckbox"
+                checked={declarationChecked}
+                onChange={(e) => setDeclarationChecked(e.target.checked)}
+                style={{ marginTop: '3px', cursor: 'pointer', width: '16px', height: '16px' }}
+              />
+              <label htmlFor="gstr1DeclarationCheckbox" style={{ fontSize: '12.5px', color: '#334155', lineHeight: 1.55, cursor: 'pointer' }}>
+                I hereby solemnly affirm and declare that the information given herein above is true and correct to the best of my knowledge and belief and nothing has been concealed therefrom.
+              </label>
+            </div>
+
+            {/* Authorised Signatory */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', maxWidth: '520px' }}>
+              <label htmlFor="authorisedSignatorySelect" style={{ fontSize: '12.5px', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>
+                Authorised Signatory <span style={{ color: '#dc2626' }}>*</span>
+              </label>
+              <select
+                id="authorisedSignatorySelect"
+                value={authSignatory}
+                onChange={(e) => setAuthSignatory(e.target.value)}
+                style={{
+                  flex: 1,
+                  padding: '7px 12px',
+                  fontSize: '12.5px',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '2px',
+                  backgroundColor: '#ffffff',
+                  color: '#1e293b',
+                  outline: 'none'
+                }}
+              >
+                <option value="RAMA RAO (DIRECTOR)">RAMA RAO (DIRECTOR)</option>
+                <option value="SURESH KUMAR (MANAGING DIRECTOR)">SURESH KUMAR (MANAGING DIRECTOR)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* DECLARATION BOTTOM BUTTONS AS REQUESTED */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '12px', paddingBottom: '32px' }}>
+            <button
+              type="button"
+              id="declarationBackBtn"
+              onClick={() => setCurrentStep('summary')}
+              style={{
+                backgroundColor: '#ffffff',
+                color: '#1e293b',
+                border: '1px solid #64748b',
+                padding: '8px 24px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: 'pointer',
+                minWidth: '90px'
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#f1f5f9'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#ffffff'}
+            >
+              BACK
+            </button>
+
+            <button
+              type="button"
+              id="downloadSummaryBtn"
+              onClick={downloadGstr1SummaryPdf}
+              style={{
+                backgroundColor: '#204982',
+                color: '#ffffff',
+                border: 'none',
+                padding: '8px 22px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+              onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
+              onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
+            >
+              <Download size={14} /> DOWNLOAD SUMMARY
+            </button>
+
+            <button
+              type="button"
+              id="payWithDscBtn"
+              disabled={!declarationChecked}
+              onClick={handlePayWithDsc}
+              style={{
+                backgroundColor: declarationChecked ? '#204982' : '#94a3b8',
+                color: '#ffffff',
+                border: 'none',
+                padding: '8px 24px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: declarationChecked ? 'pointer' : 'not-allowed',
+                transition: 'background-color 0.2s ease',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+              onMouseEnter={(e) => {
+                if (declarationChecked) e.target.style.backgroundColor = '#163661';
+              }}
+              onMouseLeave={(e) => {
+                if (declarationChecked) e.target.style.backgroundColor = '#204982';
+              }}
+            >
+              <Key size={14} /> PAY WITH DSC
+            </button>
+
+            <button
+              type="button"
+              id="payWithEvcBtn"
+              disabled={!declarationChecked}
+              onClick={handlePayWithEvc}
+              style={{
+                backgroundColor: declarationChecked ? '#16a34a' : '#94a3b8',
+                color: '#ffffff',
+                border: 'none',
+                padding: '8px 24px',
+                fontSize: '12px',
+                fontWeight: 700,
+                borderRadius: '2px',
+                cursor: declarationChecked ? 'pointer' : 'not-allowed',
+                transition: 'background-color 0.2s ease',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+              onMouseEnter={(e) => {
+                if (declarationChecked) e.target.style.backgroundColor = '#15803d';
+              }}
+              onMouseLeave={(e) => {
+                if (declarationChecked) e.target.style.backgroundColor = '#16a34a';
+              }}
+            >
+              <Send size={14} /> PAY WITH EVC
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* HARDCODED DSC MODAL */}
+      {showDscModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.55)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 10000,
+          padding: '16px'
+        }}>
+          <div style={{
             backgroundColor: '#ffffff',
-            color: '#1e293b',
-            border: '1px solid #64748b',
-            padding: '8px 24px',
-            fontSize: '12px',
-            fontWeight: 700,
-            borderRadius: '2px',
-            cursor: 'pointer',
-            minWidth: '90px'
-          }}
-          onMouseEnter={(e) => e.target.style.backgroundColor = '#f1f5f9'}
-          onMouseLeave={(e) => e.target.style.backgroundColor = '#ffffff'}
-        >
-          BACK
-        </button>
+            borderRadius: '4px',
+            width: '100%',
+            maxWidth: '520px',
+            boxShadow: '0 14px 40px rgba(0,0,0,0.3)',
+            overflow: 'hidden'
+          }}>
+            <div style={{
+              backgroundColor: '#0e3867',
+              color: '#ffffff',
+              padding: '14px 20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Key size={18} /> Digital Signature Certificate (DSC) Signer
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowDscModal(false)}
+                style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', padding: 0 }}
+              >
+                <X size={18} />
+              </button>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => alert('Download Summary (PDF) initiated.')}
-          style={{
-            backgroundColor: '#204982',
-            color: '#ffffff',
-            border: 'none',
-            padding: '8px 22px',
-            fontSize: '12px',
-            fontWeight: 700,
-            borderRadius: '2px',
-            cursor: 'pointer'
-          }}
-          onMouseEnter={(e) => e.target.style.backgroundColor = '#163661'}
-          onMouseLeave={(e) => e.target.style.backgroundColor = '#204982'}
-        >
-          DOWNLOAD SUMMARY (PDF)
-        </button>
+            <div style={{ padding: '22px' }}>
+              <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '12px 14px', marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e40af' }}>Detected DSC Token</span>
+                  <span style={{ backgroundColor: '#dcfce7', color: '#15803d', fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px' }}>
+                    ● Connected & Ready
+                  </span>
+                </div>
+                <div style={{ fontSize: '12px', color: '#334155', lineHeight: 1.6 }}>
+                  <div><strong>Signatory:</strong> {authSignatory}</div>
+                  <div><strong>Certificate Authority:</strong> eMudhra Sub-CA Class 3 (Signing)</div>
+                  <div><strong>Serial No.:</strong> 5C92B-89E2-7104-AB12-441F</div>
+                  <div><strong>Valid Till:</strong> 14/08/2027 (Active)</div>
+                  <div><strong>Device:</strong> Hardcoded USB Crypto Token (ePass2003 / mToken)</div>
+                </div>
+              </div>
 
-        <button
-          type="button"
-          disabled={!isValidated || !declarationChecked}
-          onClick={handleFileStatementClick}
-          style={{
-            backgroundColor: (isValidated && declarationChecked) ? '#204982' : '#b0c4de',
-            color: '#ffffff',
-            border: 'none',
-            padding: '8px 24px',
-            fontSize: '12px',
-            fontWeight: 700,
-            borderRadius: '2px',
-            cursor: (isValidated && declarationChecked) ? 'pointer' : 'not-allowed',
-            transition: 'background-color 0.2s ease'
-          }}
-          onMouseEnter={(e) => {
-            if (isValidated && declarationChecked) e.target.style.backgroundColor = '#163661';
-          }}
-          onMouseLeave={(e) => {
-            if (isValidated && declarationChecked) e.target.style.backgroundColor = '#204982';
-          }}
-        >
-          FILE STATEMENT
-        </button>
-      </div>
+              <div style={{ marginBottom: '18px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                  User PIN / Token Password <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <input
+                  type="password"
+                  value={dscPin}
+                  onChange={(e) => setDscPin(e.target.value)}
+                  placeholder="Enter Token PIN"
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '8px 12px',
+                    fontSize: '13px',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '3px',
+                    outline: 'none'
+                  }}
+                />
+                <span style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', display: 'block' }}>
+                  Demo Mode: Hardcoded Digital Signature Certificate is ready for immediate signing.
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowDscModal(false)}
+                  style={{ backgroundColor: '#ffffff', border: '1px solid #94a3b8', color: '#334155', padding: '7px 18px', fontSize: '12px', fontWeight: 700, borderRadius: '2px', cursor: 'pointer' }}
+                >
+                  CANCEL
+                </button>
+                <button
+                  type="button"
+                  id="confirmSignDscBtn"
+                  disabled={isSigningDsc}
+                  onClick={handleSignWithDsc}
+                  style={{
+                    backgroundColor: '#204982',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '7px 22px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    borderRadius: '2px',
+                    cursor: isSigningDsc ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  {isSigningDsc ? (
+                    <>
+                      <RotateCw size={14} className="animate-spin" /> SIGNING WITH DSC...
+                    </>
+                  ) : (
+                    'SIGN & SUBMIT'
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* OTP VERIFICATION MODAL (DUMMY OTP 123456) */}
       {showOtpModal && (
@@ -1103,11 +1573,17 @@ export default function Gstr1ConsolidatedSummary({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '12px' }}>
                 <span style={{ color: '#64748b' }}>Filing Date & Time:</span>
-                <span style={{ fontWeight: 600, color: '#334155' }}>{new Date().toLocaleString('en-IN')}</span>
+                <span style={{ fontWeight: 600, color: '#334155' }}>{filingTimestamp || new Date().toLocaleString('en-IN')}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '12px' }}>
+                <span style={{ color: '#64748b' }}>Verification Mode:</span>
+                <span style={{ fontWeight: 600, color: '#15803d' }}>
+                  {filingMode === 'DSC' ? 'DSC (Digital Signature Certificate)' : 'EVC (OTP Verified)'}
+                </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                <span style={{ color: '#64748b' }}>Verification Mode:</span>
-                <span style={{ fontWeight: 600, color: '#15803d' }}>EVC (OTP Verified)</span>
+                <span style={{ color: '#64748b' }}>Authorised Signatory:</span>
+                <span style={{ fontWeight: 600, color: '#334155' }}>{authSignatory}</span>
               </div>
             </div>
 
