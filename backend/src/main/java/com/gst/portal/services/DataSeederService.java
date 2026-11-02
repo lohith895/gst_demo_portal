@@ -28,9 +28,11 @@ public class DataSeederService implements CommandLineRunner {
         private final DocumentIssuedRepository documentIssuedRepository;
         private final PaymentMethodConfigRepository paymentMethodConfigRepository;
         private final PaymentBankRepository paymentBankRepository;
+        private final StateDistrictDataRepository stateDistrictDataRepository;
 
         @Override
         public void run(String... args) {
+                seedStateDistricts();
                 if (taxpayerRepository.count() == 0) {
                         log.info("Seeding initial GST Portal demo data into MongoDB...");
                         seedTaxpayers();
@@ -1110,6 +1112,31 @@ public class DataSeederService implements CommandLineRunner {
                                                         .financialYear("2026-27")
                                                         .build(),
                                         Invoice.builder()
+                                                        .invoiceNo("T39E14426900052")
+                                                        .invoiceDate(LocalDate.of(2026, 10, 21))
+                                                        .supplierGstin("37AABCR1718E1ZO")
+                                                        .supplierTradeName("RELIANCE RETAIL LIMITED")
+                                                        .receiverGstin(gncsGstin)
+                                                        .receiverTradeName("GNCS PRIVATE LIMITED")
+                                                        .placeOfSupply("37")
+                                                        .invoiceType("B2B")
+                                                        .taxableValue(105923.72)
+                                                        .ratePercent(18.0)
+                                                        .igst(0.0)
+                                                        .cgst(9533.14)
+                                                        .sgst(9533.14)
+                                                        .cess(0.0)
+                                                        .totalInvoiceValue(124990.00)
+                                                        .hsnCode("8471")
+                                                        .itemDescription("Enterprise Computing Workstations")
+                                                        .source("E-Invoice")
+                                                        .irn("b6d8f6fcc1e117f48bbe495a3824fe1bfa8fd8140f65daba16eb47edf400a931")
+                                                        .irnDate(LocalDate.of(2026, 10, 21))
+                                                        .imsStatus("NO_ACTION")
+                                                        .returnPeriod("102026")
+                                                        .financialYear("2026-27")
+                                                        .build(),
+                                        Invoice.builder()
                                                         .invoiceNo("LBAAAMR270004322")
                                                         .invoiceDate(LocalDate.of(2026, 10, 8))
                                                         .supplierGstin("37AAICC4863G1ZG")
@@ -1127,7 +1154,9 @@ public class DataSeederService implements CommandLineRunner {
                                                         .totalInvoiceValue(299.00)
                                                         .hsnCode("4820")
                                                         .itemDescription("Office Stationery Supplies")
-                                                        .source("GSTR-1/IFF")
+                                                        .source("E-Invoice")
+                                                        .irn("625aaeff5341c5352fe01a4ca5adb2e2db72777d07294348c3f91d0e8a8b4adb")
+                                                        .irnDate(LocalDate.of(2026, 10, 8))
                                                         .imsStatus("NO_ACTION")
                                                         .returnPeriod("102026")
                                                         .financialYear("2026-27")
@@ -1150,7 +1179,9 @@ public class DataSeederService implements CommandLineRunner {
                                                         .totalInvoiceValue(84412.00)
                                                         .hsnCode("8471")
                                                         .itemDescription("Workstation Units and Monitored Displays")
-                                                        .source("GSTR-1/IFF")
+                                                        .source("E-Invoice")
+                                                        .irn("fb223b20735ee7231c866583911473157b9e383067f54aa82e84f079434870bb")
+                                                        .irnDate(LocalDate.of(2026, 10, 8))
                                                         .imsStatus("NO_ACTION")
                                                         .returnPeriod("102026")
                                                         .financialYear("2026-27")
@@ -1173,7 +1204,34 @@ public class DataSeederService implements CommandLineRunner {
                                                         .totalInvoiceValue(587.00)
                                                         .hsnCode("8504")
                                                         .itemDescription("Power Backup Adapters")
-                                                        .source("GSTR-1/IFF")
+                                                        .source("E-Invoice")
+                                                        .irn("89460d7bc2c2bff6d86021215c7681aeed6b356e34007800b0a64895db4e0497")
+                                                        .irnDate(LocalDate.of(2026, 10, 9))
+                                                        .imsStatus("NO_ACTION")
+                                                        .returnPeriod("102026")
+                                                        .financialYear("2026-27")
+                                                        .build(),
+                                        Invoice.builder()
+                                                        .invoiceNo("WA26272289")
+                                                        .invoiceDate(LocalDate.of(2026, 10, 6))
+                                                        .supplierGstin("29AAMCR7373N1ZC")
+                                                        .supplierTradeName("RTCOMPU SOLUTIONS INDIA PRIVATE LIMITED")
+                                                        .receiverGstin(gncsGstin)
+                                                        .receiverTradeName("GNCS PRIVATE LIMITED")
+                                                        .placeOfSupply("37")
+                                                        .invoiceType("B2B")
+                                                        .taxableValue(880.00)
+                                                        .ratePercent(18.0)
+                                                        .igst(158.40)
+                                                        .cgst(0.0)
+                                                        .sgst(0.0)
+                                                        .cess(0.0)
+                                                        .totalInvoiceValue(1038.00)
+                                                        .hsnCode("8471")
+                                                        .itemDescription("Networking Cables and Terminal Connectors")
+                                                        .source("E-Invoice")
+                                                        .irn("0b1afd2c87779c9f5ca1d7b7c47a961b13edcacca64558be948a24cca75aa7e8")
+                                                        .irnDate(LocalDate.of(2026, 10, 7))
                                                         .imsStatus("NO_ACTION")
                                                         .returnPeriod("102026")
                                                         .financialYear("2026-27")
@@ -2019,6 +2077,27 @@ public class DataSeederService implements CommandLineRunner {
                                         PaymentBank.builder().bankCode("UBIN").bankName("UNION BANK OF INDIA").isPreferred(false).supportedModes(List.of("NET_BANKING", "CARDS", "UPI")).displayOrder(31).enabled(true).build(),
                                         PaymentBank.builder().bankCode("YESB").bankName("YES BANK").isPreferred(false).supportedModes(List.of("NET_BANKING")).displayOrder(32).enabled(true).build()
                         ));
+                }
+        }
+
+        private void seedStateDistricts() {
+                try {
+                        if (stateDistrictDataRepository.count() < 36) {
+                                log.info("Seeding all 36 States and Union Territories with districts into MongoDB...");
+                                stateDistrictDataRepository.deleteAll();
+                                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                                java.io.InputStream is = getClass().getResourceAsStream("/data/states_districts.json");
+                                if (is != null) {
+                                        List<StateDistrictData> list = mapper.readValue(is,
+                                                        mapper.getTypeFactory().constructCollectionType(List.class, StateDistrictData.class));
+                                        stateDistrictDataRepository.saveAll(list);
+                                        log.info("Successfully seeded {} States and UTs with their exact districts into MongoDB.", list.size());
+                                } else {
+                                        log.warn("Could not find /data/states_districts.json in classpath resources.");
+                                }
+                        }
+                } catch (Exception e) {
+                        log.error("Failed to seed states and districts: {}", e.getMessage(), e);
                 }
         }
 }

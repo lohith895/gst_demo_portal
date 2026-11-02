@@ -62,6 +62,20 @@ public class DemoBankController {
         }
     }
 
+    @GetMapping("/statement")
+    public ResponseEntity<?> getStatement(
+            @RequestParam(required = false, defaultValue = "STB-00829") String accountNumber,
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate,
+            @RequestParam(required = false) String type) {
+        try {
+            var statement = demoBankService.getAccountStatement(accountNumber, fromDate, toDate, type);
+            return ResponseEntity.ok(statement);
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to retrieve account statement: " + e.getMessage()));
+        }
+    }
+
     @PostMapping("/transfers/authorize")
     public ResponseEntity<?> authorizeTransfer(@RequestBody DemoBankService.AuthorizeTransferRequest request) {
         try {

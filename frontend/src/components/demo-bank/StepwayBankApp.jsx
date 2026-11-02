@@ -14,13 +14,27 @@ import {
   Clock,
   LogOut,
   X,
-  ChevronRight
+  ChevronRight,
+  RotateCw,
+  Printer,
+  ArrowDownLeft,
+  ArrowUpRight,
+  FileSpreadsheet
 } from 'lucide-react';
 import { api } from '../../services/api';
 
 function formatInr(val) {
   if (val === undefined || val === null || isNaN(val)) return '0.00';
   return Number(val).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function generateRandomCaptcha() {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let result = '';
+  for (let i = 0; i < 6; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
 }
 
 export default function StepwayBankApp({ onNavigateHome }) {
@@ -40,13 +54,28 @@ export default function StepwayBankApp({ onNavigateHome }) {
   const [sessionData, setSessionData] = useState(null);
   const [loadingSession, setLoadingSession] = useState(false);
 
-  // Authentication state
+  // Authentication state - demo credentials pre-filled with dynamic autofilled captcha
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [userId, setUserId] = useState('');
-  const [password, setPassword] = useState('');
+  const [userId, setUserId] = useState('demouser');
+  const [password, setPassword] = useState('Demo@1234');
+  const [initialCaptcha] = useState(() => generateRandomCaptcha());
+  const [captchaCode, setCaptchaCode] = useState(initialCaptcha);
+  const [captchaInput, setCaptchaInput] = useState(initialCaptcha);
   const [loginError, setLoginError] = useState(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [demoUser, setDemoUser] = useState(null);
+
+  // Generate new dynamic captcha and autofill it
+  const refreshCaptcha = () => {
+    const code = generateRandomCaptcha();
+    setCaptchaCode(code);
+    setCaptchaInput(code); // autofills new captcha every time
+  };
+
+  // Generate a fresh captcha whenever the component loads
+  useEffect(() => {
+    refreshCaptcha();
+  }, []);
 
   // Navigation within bank: 'dashboard' | 'transfers'
   const [bankTab, setBankTab] = useState('dashboard');
@@ -63,6 +92,71 @@ export default function StepwayBankApp({ onNavigateHome }) {
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [transferSuccess, setTransferSuccess] = useState(null);
   const [transferError, setTransferError] = useState(null);
+
+  // Statement State
+  const [statementData, setStatementData] = useState(null);
+  const [loadingStatement, setLoadingStatement] = useState(false);
+  const [statementTypeFilter, setStatementTypeFilter] = useState('ALL');
+  const [statementSearch, setStatementSearch] = useState('');
+  const [showMiniStatementModal, setShowMiniStatementModal] = useState(false);
+
+  // Load statement data
+  const loadStatement = async () => {
+    try {
+      setLoadingStatement(true);
+      const res = await api.getDemoBankStatement({
+        accountNumber: dashboardData?.primaryAccount?.accountNumber || 'STB-00829',
+        type: statementTypeFilter !== 'ALL' ? statementTypeFilter : undefined
+      });
+      setStatementData(res);
+    } catch (err) {
+      console.error('Failed to load statement:', err);
+    } finally {
+      setLoadingStatement(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated && (bankTab === 'statement' || showMiniStatementModal || bankTab === 'dashboard')) {
+      loadStatement();
+    }
+  }, [isAuthenticated, bankTab, showMiniStatementModal, statementTypeFilter]);
+
+  // CSV Statement Export
+  const downloadStatementCsv = () => {
+    const txns = statementData?.transactions || dashboardData?.recentTransactions || [];
+    if (!txns.length) {
+      alert('No transactions available to export.');
+      return;
+    }
+    const headers = ['Txn Date', 'Value Date', 'Description', 'Ref / UTR No', 'Type', 'Debit (INR)', 'Credit (INR)', 'Balance (INR)', 'Status'];
+    const rows = txns.map(t => [
+      `"${t.transactionDate ? new Date(t.transactionDate).toLocaleString('en-IN') : ''}"`,
+      `"${t.valueDate ? new Date(t.valueDate).toLocaleDateString('en-IN') : ''}"`,
+      `"${(t.narration || '').replace(/"/g, '""')}"`,
+      `"${t.referenceNumber || ''}"`,
+      `"${t.type || ''}"`,
+      t.type === 'DEBIT' ? (t.amount || 0) : '',
+      t.type === 'CREDIT' ? (t.amount || 0) : '',
+      t.runningBalance !== undefined ? t.runningBalance : '',
+      `"${t.status || 'SUCCESS'}"`
+    ]);
+    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `stepway_statement_STB-00829_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Print Statement Helper
+  const printStatement = () => {
+    window.print();
+  };
 
   // Load session data if present
   useEffect(() => {
@@ -104,6 +198,13 @@ export default function StepwayBankApp({ onNavigateHome }) {
       return;
     }
 
+    // Validate Captcha
+    if (!captchaInput.trim() || captchaInput.trim().toUpperCase() !== captchaCode.toUpperCase()) {
+      setLoginError('Invalid captcha. Please enter the characters shown.');
+      refreshCaptcha();
+      return;
+    }
+
     try {
       setIsLoggingIn(true);
       setLoginError(null);
@@ -124,15 +225,17 @@ export default function StepwayBankApp({ onNavigateHome }) {
     } catch (err) {
       console.error('Login failed:', err);
       setLoginError(err.message || 'Invalid demo user ID or password. Use configured credentials.');
+      refreshCaptcha(); // refresh captcha on failed attempt
     } finally {
       setIsLoggingIn(false);
     }
   };
 
-  // Quick fill helper for testing ease
+  // Quick fill helper for testing ease - updates credentials and refreshes autofilled captcha
   const handleQuickFill = () => {
     setUserId('demouser');
     setPassword('Demo@1234');
+    refreshCaptcha();
     setLoginError(null);
   };
 
@@ -200,8 +303,9 @@ export default function StepwayBankApp({ onNavigateHome }) {
   const handleLogout = () => {
     setIsAuthenticated(false);
     setDemoUser(null);
-    setUserId('');
-    setPassword('');
+    setUserId('demouser');
+    setPassword('Demo@1234');
+    refreshCaptcha();
     setBankTab('dashboard');
   };
 
@@ -295,7 +399,7 @@ export default function StepwayBankApp({ onNavigateHome }) {
 
               <form onSubmit={handleLogin}>
                 <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, color: '#1E293B', marginBottom: '8px' }}>
                     Demo User ID
                   </label>
                   <input
@@ -305,18 +409,21 @@ export default function StepwayBankApp({ onNavigateHome }) {
                     placeholder="Enter demo user ID"
                     style={{
                       width: '100%',
-                      padding: '10px 14px',
+                      padding: '12px 16px',
                       border: '1px solid #CBD5E1',
-                      borderRadius: '6px',
-                      fontSize: '13.5px',
+                      borderRadius: '8px',
+                      fontSize: '15px',
                       outline: 'none',
-                      boxSizing: 'border-box'
+                      boxSizing: 'border-box',
+                      color: '#0F172A',
+                      backgroundColor: '#FFFFFF',
+                      transition: 'border-color 0.15s ease'
                     }}
                   />
                 </div>
 
-                <div style={{ marginBottom: '12px' }}>
-                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+                <div style={{ marginBottom: '16px' }}>
+                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, color: '#1E293B', marginBottom: '8px' }}>
                     Demo password
                   </label>
                   <input
@@ -326,18 +433,120 @@ export default function StepwayBankApp({ onNavigateHome }) {
                     placeholder="Enter demo password"
                     style={{
                       width: '100%',
-                      padding: '10px 14px',
+                      padding: '12px 16px',
                       border: '1px solid #CBD5E1',
-                      borderRadius: '6px',
-                      fontSize: '13.5px',
+                      borderRadius: '8px',
+                      fontSize: '15px',
                       outline: 'none',
-                      boxSizing: 'border-box'
+                      boxSizing: 'border-box',
+                      color: '#0F172A',
+                      backgroundColor: '#FFFFFF',
+                      transition: 'border-color 0.15s ease'
                     }}
                   />
                 </div>
 
-                {/* Red warning text matching Image 1 */}
-                <div style={{ color: '#DC2626', fontSize: '11px', marginBottom: '16px', fontWeight: 500 }}>
+                {/* Dynamic Captcha Section with Autofill */}
+                <div style={{ marginBottom: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <label style={{ fontSize: '14px', fontWeight: 700, color: '#1E293B' }}>
+                      Captcha
+                    </label>
+                    <span style={{ fontSize: '11.5px', color: '#047857', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <CheckCircle2 size={12} /> Auto-filled
+                    </span>
+                  </div>
+
+                  {/* Captcha Image / Display Box + Refresh Button */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                    <div style={{
+                      flex: 1,
+                      backgroundColor: '#F1F5F9',
+                      backgroundImage: 'repeating-linear-gradient(45deg, rgba(15,23,42,0.04) 0px, rgba(15,23,42,0.04) 2px, transparent 2px, transparent 6px)',
+                      borderRadius: '8px',
+                      padding: '10px 16px',
+                      textAlign: 'center',
+                      fontFamily: '"Courier New", Courier, monospace',
+                      fontSize: '22px',
+                      fontWeight: 800,
+                      letterSpacing: '6px',
+                      color: '#064E3B',
+                      userSelect: 'none',
+                      border: '1px solid #CBD5E1',
+                      boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.06)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '4px'
+                    }}>
+                      {captchaCode.split('').map((char, idx) => (
+                        <span
+                          key={idx}
+                          style={{
+                            display: 'inline-block',
+                            transform: `rotate(${((idx % 3) - 1) * 3}deg) translateY(${idx % 2 === 0 ? '-1px' : '1px'})`
+                          }}
+                        >
+                          {char}
+                        </span>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={refreshCaptcha}
+                      title="Change captcha"
+                      style={{
+                        padding: '10px 14px',
+                        backgroundColor: '#F8FAFC',
+                        border: '1px solid #CBD5E1',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        color: '#047857',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        transition: 'background-color 0.15s ease'
+                      }}
+                      onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#EDF2F7'}
+                      onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#F8FAFC'}
+                    >
+                      <RotateCw size={15} />
+                      <span>Refresh</span>
+                    </button>
+                  </div>
+
+                  {/* Autofilled Captcha Input */}
+                  <input
+                    type="text"
+                    value={captchaInput}
+                    onChange={(e) => setCaptchaInput(e.target.value)}
+                    placeholder="Enter captcha"
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '8px',
+                      fontSize: '15px',
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                      letterSpacing: '2px',
+                      fontWeight: 600,
+                      backgroundColor: '#FFFFFF',
+                      color: '#0F172A',
+                      transition: 'border-color 0.15s ease'
+                    }}
+                  />
+                  <div style={{ fontSize: '11px', color: '#64748B', marginTop: '5px' }}>
+                    Captcha changes every time and is pre-filled automatically for seamless testing.
+                  </div>
+                </div>
+
+                {/* Red warning text matching user screenshot */}
+                <div style={{ color: '#DC2626', fontSize: '12px', marginBottom: '18px', fontWeight: 500 }}>
                   Prototype only • Never enter real banking credentials.
                 </div>
 
@@ -349,9 +558,9 @@ export default function StepwayBankApp({ onNavigateHome }) {
                     backgroundColor: '#047857',
                     color: '#FFFFFF',
                     border: 'none',
-                    borderRadius: '6px',
-                    padding: '11px',
-                    fontSize: '14px',
+                    borderRadius: '8px',
+                    padding: '13px 16px',
+                    fontSize: '15px',
                     fontWeight: 700,
                     cursor: isLoggingIn ? 'not-allowed' : 'pointer',
                     transition: 'background-color 0.15s ease'
@@ -432,7 +641,7 @@ export default function StepwayBankApp({ onNavigateHome }) {
   // VIEW 2: AUTHENTICATED BANK DASHBOARD (Exact match to Image 2)
   // =========================================================================
   const primaryAccount = dashboardData?.primaryAccount;
-  const currentBalance = primaryAccount?.balance || 1987.48;
+  const currentBalance = primaryAccount?.balance ?? 1000000.00;
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#F8FAFC', display: 'flex', flexDirection: 'column', fontFamily: 'Arial, Roboto, sans-serif' }}>
@@ -494,11 +703,70 @@ export default function StepwayBankApp({ onNavigateHome }) {
         </div>
       </header>
 
+      {/* Primary Bank Navigation Bar */}
+      <nav style={{ backgroundColor: '#064E3B', padding: '0 36px', display: 'flex', gap: '8px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+        <button
+          type="button"
+          onClick={() => setBankTab('dashboard')}
+          style={{
+            background: 'none',
+            border: 'none',
+            borderBottom: bankTab === 'dashboard' ? '3px solid #34D399' : '3px solid transparent',
+            color: bankTab === 'dashboard' ? '#FFFFFF' : '#A7F3D0',
+            fontWeight: 700,
+            fontSize: '13.5px',
+            padding: '12px 18px',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          Accounts & Dashboard
+        </button>
+        <button
+          type="button"
+          onClick={() => setBankTab('transfers')}
+          style={{
+            background: 'none',
+            border: 'none',
+            borderBottom: bankTab === 'transfers' ? '3px solid #34D399' : '3px solid transparent',
+            color: bankTab === 'transfers' ? '#FFFFFF' : '#A7F3D0',
+            fontWeight: 700,
+            fontSize: '13.5px',
+            padding: '12px 18px',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          Fund Transfers & GST Payments
+        </button>
+        <button
+          type="button"
+          onClick={() => setBankTab('statement')}
+          style={{
+            background: 'none',
+            border: 'none',
+            borderBottom: bankTab === 'statement' ? '3px solid #34D399' : '3px solid transparent',
+            color: bankTab === 'statement' ? '#FFFFFF' : '#A7F3D0',
+            fontWeight: 700,
+            fontSize: '13.5px',
+            padding: '12px 18px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <FileText size={15} />
+          Account Statement
+        </button>
+      </nav>
+
       {/* Main Body */}
       <main style={{ flex: 1, padding: '32px 40px', maxWidth: '1200px', width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
         
         {/* If user switched to transfers tab (Image 3) */}
-        {bankTab === 'transfers' ? (
+        {bankTab === 'transfers' && (
           <div>
             {/* Fund Transfers Header */}
             <div style={{ marginBottom: '20px' }}>
@@ -875,8 +1143,322 @@ export default function StepwayBankApp({ onNavigateHome }) {
             </div>
 
           </div>
-        ) : (
-          /* Main Dashboard View (Image 2) */
+        )}
+
+        {/* VIEW B: ACCOUNT STATEMENT TAB */}
+        {bankTab === 'statement' && (
+          <div>
+            {/* Header & Navigation */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <div>
+                <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', margin: '0 0 6px 0' }}>
+                  Account Statement
+                </h1>
+                <p style={{ color: '#64748B', fontSize: '13.5px', margin: 0 }}>
+                  Simulated transaction ledger and payment debits for Account STB-00829.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBankTab('dashboard')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#064E3B',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px'
+                }}
+              >
+                &larr; Back to dashboard
+              </button>
+            </div>
+
+            {/* Account Details Letterhead Card */}
+            <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0', padding: '24px 28px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                    <div style={{ backgroundColor: '#064E3B', color: '#FFFFFF', fontWeight: 800, fontSize: '15px', width: '32px', height: '32px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      ST
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 800, color: '#064E3B', fontSize: '16px', letterSpacing: '0.3px' }}>STEPWAY TRAININGS BANK</div>
+                      <div style={{ fontSize: '11px', color: '#64748B' }}>Cyber City Corporate Branch, Hyderabad • IFSC: STBW0000829 • MICR: 500082001</div>
+                    </div>
+                  </div>
+                  <div style={{ marginTop: '14px', fontSize: '13px', color: '#334155', lineHeight: '1.7' }}>
+                    <div><strong>Account Name:</strong> {statementData?.accountName || 'STEPWAY TRAININGS • DEMO ACCOUNT'}</div>
+                    <div><strong>Account Number:</strong> {statementData?.accountNumber || 'STB-00829'} <span style={{ color: '#64748B', fontSize: '12px' }}>(Product: CA — DEMO CURRENT)</span></div>
+                    <div><strong>Customer ID:</strong> STB-CUST-88192 • <strong>Branch Code:</strong> 00829 • <strong>Currency:</strong> INR (₹)</div>
+                  </div>
+                </div>
+
+                {/* Available Balance Box */}
+                <div style={{ backgroundColor: '#F0FDF4', border: '1.5px solid #BBF7D0', borderRadius: '8px', padding: '18px 24px', textAlign: 'right', minWidth: '220px' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 800, color: '#166534', letterSpacing: '0.6px' }}>AVAILABLE BALANCE</div>
+                  <div style={{ fontSize: '26px', fontWeight: 800, color: '#064E3B', marginTop: '4px' }}>
+                    ₹ {formatInr(statementData?.closingBalance ?? currentBalance)}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#047857', marginTop: '4px', fontWeight: 600 }}>
+                    Status: Active • Verified
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Financial Overview Metrics (4 Cards) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
+              <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '16px 20px' }}>
+                <div style={{ fontSize: '11.5px', color: '#64748B', fontWeight: 600 }}>Opening Balance</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>
+                  ₹ {formatInr(statementData?.openingBalance ?? 800000.00)}
+                </div>
+                <div style={{ fontSize: '10.5px', color: '#94A3B8', marginTop: '2px' }}>Period start balance</div>
+              </div>
+              <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '16px 20px' }}>
+                <div style={{ fontSize: '11.5px', color: '#047857', fontWeight: 600 }}>Total Inward (Credits)</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#047857', marginTop: '4px' }}>
+                  + ₹ {formatInr(statementData?.totalCredits ?? 354500.00)}
+                </div>
+                <div style={{ fontSize: '10.5px', color: '#047857', marginTop: '2px' }}>Deposits & client receipts</div>
+              </div>
+              <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '16px 20px' }}>
+                <div style={{ fontSize: '11.5px', color: '#DC2626', fontWeight: 600 }}>Total Outward (Debits)</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#DC2626', marginTop: '4px' }}>
+                  - ₹ {formatInr(statementData?.totalDebits ?? 154500.00)}
+                </div>
+                <div style={{ fontSize: '10.5px', color: '#DC2626', marginTop: '2px' }}>GST payments & vendor bills</div>
+              </div>
+              <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '16px 20px' }}>
+                <div style={{ fontSize: '11.5px', color: '#064E3B', fontWeight: 600 }}>Closing / Available Balance</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#064E3B', marginTop: '4px' }}>
+                  ₹ {formatInr(statementData?.closingBalance ?? currentBalance)}
+                </div>
+                <div style={{ fontSize: '10.5px', color: '#047857', marginTop: '2px' }}>Current effective balance</div>
+              </div>
+            </div>
+
+            {/* Filter and Export Actions Bar */}
+            <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '16px 20px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+              
+              {/* Type Filter Buttons */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748B' }}>Filter:</span>
+                {[
+                  { id: 'ALL', label: 'All Transactions' },
+                  { id: 'CREDIT', label: 'Credits Only (+)' },
+                  { id: 'DEBIT', label: 'Debits Only (-)' }
+                ].map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setStatementTypeFilter(item.id)}
+                    style={{
+                      padding: '7px 14px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      border: statementTypeFilter === item.id ? '1px solid #064E3B' : '1px solid #CBD5E1',
+                      backgroundColor: statementTypeFilter === item.id ? '#064E3B' : '#F8FAFC',
+                      color: statementTypeFilter === item.id ? '#FFFFFF' : '#334155',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Search Filter Box */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1', maxWidth: '320px' }}>
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: '#94A3B8' }} />
+                  <input
+                    type="text"
+                    placeholder="Search narration, ref, or CPIN..."
+                    value={statementSearch}
+                    onChange={(e) => setStatementSearch(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px 8px 32px',
+                      fontSize: '12.5px',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '6px',
+                      outline: 'none',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Action Buttons: Export CSV & Print PDF */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={downloadStatementCsv}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    backgroundColor: '#F8FAFC',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '6px',
+                    padding: '8px 14px',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    color: '#064E3B',
+                    cursor: 'pointer'
+                  }}
+                  title="Download comma-separated values file"
+                >
+                  <FileSpreadsheet size={15} />
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={printStatement}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    backgroundColor: '#064E3B',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '8px 18px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    color: '#FFFFFF',
+                    cursor: 'pointer'
+                  }}
+                  title="Print or save as PDF via browser print"
+                >
+                  <Printer size={15} />
+                  Print / Save PDF
+                </button>
+              </div>
+
+            </div>
+
+            {/* Statement Transactions Table */}
+            <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0', overflow: 'hidden', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', fontWeight: 700 }}>
+                    <th style={{ padding: '12px 16px' }}>Date & Time</th>
+                    <th style={{ padding: '12px 16px' }}>Value Date</th>
+                    <th style={{ padding: '12px 16px' }}>Narration / Particulars</th>
+                    <th style={{ padding: '12px 16px' }}>Ref / UTR / BRN</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Debit (₹)</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Credit (₹)</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Running Balance (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loadingStatement ? (
+                    <tr>
+                      <td colSpan="7" style={{ padding: '36px', textAlign: 'center', color: '#64748B' }}>
+                        Loading account statement records...
+                      </td>
+                    </tr>
+                  ) : (
+                    (statementData?.transactions || dashboardData?.recentTransactions || [])
+                      .filter(t => {
+                        if (!statementSearch.trim()) return true;
+                        const q = statementSearch.toLowerCase();
+                        return (
+                          (t.narration && t.narration.toLowerCase().includes(q)) ||
+                          (t.referenceNumber && t.referenceNumber.toLowerCase().includes(q)) ||
+                          (t.category && t.category.toLowerCase().includes(q))
+                        );
+                      })
+                      .map((t, idx) => {
+                        const isCredit = t.type === 'CREDIT';
+                        return (
+                          <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9', backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA' }}>
+                            <td style={{ padding: '12px 16px', color: '#334155', whiteSpace: 'nowrap' }}>
+                              {t.transactionDate ? new Date(t.transactionDate).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}
+                            </td>
+                            <td style={{ padding: '12px 16px', color: '#64748B', whiteSpace: 'nowrap' }}>
+                              {t.valueDate ? new Date(t.valueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : '—'}
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                                {t.narration}
+                              </div>
+                              {t.category === 'GST_PAYMENT' && (
+                                <span style={{ display: 'inline-block', marginTop: '3px', fontSize: '10.5px', fontWeight: 700, color: '#7C3AED', backgroundColor: '#F3E8FF', padding: '1px 6px', borderRadius: '4px' }}>
+                                  GST Tax Payment
+                                </span>
+                              )}
+                              {t.category === 'INWARD_REMITTANCE' && (
+                                <span style={{ display: 'inline-block', marginTop: '3px', fontSize: '10.5px', fontWeight: 700, color: '#047857', backgroundColor: '#ECFDF5', padding: '1px 6px', borderRadius: '4px' }}>
+                                  Inward Remittance
+                                </span>
+                              )}
+                              {t.category === 'EXPENSE' && (
+                                <span style={{ display: 'inline-block', marginTop: '3px', fontSize: '10.5px', fontWeight: 700, color: '#B45309', backgroundColor: '#FEF3C7', padding: '1px 6px', borderRadius: '4px' }}>
+                                  Infrastructure
+                                </span>
+                              )}
+                              {t.category === 'INTEREST' && (
+                                <span style={{ display: 'inline-block', marginTop: '3px', fontSize: '10.5px', fontWeight: 700, color: '#0284C7', backgroundColor: '#E0F2FE', padding: '1px 6px', borderRadius: '4px' }}>
+                                  Interest Credit
+                                </span>
+                              )}
+                              {t.category === 'OPENING_BALANCE' && (
+                                <span style={{ display: 'inline-block', marginTop: '3px', fontSize: '10.5px', fontWeight: 700, color: '#475569', backgroundColor: '#F1F5F9', padding: '1px 6px', borderRadius: '4px' }}>
+                                  Opening Balance
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: '12px', color: '#475569' }}>
+                              {t.referenceNumber || '—'}
+                            </td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 700, color: '#DC2626' }}>
+                              {!isCredit ? `- ₹ ${formatInr(t.amount)}` : '—'}
+                            </td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 700, color: '#047857' }}>
+                              {isCredit ? `+ ₹ ${formatInr(t.amount)}` : '—'}
+                            </td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
+                              ₹ {formatInr(t.runningBalance)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                  )}
+                  {(!loadingStatement && (statementData?.transactions || dashboardData?.recentTransactions || []).length === 0) && (
+                    <tr>
+                      <td colSpan="7" style={{ padding: '36px', textAlign: 'center', color: '#64748B' }}>
+                        No transactions found matching your criteria.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+
+              {/* Statement Footer Note */}
+              <div style={{ padding: '14px 20px', backgroundColor: '#F8FAFC', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', color: '#64748B' }}>
+                <span>Total records: {(statementData?.transactions || dashboardData?.recentTransactions || []).length} • End of simulated statement</span>
+                <span style={{ fontWeight: 600, color: '#064E3B' }}>Generated by Stepway Trainings Bank Engine</span>
+              </div>
+            </div>
+
+            {/* Disclaimer */}
+            <div style={{ fontSize: '11px', color: '#94A3B8', marginTop: '12px', lineHeight: '1.5' }}>
+              * This is a simulated demo bank account statement generated solely for GST demonstration, filing, and learning workflows. No real monetary transactions or banking liability exist.
+            </div>
+
+          </div>
+        )}
+
+        {/* VIEW C: DASHBOARD TAB */}
+        {bankTab === 'dashboard' && (
           <div>
             
             {/* Active Payment Session Banner */}
@@ -1008,7 +1590,13 @@ export default function StepwayBankApp({ onNavigateHome }) {
                       <td style={{ padding: '14px', fontWeight: 700 }}>₹ {formatInr(currentBalance)}</td>
                       <td style={{ padding: '14px', fontWeight: 700 }}>₹ {formatInr(currentBalance)}</td>
                       <td style={{ padding: '14px' }}>
-                        <span style={{ color: '#047857', fontWeight: 700, cursor: 'pointer' }}>View &rarr;</span>
+                        <span 
+                          onClick={() => setShowMiniStatementModal(true)} 
+                          style={{ color: '#047857', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                          title="Click to view mini statement"
+                        >
+                          View &rarr;
+                        </span>
                       </td>
                     </tr>
                   </tbody>
@@ -1017,54 +1605,131 @@ export default function StepwayBankApp({ onNavigateHome }) {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px' }}>
                 <span style={{ fontSize: '12px', color: '#64748B' }}>Showing 1 sample account</span>
-                <button
-                  type="button"
-                  style={{
-                    backgroundColor: '#064E3B',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '4px',
-                    padding: '8px 18px',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Download sample statement
-                </button>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setBankTab('statement')}
+                    style={{
+                      backgroundColor: '#064E3B',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '4px',
+                      padding: '8px 18px',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <FileText size={14} />
+                    View & Download Statement
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* Two Cards Grid matching Image 2 */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '28px' }}>
               
-              {/* Card 1: Work snapshot */}
+              {/* Card 1: Work snapshot with live statement summary */}
               <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0', padding: '22px' }}>
-                <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#064E3B', margin: '0 0 16px 0' }}>
-                  Work snapshot
-                </h3>
-                <div style={{ padding: '24px 10px', textAlign: 'center' }}>
-                  <div style={{ color: '#0F172A', fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>
-                    No demo transactions initiated
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                  <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#064E3B', margin: 0 }}>
+                    Work snapshot
+                  </h3>
+                  <span style={{ fontSize: '11px', color: '#047857', fontWeight: 700, backgroundColor: '#ECFDF5', padding: '2px 8px', borderRadius: '10px' }}>
+                    Active Account
+                  </span>
+                </div>
+                
+                <div style={{ fontSize: '13px', color: '#334155', lineHeight: '1.8' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F5F9', paddingBottom: '6px' }}>
+                    <span style={{ color: '#64748B' }}>Opening Balance:</span>
+                    <span style={{ fontWeight: 700 }}>₹ {formatInr(statementData?.openingBalance ?? 800000.00)}</span>
                   </div>
-                  <div style={{ color: '#64748B', fontSize: '12px' }}>
-                    Simulated activity will appear here.
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F5F9', padding: '6px 0' }}>
+                    <span style={{ color: '#64748B' }}>Total Inflow (Credits):</span>
+                    <span style={{ fontWeight: 700, color: '#047857' }}>+ ₹ {formatInr(statementData?.totalCredits ?? 354500.00)}</span>
                   </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F5F9', padding: '6px 0' }}>
+                    <span style={{ color: '#64748B' }}>Total Outflow (Debits):</span>
+                    <span style={{ fontWeight: 700, color: '#DC2626' }}>- ₹ {formatInr(statementData?.totalDebits ?? 154500.00)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '6px' }}>
+                    <span style={{ color: '#064E3B', fontWeight: 700 }}>Closing Balance:</span>
+                    <span style={{ fontWeight: 800, color: '#064E3B' }}>₹ {formatInr(currentBalance)}</span>
+                  </div>
+                </div>
+
+                <div 
+                  onClick={() => setBankTab('statement')} 
+                  style={{ color: '#047857', fontWeight: 700, fontSize: '12.5px', marginTop: '14px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                >
+                  View full statement details &rarr;
                 </div>
               </div>
 
-              {/* Card 2: Recent payments */}
+              {/* Card 2: Recent payments populated from real transactions */}
               <div style={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0', padding: '22px' }}>
-                <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#064E3B', margin: '0 0 16px 0' }}>
-                  Recent payments
-                </h3>
-                <div style={{ padding: '24px 10px', textAlign: 'center' }}>
-                  <div style={{ color: '#0F172A', fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>
-                    No simulated payments yet
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                  <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#064E3B', margin: 0 }}>
+                    Recent activity & payments
+                  </h3>
+                  <span style={{ fontSize: '11px', color: '#64748B' }}>
+                    Last 3 entries
+                  </span>
+                </div>
+
+                {((statementData?.transactions || dashboardData?.recentTransactions || []).slice(0, 3)).length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {(statementData?.transactions || dashboardData?.recentTransactions || []).slice(0, 3).map((txn, idx) => (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', backgroundColor: '#F8FAFC', borderRadius: '6px', fontSize: '12.5px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ 
+                            width: '26px', 
+                            height: '26px', 
+                            borderRadius: '50%', 
+                            backgroundColor: txn.type === 'CREDIT' ? '#DCFCE7' : '#FEE2E2',
+                            color: txn.type === 'CREDIT' ? '#15803D' : '#B91C1C',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}>
+                            {txn.type === 'CREDIT' ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 700, color: '#1E293B', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {txn.narration}
+                            </div>
+                            <div style={{ fontSize: '10.5px', color: '#64748B' }}>
+                              {txn.transactionDate ? new Date(txn.transactionDate).toLocaleDateString('en-IN') : 'Recent'} • {txn.referenceNumber}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ fontWeight: 800, color: txn.type === 'CREDIT' ? '#047857' : '#DC2626' }}>
+                          {txn.type === 'CREDIT' ? '+' : '-'} ₹ {formatInr(txn.amount)}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div style={{ color: '#64748B', fontSize: '12px' }}>
-                    Run a demo transfer to populate this activity area.
+                ) : (
+                  <div style={{ padding: '24px 10px', textAlign: 'center' }}>
+                    <div style={{ color: '#0F172A', fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>
+                      No simulated payments yet
+                    </div>
+                    <div style={{ color: '#64748B', fontSize: '12px' }}>
+                      Run a demo transfer to populate this activity area.
+                    </div>
                   </div>
+                )}
+
+                <div 
+                  onClick={() => setBankTab('statement')} 
+                  style={{ color: '#047857', fontWeight: 700, fontSize: '12.5px', marginTop: '14px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                >
+                  View all transactions in statement &rarr;
                 </div>
               </div>
 
@@ -1098,9 +1763,12 @@ export default function StepwayBankApp({ onNavigateHome }) {
                   <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1E293B' }}>Beneficiaries</div>
                 </div>
 
-                <div style={{ textAlign: 'center', cursor: 'pointer', padding: '10px 16px', borderRadius: '6px' }}>
+                <div 
+                  onClick={() => setBankTab('statement')}
+                  style={{ textAlign: 'center', cursor: 'pointer', padding: '10px 16px', borderRadius: '6px', backgroundColor: '#ECFDF5' }}
+                >
                   <FileText size={22} style={{ color: '#047857', margin: '0 auto 6px auto' }} />
-                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1E293B' }}>Statements</div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#064E3B' }}>Statements</div>
                 </div>
 
                 <div style={{ textAlign: 'center', cursor: 'pointer', padding: '10px 16px', borderRadius: '6px' }}>
@@ -1115,6 +1783,127 @@ export default function StepwayBankApp({ onNavigateHome }) {
               Illustrative balances and activity only. Use API-fed records in the working application.
             </div>
 
+          </div>
+        )}
+
+        {/* MINI STATEMENT MODAL */}
+        {showMiniStatementModal && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '20px'
+          }}>
+            <div style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '12px',
+              maxWidth: '680px',
+              width: '100%',
+              padding: '24px 28px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid #E2E8F0', paddingBottom: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <FileText size={18} style={{ color: '#064E3B' }} />
+                  <h3 style={{ fontSize: '17px', fontWeight: 800, color: '#064E3B', margin: 0 }}>
+                    Mini Statement — Account •• 0829
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMiniStatementModal(false)}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', padding: '4px' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div style={{ marginBottom: '14px', fontSize: '12.5px', color: '#64748B', display: 'flex', justifyContent: 'space-between' }}>
+                <span>Showing last 5 transactions</span>
+                <span style={{ fontWeight: 700, color: '#064E3B' }}>Balance: ₹ {formatInr(currentBalance)}</span>
+              </div>
+
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: '6px', overflow: 'hidden', marginBottom: '20px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left' }}>
+                      <th style={{ padding: '8px 12px' }}>Date</th>
+                      <th style={{ padding: '8px 12px' }}>Narration</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right' }}>Amount (₹)</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right' }}>Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(statementData?.transactions || dashboardData?.recentTransactions || []).slice(0, 5).map((t, idx) => (
+                      <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                        <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', color: '#475569' }}>
+                          {t.transactionDate ? new Date(t.transactionDate).toLocaleDateString('en-IN') : '—'}
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <div style={{ fontWeight: 600, color: '#1E293B' }}>{t.narration}</div>
+                          <div style={{ fontSize: '10px', color: '#94A3B8' }}>{t.referenceNumber}</div>
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: t.type === 'CREDIT' ? '#047857' : '#DC2626' }}>
+                          {t.type === 'CREDIT' ? '+' : '-'} ₹ {formatInr(t.amount)}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>
+                          ₹ {formatInr(t.runningBalance)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowMiniStatementModal(false)}
+                  style={{
+                    padding: '8px 16px',
+                    backgroundColor: '#F1F5F9',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '6px',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    color: '#475569',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMiniStatementModal(false);
+                    setBankTab('statement');
+                  }}
+                  style={{
+                    padding: '8px 18px',
+                    backgroundColor: '#064E3B',
+                    border: 'none',
+                    borderRadius: '6px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    color: '#FFFFFF',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <FileText size={14} />
+                  View Full Statement
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

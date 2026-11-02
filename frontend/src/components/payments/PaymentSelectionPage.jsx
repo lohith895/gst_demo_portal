@@ -170,7 +170,17 @@ export default function PaymentSelectionPage({
         setSelectedBank(null); // Reset selected bank
         const list = await api.getPaymentBanks(selectedMethod.methodCode);
         if (isMounted) {
-          setBanks(list || []);
+          const sorted = Array.isArray(list) ? [...list].sort((a, b) => {
+            const aIsStepway = a.bankCode === 'STEPWAY' || a.bankName?.toUpperCase().includes('STEPWAY');
+            const bIsStepway = b.bankCode === 'STEPWAY' || b.bankName?.toUpperCase().includes('STEPWAY');
+            if (aIsStepway && !bIsStepway) return -1;
+            if (!aIsStepway && bIsStepway) return 1;
+            if (selectedMethod.methodCode === 'PREFERRED_BANKS') {
+              return (a.preferredOrder ?? 999) - (b.preferredOrder ?? 999);
+            }
+            return (a.displayOrder ?? 999) - (b.displayOrder ?? 999);
+          }) : [];
+          setBanks(sorted);
         }
       } catch (err) {
         console.error(`Failed to load banks for ${selectedMethod.methodCode}:`, err);

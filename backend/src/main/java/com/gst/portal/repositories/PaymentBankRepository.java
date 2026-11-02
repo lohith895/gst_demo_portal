@@ -14,9 +14,9 @@ public interface PaymentBankRepository extends MongoRepository<PaymentBank, Stri
     
     List<PaymentBank> findByEnabledTrueOrderByDisplayOrderAsc();
 
-    @Query("{ 'enabled': true, 'isPreferred': true }")
+    @Query(value = "{ 'enabled': true, 'isPreferred': true }", sort = "{ 'preferredOrder': 1, 'displayOrder': 1 }")
     List<PaymentBank> findPreferredBanksOrderByPreferredOrderAsc();
 
-    @Query("{ 'enabled': true, 'supportedModes': ?0 }")
+    @Query(value = "{ 'enabled': true, 'supportedModes': ?0 }", sort = "{ 'displayOrder': 1 }")
     List<PaymentBank> findByEnabledTrueAndSupportedModesContaining(String mode);
 }

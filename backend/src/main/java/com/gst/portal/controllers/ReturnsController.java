@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/returns")
@@ -302,6 +303,13 @@ public class ReturnsController {
             @RequestParam(required = false) String period,
             @RequestParam(required = false) String table) {
         return returnsService.getInwardInvoices(gstin, period, table);
+    }
+
+    @GetMapping("/gstr2a/json")
+    public Map<String, Object> getGstr2aJson(
+            @RequestParam(required = false) String gstin,
+            @RequestParam(required = false, defaultValue = "102026") String period) {
+        return returnsService.generateGstr2aJson(gstin, period);
     }
 
     @PostMapping("/ims/{invoiceId}/status")

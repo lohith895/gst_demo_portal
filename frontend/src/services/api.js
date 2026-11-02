@@ -324,6 +324,13 @@ export const api = {
     return res.json();
   },
 
+  getGstr2aJson: async (gstin, period) => {
+    let url = `${API_BASE}/returns/gstr2a/json?gstin=${encodeURIComponent(gstin)}`;
+    if (period) url += `&period=${encodeURIComponent(period)}`;
+    const res = await fetch(url);
+    return res.json();
+  },
+
   updateImsStatus: async (invoiceId, status) => {
     const res = await fetch(`${API_BASE}/returns/ims/${invoiceId}/status?status=${encodeURIComponent(status)}`, {
       method: 'POST',
@@ -527,6 +534,22 @@ export const api = {
     return res.json();
   },
 
+  getDemoBankStatement: async (params = {}) => {
+    const q = new URLSearchParams();
+    if (params.accountNumber) q.append('accountNumber', params.accountNumber);
+    if (params.fromDate) q.append('fromDate', params.fromDate);
+    if (params.toDate) q.append('toDate', params.toDate);
+    if (params.type) q.append('type', params.type);
+
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    const res = await fetch(`${API_BASE}/demo-bank/statement${queryStr}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load account statement');
+    }
+    return res.json();
+  },
+
   authorizeDemoBankTransfer: async (data) => {
     const res = await fetch(`${API_BASE}/demo-bank/transfers/authorize`, {
       method: 'POST',
@@ -556,6 +579,25 @@ export const api = {
   // Services
   searchHsn: async (q = '') => {
     const res = await fetch(`${API_BASE}/services/hsn?q=${encodeURIComponent(q)}`);
+    return res.json();
+  },
+
+  // States & Districts
+  getStates: async () => {
+    const res = await fetch(`${API_BASE}/services/states`);
+    if (!res.ok) throw new Error('Failed to load states');
+    return res.json();
+  },
+
+  getRegistrationUserTypes: async () => {
+    const res = await fetch(`${API_BASE}/services/registration/user-types`);
+    if (!res.ok) throw new Error('Failed to load user types');
+    return res.json();
+  },
+
+  getStateDistricts: async (stateOrCode) => {
+    const res = await fetch(`${API_BASE}/services/states/${encodeURIComponent(stateOrCode)}/districts`);
+    if (!res.ok) throw new Error('Failed to load districts');
     return res.json();
   },
 
@@ -732,3 +774,5 @@ export const api = {
     return res.json();
   },
 };
+
+export default api;

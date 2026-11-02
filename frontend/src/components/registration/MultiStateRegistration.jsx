@@ -1,51 +1,42 @@
-import React, { useState } from 'react';
-import { 
-  Globe, 
-  Mail, 
-  RefreshCw, 
-  Volume2, 
-  CheckCircle2, 
+import React, { useState, useEffect } from 'react';
+import {
+  Globe,
+  Mail,
+  RefreshCw,
+  Volume2,
+  CheckCircle2,
   ArrowLeft,
   X,
   Info
 } from 'lucide-react';
 import { api } from '../../services/api';
-
-const INDIAN_STATES = [
-  { code: '27', name: 'Maharashtra' },
-  { code: '29', name: 'Karnataka' },
-  { code: '24', name: 'Gujarat' },
-  { code: '07', name: 'Delhi' },
-  { code: '33', name: 'Tamil Nadu' },
-  { code: '36', name: 'Telangana' },
-  { code: '09', name: 'Uttar Pradesh' },
-  { code: '19', name: 'West Bengal' },
-  { code: '06', name: 'Haryana' },
-  { code: '08', name: 'Rajasthan' },
-  { code: '28', name: 'Andhra Pradesh' },
-  { code: '23', name: 'Madhya Pradesh' },
-  { code: '03', name: 'Punjab' },
-  { code: '21', name: 'Odisha' },
-  { code: '32', name: 'Kerala' },
-  { code: '10', name: 'Bihar' },
-  { code: '20', name: 'Jharkhand' },
-  { code: '22', name: 'Chhattisgarh' },
-  { code: '05', name: 'Uttarakhand' },
-  { code: '30', name: 'Goa' },
-  { code: '02', name: 'Himachal Pradesh' },
-  { code: '18', name: 'Assam' },
-  { code: '01', name: 'Jammu and Kashmir' },
-  { code: '34', name: 'Puducherry' },
-  { code: '04', name: 'Chandigarh' }
-];
+import INDIAN_STATES_AND_DISTRICTS, { REGISTRATION_USER_TYPES } from '../../data/indianStatesAndDistricts';
 
 export default function MultiStateRegistration({ onRegistrationComplete, onNavigateHome }) {
   const [stepperStep, setStepperStep] = useState(1); // 1: Form, 2: OTP, 3: Completed
   const [regMode, setRegMode] = useState('new'); // 'new' | 'masterTrn'
 
+  // Dynamically loaded states and user types list (starts with static fallback, enriched from API)
+  const [statesList, setStatesList] = useState(INDIAN_STATES_AND_DISTRICTS);
+  const [userTypesList, setUserTypesList] = useState(REGISTRATION_USER_TYPES);
+
+  // Fetch states and user types from API on mount; fall back silently to static data
+  useEffect(() => {
+    api.getStates().then(data => {
+      if (Array.isArray(data) && data.length > 0) {
+        setStatesList(data);
+      }
+    }).catch(() => { /* silently use static fallback */ });
+    api.getRegistrationUserTypes().then(data => {
+      if (Array.isArray(data) && data.length > 0) {
+        setUserTypesList(data);
+      }
+    }).catch(() => { /* silently use static fallback */ });
+  }, []);
+
   // Form Data for New Multi-State Registration (Screenshots 1 & 2)
   const [formData, setFormData] = useState({
-    userType: 'Taxpayer',
+    userType: 'Select',
     selectedStates: ['Maharashtra', 'Karnataka'],
     legalName: '',
     pan: '',
@@ -98,6 +89,9 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
   const validateNewReg = () => {
     const errs = {};
+    if (!formData.userType || formData.userType === 'Select') {
+      errs.userType = 'Please select a taxpayer type';
+    }
     if (!formData.selectedStates || formData.selectedStates.length === 0) {
       errs.state = 'Please select at least one State/UT';
     }
@@ -167,10 +161,10 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
     setLoading(true);
     try {
       const generatedMtrn = "MTRN" + new Date().getFullYear() + Math.floor(100000 + Math.random() * 900000);
-      
+
       // Generate state-specific TRNs for all selected states
       const stateTrns = (regMode === 'new' ? formData.selectedStates : ['Maharashtra', 'Karnataka']).map(st => {
-        const matched = INDIAN_STATES.find(s => s.name === st);
+        const matched = statesList.find(s => s.name === st);
         const code = matched ? matched.code : '27';
         return {
           state: st,
@@ -219,38 +213,15 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
     }
   };
 
-  const autoFillDemoData = () => {
-    if (regMode === 'new') {
-      setFormData({
-        userType: 'Taxpayer',
-        selectedStates: ['Maharashtra', 'Karnataka', 'Gujarat', 'Delhi'],
-        legalName: 'BHARAT LOGISTICS & E-COMMERCE ENTERPRISES LTD',
-        pan: 'AABCB9876K',
-        email: 'gst.compliance@bharatlogistics.in',
-        mobile: '9820123456'
-      });
-      setNewRegCaptcha(prev => ({ ...prev, input: prev.code }));
-      setFormErrors({});
-    } else {
-      setMasterTrnData({
-        masterTrn: 'MTRN2026849201',
-        email: 'gst.compliance@bharatlogistics.in',
-        captchaInput: masterTrnData.captchaCode,
-        captchaCode: masterTrnData.captchaCode
-      });
-      setFormErrors({});
-    }
-  };
-
   return (
     <div style={{ background: '#F8FAFE', minHeight: '85vh', fontFamily: 'Helvetica, Arial, sans-serif' }}>
-      
+
       {/* Breadcrumb & Language Bar matching Screenshots */}
       <div style={{ background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', padding: '10px 0', fontSize: '13px' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <span 
-              onClick={onNavigateHome} 
+            <span
+              onClick={onNavigateHome}
               style={{ color: '#2C4E86', cursor: 'pointer', fontWeight: 500 }}
             >
               Home
@@ -267,12 +238,12 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
       </div>
 
       <div className="container" style={{ padding: '30px 15px 50px 15px' }}>
-        
+
         {/* Step Indicator (Visible in New Registration flow matching Screenshot 1 & 4) */}
         {stepperStep <= 2 && (
           <div style={{ maxWidth: '420px', margin: '0 auto 30px auto', textAlign: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              
+
               {/* Step 1 Node */}
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '130px' }}>
                 <div style={{
@@ -352,7 +323,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
             padding: '30px 40px',
             boxShadow: '0 1px 4px rgba(0,0,0,0.03)'
           }}>
-            
+
             {/* Title & Mandatory indicator matching Screenshot 1 */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
               <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#2D2D2D', margin: 0 }}>
@@ -363,33 +334,13 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
               </div>
             </div>
 
-            {/* Quick Demo Pre-fill Toolbar */}
-            <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'flex-end' }}>
-              <button 
-                type="button"
-                onClick={autoFillDemoData} 
-                style={{
-                  background: '#EFF6FF',
-                  border: '1px solid #BFDBFE',
-                  color: '#1D4ED8',
-                  padding: '3px 10px',
-                  borderRadius: '4px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                {regMode === 'new' ? '⚡ Auto-fill Sample Multi-State Data' : '⚡ Auto-fill Sample Master TRN'}
-              </button>
-            </div>
-
             {/* Radio Selection: New Registration vs Master TRN matching Screenshots */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '24px', marginBottom: '26px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: '#2D2D2D', fontWeight: 500 }}>
-                <input 
-                  type="radio" 
-                  name="msrType" 
-                  checked={regMode === 'new'} 
+                <input
+                  type="radio"
+                  name="msrType"
+                  checked={regMode === 'new'}
                   onChange={() => { setRegMode('new'); setFormErrors({}); }}
                   style={{ width: '16px', height: '16px', accentColor: '#16A34A', cursor: 'pointer' }}
                 />
@@ -409,10 +360,10 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                 borderRadius: '3px',
                 padding: '2px 8px'
               }}>
-                <input 
-                  type="radio" 
-                  name="msrType" 
-                  checked={regMode === 'masterTrn'} 
+                <input
+                  type="radio"
+                  name="msrType"
+                  checked={regMode === 'masterTrn'}
                   onChange={() => { setRegMode('masterTrn'); setFormErrors({}); }}
                   style={{ width: '16px', height: '16px', accentColor: '#16A34A', cursor: 'pointer' }}
                 />
@@ -425,40 +376,43 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
             {/* ============================================================== */}
             {regMode === 'new' && (
               <form onSubmit={handleProceed}>
-                
-                {/* Field 1: I am a• (Disabled Text Box matching Screenshot 1) */}
+
+                {/* Field 1: I am a• ℹ */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-user-type" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     I am a<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                    <Info size={14} color="#2D2D2D" style={{ marginLeft: '4px', verticalAlign: 'middle', cursor: 'help' }} title="Select category of taxpayer" />
                   </label>
-                  <input 
-                    type="text" 
-                    value="Taxpayer" 
-                    readOnly
-                    disabled
+                  <select
+                    id="msr-user-type"
+                    value={formData.userType}
+                    onChange={(e) => setFormData({ ...formData, userType: e.target.value })}
                     style={{
                       width: '100%',
                       padding: '9px 12px',
                       fontSize: '14px',
-                      border: '1px solid #CBD5E1',
+                      border: formErrors.userType ? '1px solid #DC2626' : '1px solid #CBD5E1',
                       borderRadius: '3px',
-                      background: '#ECEEF1',
-                      color: '#4B5563',
-                      cursor: 'not-allowed',
+                      background: '#FFFFFF',
+                      color: '#2D2D2D',
                       boxSizing: 'border-box'
                     }}
-                  />
-                  <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Info size={11} color="#64748B" /> Multi-State Registration is only enabled for Normal Taxpayers
-                  </div>
+                  >
+                    <option value="Select">Select</option>
+                    {userTypesList.map(ut => (
+                      <option key={ut} value={ut}>{ut}</option>
+                    ))}
+                  </select>
+                  {formErrors.userType && <span style={{ color: '#DC2626', fontSize: '11px', marginTop: '2px', display: 'block' }}>{formErrors.userType}</span>}
                 </div>
 
                 {/* Field 2: State/UT• (Multi-select dropdown matching Screenshot 1) */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-state" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     State/UT<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
-                  <select 
+                  <select
+                    id="msr-state"
                     onChange={handleAddState}
                     defaultValue="Select"
                     style={{
@@ -473,16 +427,18 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                     }}
                   >
                     <option value="Select">Select</option>
-                    {INDIAN_STATES.map(s => (
-                      <option key={s.code} value={s.name}>{s.name} ({s.code})</option>
-                    ))}
+                    {
+                      statesList.map(s => (
+                        <option key={s.code} value={s.name}>{s.name}, ({s.code})</option>
+                      ))
+                    }
                   </select>
 
                   {/* Selected States Pills */}
                   {formData.selectedStates.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
                       {formData.selectedStates.map(st => (
-                        <span 
+                        <span
                           key={st}
                           style={{
                             background: '#EFF6FF',
@@ -498,10 +454,10 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                           }}
                         >
                           {st}
-                          <X 
-                            size={12} 
-                            onClick={() => handleRemoveState(st)} 
-                            style={{ cursor: 'pointer', color: '#1E40AF' }} 
+                          <X
+                            size={12}
+                            onClick={() => handleRemoveState(st)}
+                            style={{ cursor: 'pointer', color: '#1E40AF' }}
                             title="Remove State"
                           />
                         </span>
@@ -517,11 +473,12 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 3: Legal Name of the Business (As mentioned in PAN) • */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-legal-name" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Legal Name of the Business <span style={{ color: '#2C4E86' }}>(As mentioned in PAN)</span><span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
-                  <input 
-                    type="text" 
+                  <input
+                    id="msr-legal-name"
+                    type="text"
                     placeholder="Enter Legal Name of Business"
                     value={formData.legalName}
                     onChange={(e) => setFormData({ ...formData, legalName: e.target.value })}
@@ -542,11 +499,12 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 4: Permanent Account Number (PAN)• */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-pan" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Permanent Account Number (PAN)<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
-                  <input 
-                    type="text" 
+                  <input
+                    id="msr-pan"
+                    type="text"
                     placeholder="Enter Permanent Account Number (PAN)"
                     maxLength={10}
                     value={formData.pan}
@@ -561,7 +519,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                       boxSizing: 'border-box'
                     }}
                   />
-                  
+
                   {/* PAN Subtext matching Screenshot 2 */}
                   <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <Info size={11} color="#64748B" /> If you don't have PAN, Click <a href="https://www.onlineservices.nsdl.com/paam/endUserRegisterContact.html" target="_blank" rel="noreferrer" style={{ color: '#2563EB', textDecoration: 'none' }}>here</a> to apply
@@ -574,7 +532,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 5: Email Address• */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-email" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Email Address<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
                   <div style={{ display: 'flex' }}>
@@ -592,8 +550,9 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                     }}>
                       <Mail size={16} />
                     </div>
-                    <input 
-                      type="email" 
+                    <input
+                      id="msr-email"
+                      type="email"
                       placeholder="Enter Email Address"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -616,7 +575,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 6: Mobile Number• */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-mobile" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Mobile Number<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
                   <div style={{ display: 'flex' }}>
@@ -636,8 +595,9 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                     }}>
                       +91
                     </div>
-                    <input 
-                      type="tel" 
+                    <input
+                      id="msr-mobile"
+                      type="tel"
                       placeholder="Enter Mobile Number"
                       maxLength={10}
                       value={formData.mobile}
@@ -661,11 +621,12 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 7: Type the characters you see in the image below• */}
                 <div style={{ marginBottom: '14px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-captcha" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Type the characters you see in the image below<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
-                  <input 
-                    type="text" 
+                  <input
+                    id="msr-captcha"
+                    type="text"
                     placeholder="Enter characters as displayed in the CAPTCHA image"
                     value={newRegCaptcha.input}
                     onChange={(e) => setNewRegCaptcha({ ...newRegCaptcha, input: e.target.value })}
@@ -687,7 +648,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                     <svg width="100%" height="100%" viewBox="0 0 170 48" style={{ display: 'block' }}>
                       <defs>
                         <pattern id="msrCaptchaGrid" width="6" height="6" patternUnits="userSpaceOnUse">
-                          <path d="M 6 0 L 0 0 0 6" fill="none" stroke="#6B7280" strokeWidth="0.6"/>
+                          <path d="M 6 0 L 0 0 0 6" fill="none" stroke="#6B7280" strokeWidth="0.6" />
                         </pattern>
                       </defs>
                       <rect width="100%" height="100%" fill="#E5E7EB" />
@@ -701,18 +662,18 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', width: '38px', border: '1px solid #718096', background: '#FFFFFF' }}>
-                    <button 
-                      type="button" 
-                      onClick={() => playAudioCaptcha(newRegCaptcha.code)} 
-                      title="Audio CAPTCHA" 
+                    <button
+                      type="button"
+                      onClick={() => playAudioCaptcha(newRegCaptcha.code)}
+                      title="Audio CAPTCHA"
                       style={{ flex: 1, border: 'none', borderBottom: '1px solid #718096', background: '#FFFFFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
                       <Volume2 size={15} color="#1E293B" />
                     </button>
-                    <button 
-                      type="button" 
-                      onClick={() => refreshCaptcha('new')} 
-                      title="Refresh CAPTCHA" 
+                    <button
+                      type="button"
+                      onClick={() => refreshCaptcha('new')}
+                      title="Refresh CAPTCHA"
                       style={{ flex: 1, border: 'none', background: '#FFFFFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
                       <RefreshCw size={13} color="#1E293B" />
@@ -729,7 +690,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                 </div>
 
                 {/* PROCEED Button */}
-                <button 
+                <button
                   type="submit"
                   style={{
                     width: '100%',
@@ -757,14 +718,15 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
             {/* ============================================================== */}
             {regMode === 'masterTrn' && (
               <form onSubmit={handleProceed}>
-                
+
                 {/* Field 1: Master Temporary Reference Number (Master TRN)• */}
                 <div style={{ marginBottom: '20px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-master-trn" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Master Temporary Reference Number (Master TRN)<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
-                  <input 
-                    type="text" 
+                  <input
+                    id="msr-master-trn"
+                    type="text"
                     placeholder="Enter Master Temporary Reference Number (Master TRN)"
                     value={masterTrnData.masterTrn}
                     onChange={(e) => setMasterTrnData({ ...masterTrnData, masterTrn: e.target.value.toUpperCase() })}
@@ -782,11 +744,12 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 2: Email Address• */}
                 <div style={{ marginBottom: '20px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-master-email" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Email Address<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
-                  <input 
-                    type="email" 
+                  <input
+                    id="msr-master-email"
+                    type="email"
                     placeholder="Enter Email Address"
                     value={masterTrnData.email}
                     onChange={(e) => setMasterTrnData({ ...masterTrnData, email: e.target.value })}
@@ -804,11 +767,12 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 3: Type the characters you see in the image below• */}
                 <div style={{ marginBottom: '14px' }}>
-                  <label style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
+                  <label htmlFor="msr-master-captcha" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
                     Type the characters you see in the image below<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                   </label>
-                  <input 
-                    type="text" 
+                  <input
+                    id="msr-master-captcha"
+                    type="text"
                     placeholder="Enter characters as displayed in the CAPTCHA image"
                     value={masterTrnData.captchaInput}
                     onChange={(e) => setMasterTrnData({ ...masterTrnData, captchaInput: e.target.value })}
@@ -830,7 +794,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                     <svg width="100%" height="100%" viewBox="0 0 170 48" style={{ display: 'block' }}>
                       <defs>
                         <pattern id="mtrnCaptchaGrid" width="6" height="6" patternUnits="userSpaceOnUse">
-                          <path d="M 6 0 L 0 0 0 6" fill="none" stroke="#6B7280" strokeWidth="0.6"/>
+                          <path d="M 6 0 L 0 0 0 6" fill="none" stroke="#6B7280" strokeWidth="0.6" />
                         </pattern>
                       </defs>
                       <rect width="100%" height="100%" fill="#E5E7EB" />
@@ -844,18 +808,18 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', width: '38px', border: '1px solid #718096', background: '#FFFFFF' }}>
-                    <button 
-                      type="button" 
-                      onClick={() => playAudioCaptcha(masterTrnData.captchaCode)} 
-                      title="Audio CAPTCHA" 
+                    <button
+                      type="button"
+                      onClick={() => playAudioCaptcha(masterTrnData.captchaCode)}
+                      title="Audio CAPTCHA"
                       style={{ flex: 1, border: 'none', borderBottom: '1px solid #718096', background: '#FFFFFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
                       <Volume2 size={15} color="#1E293B" />
                     </button>
-                    <button 
-                      type="button" 
-                      onClick={() => refreshCaptcha('mtrn')} 
-                      title="Refresh CAPTCHA" 
+                    <button
+                      type="button"
+                      onClick={() => refreshCaptcha('mtrn')}
+                      title="Refresh CAPTCHA"
                       style={{ flex: 1, border: 'none', background: '#FFFFFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
                       <RefreshCw size={13} color="#1E293B" />
@@ -864,7 +828,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                 </div>
 
                 {/* PROCEED Button */}
-                <button 
+                <button
                   type="submit"
                   style={{
                     width: '100%',
@@ -909,14 +873,15 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
             </p>
 
             <form onSubmit={handleOtpSubmit}>
-              
+
               {/* Mobile OTP */}
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '13px', color: '#2D2D2D', fontWeight: 600, marginBottom: '6px' }}>
+                <label htmlFor="msr-mobile-otp" style={{ display: 'block', fontSize: '13px', color: '#2D2D2D', fontWeight: 600, marginBottom: '6px' }}>
                   Mobile OTP <span style={{ color: '#E02020' }}>*</span>
                 </label>
-                <input 
-                  type="text" 
+                <input
+                  id="msr-mobile-otp"
+                  type="text"
                   placeholder="Enter 6-digit Mobile OTP"
                   maxLength={6}
                   value={otpData.mobileOtp}
@@ -938,11 +903,12 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
               {/* Email OTP */}
               <div style={{ marginBottom: '26px' }}>
-                <label style={{ display: 'block', fontSize: '13px', color: '#2D2D2D', fontWeight: 600, marginBottom: '6px' }}>
+                <label htmlFor="msr-email-otp" style={{ display: 'block', fontSize: '13px', color: '#2D2D2D', fontWeight: 600, marginBottom: '6px' }}>
                   Email OTP <span style={{ color: '#E02020' }}>*</span>
                 </label>
-                <input 
-                  type="text" 
+                <input
+                  id="msr-email-otp"
+                  type="text"
                   placeholder="Enter 6-digit Email OTP"
                   maxLength={6}
                   value={otpData.emailOtp}
@@ -967,8 +933,8 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                 <span style={{ fontSize: '12px', color: '#64748B' }}>
                   For testing: Enter any 6 digits or auto-fill:
                 </span>
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => setOtpData({ mobileOtp: '123456', emailOtp: '654321' })}
                   style={{
                     background: '#FFFFFF',
@@ -986,7 +952,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
               </div>
 
               <div style={{ display: 'flex', gap: '14px' }}>
-                <button 
+                <button
                   type="button"
                   onClick={() => setStepperStep(1)}
                   style={{
@@ -1006,7 +972,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                   <ArrowLeft size={14} /> Back
                 </button>
 
-                <button 
+                <button
                   type="submit"
                   disabled={loading}
                   style={{
@@ -1111,7 +1077,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
             </div>
 
             <div style={{ display: 'flex', gap: '14px', justifyContent: 'center' }}>
-              <button 
+              <button
                 onClick={onNavigateHome}
                 style={{
                   background: '#FFFFFF',
@@ -1127,7 +1093,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                 Go to Home
               </button>
 
-              <button 
+              <button
                 onClick={() => {
                   alert(`Master TRN Application Saved! Individual Part-B registrations for all ${generatedMasterResult.stateTrns.length} states can now be completed.`);
                   onNavigateHome();

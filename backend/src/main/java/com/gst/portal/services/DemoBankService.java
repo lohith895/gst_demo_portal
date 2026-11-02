@@ -33,6 +33,7 @@ public class DemoBankService implements CommandLineRunner {
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final PaymentAuditLogRepository paymentAuditLogRepository;
     private final PaymentService paymentService;
+    private final DemoBankTransactionRepository transactionRepository;
     private final Random random = new Random();
 
     @Override
@@ -41,6 +42,7 @@ public class DemoBankService implements CommandLineRunner {
         initDemoBankUser();
         initDemoBankAccount();
         initDemoBankBeneficiaries();
+        initDemoBankTransactions();
         ensureStepwayInPaymentBanks();
     }
 
@@ -101,19 +103,24 @@ public class DemoBankService implements CommandLineRunner {
         String username = System.getenv("DEMO_BANK_USERNAME");
         if (username == null || username.isBlank()) username = "demouser";
 
-        if (accountRepository.findByAccountNumber("STB-00829").isEmpty()) {
+        final String finalUsername = username;
+        accountRepository.findByAccountNumber("STB-00829").ifPresentOrElse(acc -> {
+            acc.setBalance(1000000.00); // 10,00,000 INR
+            accountRepository.save(acc);
+            log.info("Updated demo bank account STB-00829 balance to ₹10,00,000.00.");
+        }, () -> {
             accountRepository.save(DemoBankAccount.builder()
                     .accountNumber("STB-00829")
                     .accountEnding("0829")
                     .accountDescription("STEPWAY TRAININGS • DEMO ACCOUNT")
                     .productType("CA — DEMO CURRENT")
-                    .username(username)
-                    .balance(50000.00) // Initial simulated balance
+                    .username(finalUsername)
+                    .balance(1000000.00) // Initial simulated balance: 10,00,000 INR
                     .currency("INR")
                     .active(true)
                     .build());
-            log.info("Initialized demo bank account STB-00829.");
-        }
+            log.info("Initialized demo bank account STB-00829 with ₹10,00,000.00.");
+        });
     }
 
     private void initDemoBankBeneficiaries() {
@@ -140,22 +147,90 @@ public class DemoBankService implements CommandLineRunner {
         }
     }
 
+    private void initDemoBankTransactions() {
+        if (transactionRepository.count() == 0) {
+            String username = System.getenv("DEMO_BANK_USERNAME");
+            if (username == null || username.isBlank()) username = "demouser";
+
+            LocalDateTime baseTime = LocalDateTime.now().minusDays(28);
+
+            transactionRepository.saveAll(List.of(
+                    DemoBankTransaction.builder()
+                            .accountNumber("STB-00829")
+                            .username(username)
+                            .transactionDate(baseTime)
+                            .valueDate(baseTime)
+                            .narration("Opening Balance / Capital Allocation")
+                            .referenceNumber("STB-CAP-20261001")
+                            .type("CREDIT")
+                            .amount(800000.00)
+                            .runningBalance(800000.00)
+                            .category("OPENING_BALANCE")
+                            .status("SUCCESS")
+                            .remarks("Initial demo account capital allocation")
+                            .build(),
+                    DemoBankTransaction.builder()
+                            .accountNumber("STB-00829")
+                            .username(username)
+                            .transactionDate(baseTime.plusDays(9).withHour(14).withMinute(30))
+                            .valueDate(baseTime.plusDays(9).withHour(14).withMinute(30))
+                            .narration("Inward NEFT - Enterprise Client Invoice Settlement")
+                            .referenceNumber("NEFT-CMS-9840291")
+                            .type("CREDIT")
+                            .amount(350000.00)
+                            .runningBalance(1150000.00)
+                            .category("INWARD_REMITTANCE")
+                            .status("SUCCESS")
+                            .remarks("Payment for Technical Training Services")
+                            .build(),
+                    DemoBankTransaction.builder()
+                            .accountNumber("STB-00829")
+                            .username(username)
+                            .transactionDate(baseTime.plusDays(17).withHour(11).withMinute(15))
+                            .valueDate(baseTime.plusDays(17).withHour(11).withMinute(15))
+                            .narration("IMPS Outward - Cloud Infrastructure & Server Hosting")
+                            .referenceNumber("IMPS-EXP-4401923")
+                            .type("DEBIT")
+                            .amount(154500.00)
+                            .runningBalance(995500.00)
+                            .category("EXPENSE")
+                            .status("SUCCESS")
+                            .remarks("Annual server cluster subscription renewal")
+                            .build(),
+                    DemoBankTransaction.builder()
+                            .accountNumber("STB-00829")
+                            .username(username)
+                            .transactionDate(baseTime.plusDays(24).withHour(18).withMinute(0))
+                            .valueDate(baseTime.plusDays(24).withHour(18).withMinute(0))
+                            .narration("Current Account Quarterly Interest Credit")
+                            .referenceNumber("INT-CR-2026Q3")
+                            .type("CREDIT")
+                            .amount(4500.00)
+                            .runningBalance(1000000.00)
+                            .category("INTEREST")
+                            .status("SUCCESS")
+                            .remarks("Automated interest credit by Stepway Trainings Bank")
+                            .build()
+            ));
+            log.info("Initialized demo bank historical transactions for STB-00829 totaling ₹10,00,000.00.");
+        }
+    }
+
     public void ensureStepwayInPaymentBanks() {
         Optional<PaymentBank> existing = paymentBankRepository.findByBankCode("STEPWAY");
-        if (existing.isEmpty()) {
-            paymentBankRepository.save(PaymentBank.builder()
-                    .bankCode("STEPWAY")
-                    .bankName("STEPWAY TRAININGS BANK")
-                    .supportedModes(List.of("NET_BANKING", "PREFERRED_BANKS"))
-                    .isPreferred(false)
-                    .preferredOrder(null)
-                    .displayOrder(0) // Shown first in Net Banking!
-                    .enabled(true)
-                    .gatewayIdentifier("STEPWAY_DEMO")
-                    .transactionCharges("NIL (Training Environment)")
-                    .build());
-            log.info("Registered STEPWAY TRAININGS BANK into payment_banks.");
-        }
+        PaymentBank bank = existing.orElseGet(() -> PaymentBank.builder().bankCode("STEPWAY").build());
+
+        bank.setBankName("STEPWAY TRAININGS BANK");
+        bank.setSupportedModes(List.of("PREFERRED_BANKS", "NET_BANKING", "CARDS", "UPI"));
+        bank.setPreferred(true);
+        bank.setPreferredOrder(0); // Displayed FIRST in Preferred Banks (Image 1)
+        bank.setDisplayOrder(0);   // Displayed FIRST in Net Banking, Credit/Debit Card, and BHIM UPI
+        bank.setEnabled(true);
+        bank.setGatewayIdentifier("STEPWAY_DEMO");
+        bank.setTransactionCharges("NIL (Training Environment)");
+
+        paymentBankRepository.save(bank);
+        log.info("Configured STEPWAY TRAININGS BANK as first preferred and first option across all payment modes.");
     }
 
     @Data
@@ -352,6 +427,7 @@ public class DemoBankService implements CommandLineRunner {
         private Map<String, Object> accountSummaryCards;
         private SessionResponse activePaymentSession;
         private List<DemoBankBeneficiary> beneficiaries;
+        private List<DemoBankTransaction> recentTransactions;
     }
 
     public DashboardResponse getDashboard(String sessionId) {
@@ -365,7 +441,7 @@ public class DemoBankService implements CommandLineRunner {
                                 .accountEnding("0829")
                                 .accountDescription("STEPWAY TRAININGS • DEMO ACCOUNT")
                                 .productType("CA — DEMO CURRENT")
-                                .balance(50000.00)
+                                .balance(1000000.00)
                                 .currency("INR")
                                 .active(true)
                                 .build()));
@@ -380,6 +456,10 @@ public class DemoBankService implements CommandLineRunner {
         }
 
         List<DemoBankBeneficiary> beneficiaries = beneficiaryRepository.findByStatusOrderByDisplayOrderAsc("Active");
+        List<DemoBankTransaction> recent = transactionRepository.findTop10ByAccountNumberOrderByTransactionDateDesc(account.getAccountNumber());
+        if (recent.isEmpty()) {
+            recent = transactionRepository.findByUsernameOrderByTransactionDateDesc(username);
+        }
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("currentSavings", Map.of("title", "Current & Savings", "subtitle", "1 sample account", "balance", account.getBalance()));
@@ -395,6 +475,7 @@ public class DemoBankService implements CommandLineRunner {
                 .accountSummaryCards(summary)
                 .activePaymentSession(activeSession)
                 .beneficiaries(beneficiaries)
+                .recentTransactions(recent)
                 .build();
     }
 
@@ -463,11 +544,14 @@ public class DemoBankService implements CommandLineRunner {
         LocalDateTime now = LocalDateTime.now();
 
         // 1. Deduct simulated balance from DemoBankAccount
+        final double[] updatedBalanceHolder = new double[]{1000000.00};
         String username = session.getAuthenticatedUser() != null ? session.getAuthenticatedUser() : "demouser";
         accountRepository.findFirstByUsernameAndActiveTrue(username).ifPresent(acc -> {
             if (acc.getBalance() != null) {
-                acc.setBalance(Math.max(0.0, Math.round((acc.getBalance() - session.getAmount()) * 100.0) / 100.0));
+                double newBal = Math.max(0.0, Math.round((acc.getBalance() - session.getAmount()) * 100.0) / 100.0);
+                acc.setBalance(newBal);
                 accountRepository.save(acc);
+                updatedBalanceHolder[0] = newBal;
             }
         });
 
@@ -482,6 +566,22 @@ public class DemoBankService implements CommandLineRunner {
         challan.setBankName("Stepway Trainings Bank");
         challan.setPaymentMode("NET_BANKING");
         challanRepository.save(challan);
+
+        // 2b. Record simulated debit transaction in statement
+        transactionRepository.save(DemoBankTransaction.builder()
+                .accountNumber("STB-00829")
+                .username(username)
+                .transactionDate(now)
+                .valueDate(now)
+                .narration("GST Challan Tax Payment - CPIN " + challan.getCpin())
+                .referenceNumber(brn)
+                .type("DEBIT")
+                .amount(challan.getTotalAmount())
+                .runningBalance(updatedBalanceHolder[0])
+                .category("GST_PAYMENT")
+                .status("SUCCESS")
+                .remarks("GSTR-3B Tax Settlement via Stepway Trainings Net Banking")
+                .build());
 
         // 3. Credit Electronic Cash Ledger
         paymentService.creditCashLedger(challan);
@@ -579,4 +679,98 @@ public class DemoBankService implements CommandLineRunner {
                 .message(isPaid ? "Payment and filing verified authoritatively from database" : "Payment not yet completed")
                 .build();
     }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AccountStatementResponse {
+        private DemoBankAccount account;
+        private String accountNumber;
+        private String accountName;
+        private String branch;
+        private String ifsc;
+        private String currency;
+        private Double openingBalance;
+        private Double closingBalance;
+        private Double totalCredits;
+        private Double totalDebits;
+        private Integer transactionCount;
+        private List<DemoBankTransaction> transactions;
+    }
+
+    public AccountStatementResponse getAccountStatement(String accountNumber, String fromDate, String toDate, String type) {
+        String accNum = (accountNumber != null && !accountNumber.isBlank()) ? accountNumber.trim() : "STB-00829";
+        DemoBankAccount account = accountRepository.findByAccountNumber(accNum)
+                .orElseGet(() -> accountRepository.findFirstByUsernameAndActiveTrue("demouser")
+                        .orElse(DemoBankAccount.builder()
+                                .accountNumber("STB-00829")
+                                .accountEnding("0829")
+                                .accountDescription("STEPWAY TRAININGS • DEMO ACCOUNT")
+                                .productType("CA — DEMO CURRENT")
+                                .balance(1000000.00)
+                                .currency("INR")
+                                .active(true)
+                                .build()));
+
+        List<DemoBankTransaction> allTxns = transactionRepository.findByAccountNumberOrderByTransactionDateDesc(account.getAccountNumber());
+
+        List<DemoBankTransaction> filtered = new ArrayList<>();
+        double totalCredits = 0.0;
+        double totalDebits = 0.0;
+
+        for (DemoBankTransaction t : allTxns) {
+            boolean matchesType = true;
+            if (type != null && !type.isBlank() && !"ALL".equalsIgnoreCase(type)) {
+                matchesType = type.equalsIgnoreCase(t.getType());
+            }
+
+            boolean matchesDate = true;
+            if (fromDate != null && !fromDate.isBlank() && t.getTransactionDate() != null) {
+                try {
+                    LocalDateTime from = LocalDateTime.parse(fromDate + "T00:00:00");
+                    if (t.getTransactionDate().isBefore(from)) matchesDate = false;
+                } catch (Exception ignored) {}
+            }
+            if (toDate != null && !toDate.isBlank() && t.getTransactionDate() != null) {
+                try {
+                    LocalDateTime to = LocalDateTime.parse(toDate + "T23:59:59");
+                    if (t.getTransactionDate().isAfter(to)) matchesDate = false;
+                } catch (Exception ignored) {}
+            }
+
+            if (matchesType && matchesDate) {
+                filtered.add(t);
+            }
+
+            if ("CREDIT".equalsIgnoreCase(t.getType())) {
+                totalCredits += (t.getAmount() != null ? t.getAmount() : 0.0);
+            } else if ("DEBIT".equalsIgnoreCase(t.getType())) {
+                totalDebits += (t.getAmount() != null ? t.getAmount() : 0.0);
+            }
+        }
+
+        totalCredits = Math.round(totalCredits * 100.0) / 100.0;
+        totalDebits = Math.round(totalDebits * 100.0) / 100.0;
+
+        double closing = account.getBalance() != null ? account.getBalance() : 1000000.00;
+        double opening = Math.round((closing + totalDebits - totalCredits) * 100.0) / 100.0;
+        if (opening <= 0) opening = 800000.00;
+
+        return AccountStatementResponse.builder()
+                .account(account)
+                .accountNumber(account.getAccountNumber())
+                .accountName(account.getAccountDescription())
+                .branch("Cyber City Corporate Branch, Hyderabad")
+                .ifsc("STBW0000829")
+                .currency("INR")
+                .openingBalance(opening)
+                .closingBalance(closing)
+                .totalCredits(totalCredits)
+                .totalDebits(totalDebits)
+                .transactionCount(filtered.size())
+                .transactions(filtered)
+                .build();
+    }
 }
+

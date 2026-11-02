@@ -3,10 +3,12 @@ package com.gst.portal.controllers;
 import com.gst.portal.models.ApplicationRecord;
 import com.gst.portal.models.HsnCode;
 import com.gst.portal.models.Notice;
+import com.gst.portal.models.StateDistrictData;
 import com.gst.portal.repositories.ApplicationRecordRepository;
 import com.gst.portal.repositories.HsnCodeRepository;
 import com.gst.portal.repositories.NoticeRepository;
 import com.gst.portal.repositories.ReturnFilingRepository;
+import com.gst.portal.repositories.StateDistrictDataRepository;
 import com.gst.portal.repositories.TaxpayerRepository;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +34,41 @@ public class PublicServicesController {
     private final TaxpayerRepository taxpayerRepository;
     private final ReturnFilingRepository returnFilingRepository;
     private final ApplicationRecordRepository applicationRecordRepository;
+    private final StateDistrictDataRepository stateDistrictDataRepository;
     private final Random random = new Random();
+
+    @GetMapping("/states")
+    public List<StateDistrictData> getAllStates() {
+        return stateDistrictDataRepository.findAllByOrderByNameAsc();
+    }
+
+    @GetMapping("/registration/user-types")
+    public List<String> getRegistrationUserTypes() {
+        return List.of(
+                "Taxpayer",
+                "Tax Deductor",
+                "Tax Collector (e-Commerce)",
+                "GST Practitioner",
+                "Non Resident Taxable Person",
+                "United Nation Body",
+                "Consulate or Embassy of Foreign Country",
+                "Other Notified Person",
+                "Non-Resident Online Services Provider and/or Non-Resident Online Money Gaming Supplier");
+    }
+
+    @GetMapping("/states/{stateOrCode}/districts")
+
+    public ResponseEntity<?> getStateDistricts(@PathVariable String stateOrCode) {
+        String clean = stateOrCode.trim();
+        var opt = stateDistrictDataRepository.findByCode(clean);
+        if (opt.isEmpty()) {
+            opt = stateDistrictDataRepository.findByNameIgnoreCase(clean);
+        }
+        if (opt.isPresent()) {
+            return ResponseEntity.ok(opt.get().getDistricts());
+        }
+        return ResponseEntity.notFound().build();
+    }
 
     @GetMapping("/hsn")
     public List<HsnCode> searchHsn(@RequestParam(required = false, defaultValue = "") String q) {
@@ -132,14 +169,22 @@ public class PublicServicesController {
 
     @PostMapping("/registration/trn")
     public Map<String, Object> generateTrn(@RequestBody TrnRequest request) {
-        String trn = "26" + String.format("%013d", Math.abs(random.nextLong() % 10000000000000L));
+        String stateCode = (request != null && request.getStateCode() != null && !request.getStateCode().isBlank())
+                ? request.getStateCode()
+                : "27";
+        int year = LocalDate.now().getYear() % 100;
+        long randPart = Math.abs(random.nextLong() % 900000L) + 100000L;
+        String trn = stateCode + String.format("%02d", year) + "00" + randPart + "TRN";
+        LocalDate validTill = LocalDate.now().plusDays(15);
+        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         return Map.of(
                 "trn", trn,
                 "createdDate", LocalDate.now(),
-                "validTill", LocalDate.now().plusDays(15),
+                "validTill", validTill,
+                "validTillFormatted", validTill.format(dtf),
                 "status", "GENERATED",
-                "message", "Temporary Reference Number (TRN) generated successfully. Proceed to Part B of Form GST REG-01."
-        );
+                "message",
+                "Temporary Reference Number (TRN) generated successfully. Proceed to Part B of Form GST REG-01.");
     }
 
     @GetMapping("/applications/track")
@@ -163,7 +208,8 @@ public class PublicServicesController {
         }
 
         if (fromDate != null && toDate != null) {
-            List<ApplicationRecord> records = applicationRecordRepository.findBySubmissionDateBetweenOrderBySubmissionDateDesc(fromDate, toDate);
+            List<ApplicationRecord> records = applicationRecordRepository
+                    .findBySubmissionDateBetweenOrderBySubmissionDateDesc(fromDate, toDate);
             if (gstin != null && !gstin.isBlank()) {
                 records = records.stream()
                         .filter(r -> r.getGstin() != null && r.getGstin().equalsIgnoreCase(gstin.trim()))
@@ -173,7 +219,8 @@ public class PublicServicesController {
         }
 
         if (gstin != null && !gstin.isBlank()) {
-            List<ApplicationRecord> list = applicationRecordRepository.findByGstinIgnoreCaseOrderBySubmissionDateDesc(gstin.trim());
+            List<ApplicationRecord> list = applicationRecordRepository
+                    .findByGstinIgnoreCaseOrderBySubmissionDateDesc(gstin.trim());
             return ResponseEntity.ok(list);
         }
 
@@ -181,7 +228,8 @@ public class PublicServicesController {
     }
 
     @GetMapping("/applications/pending")
-    public List<ApplicationRecord> getPendingApplications(@RequestParam(value = "gstin", required = false) String gstin) {
+    public List<ApplicationRecord> getPendingApplications(
+            @RequestParam(value = "gstin", required = false) String gstin) {
         if (gstin != null && !gstin.isBlank()) {
             return applicationRecordRepository.findByGstinIgnoreCaseOrderBySubmissionDateDesc(gstin.trim()).stream()
                     .filter(a -> a.getStatus() != null && a.getStatus().toLowerCase().contains("pending"))
@@ -206,7 +254,8 @@ public class PublicServicesController {
 
     @PostMapping("/applications/submit-core-amendment")
     public ResponseEntity<ApplicationRecord> submitCoreAmendment(@RequestBody CoreAmendmentSubmissionRequest req) {
-        String stateCode = (req.getGstin() != null && req.getGstin().length() >= 2) ? req.getGstin().substring(0, 2) : "36";
+        String stateCode = (req.getGstin() != null && req.getGstin().length() >= 2) ? req.getGstin().substring(0, 2)
+                : "36";
         String randomSuffix = String.format("%05d", random.nextInt(90000) + 10000);
         String arn = "AA" + stateCode + "1026" + randomSuffix;
         String srn = "SRN" + stateCode + "1026" + String.format("%06d", random.nextInt(900000) + 100000);
@@ -221,22 +270,27 @@ public class PublicServicesController {
                 .formDescription("Application for Amendment of Registration (Core Fields)")
                 .submissionDate(LocalDate.now())
                 .status("Pending for Processing")
-                .jurisdiction(req.getDistrict() != null ? req.getDistrict() + "-I / RANGAREDDY" : "KHAMMAM-I / RANGAREDDY")
+                .jurisdiction(
+                        req.getDistrict() != null ? req.getDistrict() + "-I / RANGAREDDY" : "KHAMMAM-I / RANGAREDDY")
                 .dueDate(LocalDate.now().plusDays(15))
                 .lastUpdated(LocalDate.now().toString())
-                .remarks("Filed via " + (req.getSubmissionMode() != null ? req.getSubmissionMode() : "EVC") + 
-                         " by " + (req.getSignatoryName() != null ? req.getSignatoryName() : "Authorized Signatory") + 
-                         " from " + (req.getPlace() != null ? req.getPlace() : "Place"))
+                .remarks("Filed via " + (req.getSubmissionMode() != null ? req.getSubmissionMode() : "EVC") +
+                        " by " + (req.getSignatoryName() != null ? req.getSignatoryName() : "Authorized Signatory") +
+                        " from " + (req.getPlace() != null ? req.getPlace() : "Place"))
                 .build();
 
         ApplicationRecord saved = applicationRecordRepository.save(record);
 
         if (req.getGstin() != null) {
             taxpayerRepository.findByGstinIgnoreCase(req.getGstin()).ifPresent(tp -> {
-                if (req.getLegalName() != null && !req.getLegalName().isBlank()) tp.setLegalName(req.getLegalName());
-                if (req.getTradeName() != null && !req.getTradeName().isBlank()) tp.setTradeName(req.getTradeName());
-                if (req.getDistrict() != null && !req.getDistrict().isBlank()) tp.setDistrict(req.getDistrict());
-                if (req.getConstitution() != null && !req.getConstitution().isBlank()) tp.setConstitution(req.getConstitution());
+                if (req.getLegalName() != null && !req.getLegalName().isBlank())
+                    tp.setLegalName(req.getLegalName());
+                if (req.getTradeName() != null && !req.getTradeName().isBlank())
+                    tp.setTradeName(req.getTradeName());
+                if (req.getDistrict() != null && !req.getDistrict().isBlank())
+                    tp.setDistrict(req.getDistrict());
+                if (req.getConstitution() != null && !req.getConstitution().isBlank())
+                    tp.setConstitution(req.getConstitution());
                 taxpayerRepository.save(tp);
             });
         }
@@ -251,7 +305,6 @@ public class PublicServicesController {
                 "totalReturnsFiled", returnFilingRepository.count(),
                 "monthlyGstRevenueCrores", 187034.0, // Benchmark Indian monthly GST collections in Cr
                 "yearOnYearGrowthPercent", 11.5,
-                "portalUptimePercent", 99.98
-        );
+                "portalUptimePercent", 99.98);
     }
 }
