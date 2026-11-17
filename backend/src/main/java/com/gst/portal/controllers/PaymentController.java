@@ -22,6 +22,55 @@ public class PaymentController {
 
     private final PaymentService paymentService;
     private final ChallanRepository challanRepository;
+    private final com.gst.portal.services.PaymentGatewayService paymentGatewayService;
+
+    @GetMapping("/gateway/config")
+    public ResponseEntity<?> getGatewayConfig() {
+        var cfg = paymentGatewayService.getActiveConfig();
+        // Return masked secret key for safety
+        String maskedSecret = (cfg.getShaSecretKey() != null && cfg.getShaSecretKey().length() > 4)
+                ? cfg.getShaSecretKey().substring(0, 3) + "••••••••" + cfg.getShaSecretKey().substring(cfg.getShaSecretKey().length() - 2)
+                : (cfg.getShaSecretKey() != null && !cfg.getShaSecretKey().isBlank() ? "••••••••" : "");
+        
+        return ResponseEntity.ok(Map.of(
+                "apiUrl", cfg.getApiUrl() != null ? cfg.getApiUrl() : "",
+                "merchantId", cfg.getMerchantId() != null ? cfg.getMerchantId() : "",
+                "merchantKey", cfg.getMerchantKey() != null ? cfg.getMerchantKey() : "",
+                "shaSecretKeyMasked", maskedSecret,
+                "hasShaKey", cfg.getShaSecretKey() != null && !cfg.getShaSecretKey().isBlank(),
+                "shaAlgorithm", cfg.getShaAlgorithm() != null ? cfg.getShaAlgorithm() : "SHA-256",
+                "callbackUrl", cfg.getCallbackUrl() != null ? cfg.getCallbackUrl() : "",
+                "mode", cfg.getMode() != null ? cfg.getMode() : "SIMULATED"
+        ));
+    }
+
+    @PostMapping("/gateway/config")
+    public ResponseEntity<?> updateGatewayConfig(@RequestBody com.gst.portal.models.PaymentGatewayConfig config) {
+        try {
+            var updated = paymentGatewayService.updateConfig(config);
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "message", "Payment gateway configuration and SHA keys updated successfully",
+                    "mode", updated.getMode(),
+                    "apiUrl", updated.getApiUrl() != null ? updated.getApiUrl() : ""
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/gateway/prepare")
+    public ResponseEntity<?> prepareSignedPayload(@RequestBody Map<String, Object> req) {
+        try {
+            String cpin = (String) req.get("cpin");
+            double amount = req.get("amount") instanceof Number ? ((Number) req.get("amount")).doubleValue() : 0.0;
+            String bankCode = (String) req.getOrDefault("bankCode", "NET_BANKING");
+            var payload = paymentGatewayService.prepareSignedPaymentPayload(cpin, amount, bankCode);
+            return ResponseEntity.ok(payload);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
 
     @PostMapping("/challan")
     public ResponseEntity<?> createChallan(@RequestBody Challan request) {

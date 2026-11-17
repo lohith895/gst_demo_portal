@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { api } from '../../services/api';
+import NetBankingGateway from './NetBankingGateway';
+import DottedSpinner from '../common/DottedSpinner';
 
 // Helper to format currency
 function formatInr(val) {
@@ -113,6 +115,7 @@ export default function PaymentSelectionPage({
   const [isInitiating, setIsInitiating] = useState(false);
   const [activeTransaction, setActiveTransaction] = useState(null);
   const [showGatewayModal, setShowGatewayModal] = useState(false);
+  const [showNetBankingGateway, setShowNetBankingGateway] = useState(false);
   const [gatewayStep, setGatewayStep] = useState('auth'); // 'auth' | 'otp' | 'processing'
   const [gatewayError, setGatewayError] = useState(null);
   const [verifiedPayment, setVerifiedPayment] = useState(null);
@@ -375,6 +378,12 @@ export default function PaymentSelectionPage({
 
         setActiveStepwaySessionId(sessionResp.sessionId);
         setShowStepwayWaitingModal(true);
+        return;
+      }
+
+      // Launch full-featured Bank Net Banking Gateway interface
+      if (selectedMethod?.methodCode === 'NET_BANKING' || selectedMethod?.methodCode === 'PREFERRED_BANKS') {
+        setShowNetBankingGateway(true);
         return;
       }
 
@@ -870,8 +879,8 @@ export default function PaymentSelectionPage({
             {/* Left Column: Dynamic Payment Methods (No hardcoding) */}
             <div style={{ width: '240px', flexShrink: 0 }}>
               {loadingMethods && (
-                <div style={{ padding: '20px', color: '#64748B', fontSize: '13px', textAlign: 'center' }}>
-                  Loading payment methods...
+                <div style={{ padding: '24px 10px', textAlign: 'center' }}>
+                  <DottedSpinner size={24} color="#18436B" text="Loading methods..." />
                 </div>
               )}
 
@@ -944,8 +953,8 @@ export default function PaymentSelectionPage({
 
               {/* Bank Loading State */}
               {loadingBanks && (
-                <div style={{ padding: '30px', textAlign: 'center', color: '#64748B', fontSize: '13.5px' }}>
-                  Loading supported banks from payment provider...
+                <div style={{ padding: '36px 20px', textAlign: 'center' }}>
+                  <DottedSpinner size={26} color="#18436B" text="Loading supported banks..." />
                 </div>
               )}
 
@@ -1494,6 +1503,24 @@ export default function PaymentSelectionPage({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Authentic Bank Net Banking Gateway Interface */}
+      {showNetBankingGateway && (
+        <NetBankingGateway
+          challan={challan}
+          bank={selectedBank}
+          paymentMode={selectedMethod?.methodCode}
+          currentTaxpayer={currentTaxpayer}
+          onSuccess={(verified) => {
+            setShowNetBankingGateway(false);
+            setVerifiedPayment(verified);
+            if (onPaymentSuccess) {
+              onPaymentSuccess(verified);
+            }
+          }}
+          onCancel={() => setShowNetBankingGateway(false)}
+        />
       )}
 
       {/* Animation spinner css */}

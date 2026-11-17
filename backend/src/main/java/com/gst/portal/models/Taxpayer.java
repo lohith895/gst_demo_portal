@@ -60,6 +60,34 @@ public class Taxpayer {
     private List<OtherBusinessEntry> otherBusinessWithinState;
     private List<OtherBusinessEntry> otherBusinessOutsideState;
 
+    // Part-B Business Details Registration Fields
+    private String trn;
+    private List<String> additionalTradeNames;
+    private Boolean casualTaxablePerson;
+    private Boolean optionForComposition;
+    private Boolean ecommerceOperatorSec95;
+    private Boolean sezUnit;
+    private Boolean sezDeveloper;
+    private String optionRule14A;
+    private Boolean rule14ADeclared;
+    private String optionRule14B;
+    private Boolean rule14BDeclared;
+    private String reasonToObtainRegistration;
+    private String dateOfCommencement;
+    private String dateLiabilityArises;
+    private List<ExistingRegistration> existingRegistrations;
+    private List<SignatoryDetail> authorizedSignatoryDetails;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ExistingRegistration {
+        private String typeOfRegistration;
+        private String registrationNumber;
+        private String dateOfRegistration;
+    }
+
     @Data
     @Builder
     @NoArgsConstructor
@@ -117,11 +145,39 @@ public class Taxpayer {
     @AllArgsConstructor
     public static class PromoterPartner {
         private String name;
-        private String designation;
-        private String pan;
-        private String din;
+        private String firstName;
+        private String middleName;
+        private String lastName;
+        private String fatherFirstName;
+        private String fatherMiddleName;
+        private String fatherLastName;
+        private String dob;
         private String mobile;
         private String email;
+        private String gender;
+        private String telephoneStd;
+        private String telephoneNumber;
+        private String designation;
+        private String din;
+        private Boolean citizenOfIndia;
+        private String pan;
+        private String passportNumber;
+        private String aadhaarNumber;
+        private String country;
+        private String pincode;
+        private String state;
+        private String district;
+        private String cityTownVillage;
+        private String locality;
+        private String roadStreet;
+        private String premisesBuildingName;
+        private String buildingFlatNo;
+        private String floorNo;
+        private String nearbyLandmark;
+        private String latitude;
+        private String longitude;
+        private String uploadedPhotoName;
+        private Boolean alsoAuthorizedSignatory;
         private String residentialAddress;
         private String address;
     }
@@ -139,6 +195,49 @@ public class Taxpayer {
         private String address;
         private Boolean isPrimary;
         private String proofOfAuthorization;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SignatoryDetail {
+        private Boolean isPrimary;
+        private String name;
+        private String firstName;
+        private String middleName;
+        private String lastName;
+        private String fatherFirstName;
+        private String fatherMiddleName;
+        private String fatherLastName;
+        private String dob;
+        private String mobile;
+        private String email;
+        private String gender;
+        private String telephoneStd;
+        private String telephoneNumber;
+        private String designation;
+        private String din;
+        private Boolean citizenOfIndia;
+        private String pan;
+        private String passportNumber;
+        private String aadhaarNumber;
+        private String country;
+        private String pincode;
+        private String state;
+        private String district;
+        private String cityTownVillage;
+        private String locality;
+        private String roadStreet;
+        private String premisesBuildingName;
+        private String buildingFlatNo;
+        private String floorNo;
+        private String nearbyLandmark;
+        private String proofOfAuthorization;
+        private String proofDocumentName;
+        private String uploadedPhotoName;
+        private String residentialAddress;
+        private String address;
     }
 
     @Data

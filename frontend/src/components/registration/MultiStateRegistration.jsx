@@ -10,6 +10,7 @@ import {
   Info
 } from 'lucide-react';
 import { api } from '../../services/api';
+import DottedSpinner from '../common/DottedSpinner';
 import INDIAN_STATES_AND_DISTRICTS, { REGISTRATION_USER_TYPES } from '../../data/indianStatesAndDistricts';
 
 export default function MultiStateRegistration({ onRegistrationComplete, onNavigateHome }) {
@@ -102,7 +103,7 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
     if (!formData.pan.trim()) {
       errs.pan = 'Permanent Account Number (PAN) is mandatory';
     } else if (!panRegex.test(formData.pan.toUpperCase())) {
-      errs.pan = 'Invalid PAN format. Eg: ABCDE1234F';
+      errs.pan = 'Invalid PAN format. Eg: ABCDE1234X';
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!formData.email.trim()) {
@@ -181,6 +182,28 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
         email: formData.email || masterTrnData.email,
         mobile: formData.mobile || '9820123456',
         validTill: new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0]
+      });
+
+      await api.submitToStepwayVerification({
+        applicationId: `STW-${generatedMtrn}`,
+        applicantName: formData.legalName || 'Bharat Conglomerate Enterprises Ltd',
+        dob: '10 Aug 1998',
+        email: formData.email || masterTrnData.email || 'compliance@bharatconglom.in',
+        phone: formData.mobile ? `+91 ${formData.mobile}` : '+91 9820123456',
+        course: 'Multi-State GST Master Registration',
+        businessName: formData.legalName,
+        panNumber: formData.pan?.toUpperCase() || 'AABCB9876K',
+        state: formData.selectedStates.join(', '),
+        district: 'All Selected',
+        documentType: 'Corporate Incorporation & Master PAN',
+        documentNumber: formData.pan ? `XXXX-XXXX-${formData.pan.slice(-4)}` : 'XXXX-XXXX-9876',
+        rawDocumentNumber: formData.pan?.toUpperCase() || 'AABCB9876K',
+        documentFileName: `${(formData.legalName || 'multi_state_corp').toLowerCase().replace(/\s+/g, '_')}_master_pan.pdf`,
+        documentPages: 3,
+        extractedName: formData.legalName,
+        extractedDob: '10 Aug 1998',
+        extractedDocNumber: formData.pan?.toUpperCase() || 'AABCB9876K',
+        autoStartAutomation: true
       });
 
       setStepperStep(3); // Show Success Screen
@@ -499,35 +522,124 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
 
                 {/* Field 4: Permanent Account Number (PAN)• */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label htmlFor="msr-pan" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 500, marginBottom: '6px' }}>
-                    Permanent Account Number (PAN)<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                  <label htmlFor="msr-pan" style={{ display: 'block', fontSize: '14px', color: '#2D2D2D', fontWeight: 600, marginBottom: '6px' }}>
+                    Permanent Account Number (PAN) <span style={{ color: '#E02020' }}>*</span>
                   </label>
                   <input
                     id="msr-pan"
                     type="text"
-                    placeholder="Enter Permanent Account Number (PAN)"
+                    placeholder="ENTER PERMANENT ACCOUNT NUMBER (PAN)"
                     maxLength={10}
                     value={formData.pan}
-                    onChange={(e) => setFormData({ ...formData, pan: e.target.value.toUpperCase() })}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+                      setFormData({ ...formData, pan: val });
+                      if (formErrors.pan && val.length === 10 && /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(val)) {
+                        setFormErrors(prev => ({ ...prev, pan: null }));
+                      }
+                    }}
+                    onBlur={() => {
+                      if (formData.pan && formData.pan.trim()) {
+                        if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(formData.pan.toUpperCase())) {
+                          setFormErrors(prev => ({ ...prev, pan: 'Invalid PAN format. Eg: ABCDE1234X' }));
+                        } else {
+                          setFormErrors(prev => ({ ...prev, pan: null }));
+                        }
+                      }
+                    }}
                     style={{
                       width: '100%',
                       padding: '9px 12px',
                       fontSize: '14px',
                       border: formErrors.pan ? '1px solid #DC2626' : '1px solid #CBD5E1',
-                      borderRadius: '3px',
+                      borderRadius: '4px',
                       textTransform: 'uppercase',
-                      boxSizing: 'border-box'
+                      boxSizing: 'border-box',
+                      outline: 'none',
+                      transition: 'border-color 0.2s, box-shadow 0.2s'
+                    }}
+                    onFocus={(e) => {
+                      if (!formErrors.pan) e.target.style.border = '1.5px solid #0056B3';
+                    }}
+                    onBlurCapture={(e) => {
+                      if (!formErrors.pan) e.target.style.border = '1px solid #CBD5E1';
                     }}
                   />
 
-                  {/* PAN Subtext matching Screenshot 2 */}
-                  <div style={{ fontSize: '11px', color: '#64748B', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Info size={11} color="#64748B" /> If you don't have PAN, Click <a href="https://www.onlineservices.nsdl.com/paam/endUserRegisterContact.html" target="_blank" rel="noreferrer" style={{ color: '#2563EB', textDecoration: 'none' }}>here</a> to apply
+                  {/* PAN Subtext & Format Chips matching Image 2 */}
+                  <div style={{ marginTop: '8px', fontSize: '13px', color: '#4B5563' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '15px',
+                        height: '15px',
+                        borderRadius: '50%',
+                        background: '#4B5563',
+                        color: '#FFFFFF',
+                        fontSize: '10px',
+                        fontWeight: 'bold',
+                        fontStyle: 'normal',
+                        lineHeight: 1,
+                        flexShrink: 0
+                      }}>
+                        i
+                      </span>
+                      <span>
+                        If you don't have PAN, Click{' '}
+                        <a 
+                          href="https://www.onlineservices.nsdl.com/paam/endUserRegisterContact.html" 
+                          target="_blank" 
+                          rel="noreferrer" 
+                          style={{ color: '#2B6CB0', textDecoration: 'none', fontWeight: 500 }}
+                          onMouseOver={(e) => e.currentTarget.style.textDecoration = 'underline'}
+                          onMouseOut={(e) => e.currentTarget.style.textDecoration = 'none'}
+                        >
+                          here
+                        </a>{' '}
+                        to apply
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 600, color: '#1F2937', marginRight: '4px' }}>Eg:</span>
+                      {[
+                        { char: 'A', regex: /^[A-Z]$/ },
+                        { char: 'B', regex: /^[A-Z]$/ },
+                        { char: 'C', regex: /^[A-Z]$/ },
+                        { char: 'D', regex: /^[A-Z]$/ },
+                        { char: 'E', regex: /^[A-Z]$/ },
+                        { char: '1', regex: /^[0-9]$/ },
+                        { char: '2', regex: /^[0-9]$/ },
+                        { char: '3', regex: /^[0-9]$/ },
+                        { char: '4', regex: /^[0-9]$/ },
+                        { char: 'X', regex: /^[A-Z]$/ },
+                      ].map((item, idx) => {
+                        const inputChar = formData.pan ? formData.pan[idx] : null;
+                        const isMatch = Boolean(inputChar && item.regex.test(inputChar));
+                        return (
+                          <span 
+                            key={idx}
+                            style={{
+                              background: isMatch ? '#2E7D32' : '#FDF2F4',
+                              color: isMatch ? '#FFFFFF' : '#A11B41',
+                              fontWeight: 700,
+                              fontSize: '13px',
+                              padding: '2px 7px',
+                              borderRadius: '2px',
+                              display: 'inline-block',
+                              minWidth: '20px',
+                              textAlign: 'center',
+                              transition: 'background-color 0.15s ease, color 0.15s ease'
+                            }}
+                          >
+                            {item.char}
+                          </span>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
-                    Eg: <span style={{ color: '#EF4444', fontWeight: 600 }}>A B C D E 1 2 3 4 X</span>
-                  </div>
-                  {formErrors.pan && <span style={{ color: '#DC2626', fontSize: '11px', marginTop: '2px', display: 'block' }}>{formErrors.pan}</span>}
+                  {formErrors.pan && <span style={{ color: '#DC2626', fontSize: '11px', marginTop: '6px', display: 'block' }}>{formErrors.pan}</span>}
                 </div>
 
                 {/* Field 5: Email Address• */}
@@ -988,7 +1100,14 @@ export default function MultiStateRegistration({ onRegistrationComplete, onNavig
                     cursor: 'pointer'
                   }}
                 >
-                  {loading ? 'VERIFYING...' : 'PROCEED'}
+                  {loading ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                      <DottedSpinner size={16} color="#FFFFFF" />
+                      <span>VERIFYING...</span>
+                    </span>
+                  ) : (
+                    'PROCEED'
+                  )}
                 </button>
               </div>
 

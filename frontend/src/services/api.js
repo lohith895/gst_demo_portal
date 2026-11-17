@@ -1,4 +1,5 @@
 const API_BASE = '/api';
+const STEPWAY_API_BASE = import.meta.env.VITE_STEPWAY_API_BASE || 'http://localhost:8081/api';
 
 export const api = {
   // Taxpayer
@@ -486,6 +487,39 @@ export const api = {
     return res.json();
   },
 
+  // Payment Gateway Configuration & SHA Keys
+  getGatewayConfig: async () => {
+    const res = await fetch(`${API_BASE}/payments/gateway/config`);
+    if (!res.ok) return null;
+    return res.json();
+  },
+
+  updateGatewayConfig: async (config) => {
+    const res = await fetch(`${API_BASE}/payments/gateway/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(config),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update gateway config');
+    }
+    return res.json();
+  },
+
+  prepareGatewayPayload: async (data) => {
+    const res = await fetch(`${API_BASE}/payments/gateway/prepare`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to prepare gateway payload');
+    }
+    return res.json();
+  },
+
   // Stepway Trainings Bank Demo Integration APIs
   createDemoBankSession: async (data) => {
     const res = await fetch(`${API_BASE}/demo-bank/session/create`, {
@@ -625,6 +659,24 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
+    });
+    return res.json();
+  },
+
+  sendEmailOtp: async (email, purpose = 'REGISTRATION_PART_A') => {
+    const res = await fetch(`${API_BASE}/otp/send-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, purpose }),
+    });
+    return res.json();
+  },
+
+  verifyEmailOtp: async (email, otp) => {
+    const res = await fetch(`${API_BASE}/otp/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, otp }),
     });
     return res.json();
   },
@@ -773,6 +825,21 @@ export const api = {
     });
     return res.json();
   },
+
+  // Forward GST registration submissions directly to Stepway Trainings Admin Verification Queue (port 8081)
+  submitToStepwayVerification: async (data) => {
+    const res = await fetch(`${STEPWAY_API_BASE}/admin/applications/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || err.message || 'Failed to sync registration to Stepway Admin');
+    }
+    return res.json();
+  },
+
 };
 
 export default api;

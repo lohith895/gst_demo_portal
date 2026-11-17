@@ -35,6 +35,7 @@ import EInvoicePage from './components/einvoice/EInvoicePage';
 import NewsAndUpdatesPage from './components/news/NewsAndUpdatesPage';
 import StepwayBankApp from './components/demo-bank/StepwayBankApp';
 import StepwayBankCallback from './components/demo-bank/StepwayBankCallback';
+import DottedSpinner from './components/common/DottedSpinner';
 import { api } from './services/api';
 
 export default function App() {
@@ -53,6 +54,9 @@ export default function App() {
     if (cleanTab === 'demo-bank/callback' || cleanTab === 'demo-bank-callback') {
       return 'demo-bank-callback';
     }
+    if (cleanTab === 'admin' || cleanTab === 'admin-portal') {
+      return 'home';
+    }
     return cleanTab || 'home';
   };
 
@@ -60,6 +64,7 @@ export default function App() {
   const [navigationParams, setNavigationParams] = useState({});
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [accessibility, setAccessibility] = useState({ highContrast: false, fontSize: 'normal' });
+  const [isPageLoading, setIsPageLoading] = useState(false);
 
   useEffect(() => {
     loadTaxpayers();
@@ -68,8 +73,10 @@ export default function App() {
       const cleanTab = rawHash.split('?')[0].replace(/\/$/, '');
       if (cleanTab === 'demo-bank/callback' || cleanTab === 'demo-bank-callback') {
         setActiveTab('demo-bank-callback');
-      } else if (cleanTab) {
-        setActiveTab(cleanTab);
+      } else if (cleanTab && cleanTab !== activeTab) {
+        setIsPageLoading(true);
+        setActiveTab(cleanTab === 'admin' || cleanTab === 'admin-portal' ? 'home' : cleanTab);
+        setTimeout(() => setIsPageLoading(false), 240);
       }
     };
     window.addEventListener('hashchange', handleHash);
@@ -125,10 +132,19 @@ export default function App() {
   };
 
   const handleNavigate = (tab, params = {}) => {
-    setActiveTab(tab);
-    setNavigationParams(params);
-    window.location.hash = tab;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (tab !== activeTab) {
+      setIsPageLoading(true);
+      setActiveTab(tab);
+      setNavigationParams(params);
+      window.location.hash = tab;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => {
+        setIsPageLoading(false);
+      }, 240);
+    } else {
+      setNavigationParams(params);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleSelectTaxpayer = (tp) => {
@@ -181,7 +197,23 @@ export default function App() {
 
 
       {/* Main Routed Content Area */}
-      <main style={{ flex: 1 }}>
+      <main style={{ flex: 1, minHeight: '65vh', position: 'relative' }}>
+        {isPageLoading && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 0, left: 0, right: 0, bottom: 0,
+              zIndex: 50,
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'center',
+              paddingTop: '22vh',
+              background: 'var(--gov-ice-bg, #F8FAFE)'
+            }}
+          >
+            <DottedSpinner size={34} color="#18436B" text="Loading..." />
+          </div>
+        )}
         {activeTab === 'home' && (
           <LandingPage 
             onNavigate={handleNavigate} 

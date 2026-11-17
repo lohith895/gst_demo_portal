@@ -4,13 +4,16 @@ import com.gst.portal.models.ApplicationRecord;
 import com.gst.portal.models.HsnCode;
 import com.gst.portal.models.Notice;
 import com.gst.portal.models.StateDistrictData;
+import com.gst.portal.models.Taxpayer;
 import com.gst.portal.repositories.ApplicationRecordRepository;
 import com.gst.portal.repositories.HsnCodeRepository;
 import com.gst.portal.repositories.NoticeRepository;
 import com.gst.portal.repositories.ReturnFilingRepository;
 import com.gst.portal.repositories.StateDistrictDataRepository;
 import com.gst.portal.repositories.TaxpayerRepository;
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -144,8 +147,18 @@ public class PublicServicesController {
     }
 
     @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class ReplyRequest {
         private String replyText;
+
+        public String getReplyText() {
+            return replyText;
+        }
+
+        public void setReplyText(String replyText) {
+            this.replyText = replyText;
+        }
     }
 
     @PostMapping("/notices/{id}/reply")
@@ -159,12 +172,54 @@ public class PublicServicesController {
     }
 
     @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class TrnRequest {
         private String pan;
         private String legalName;
         private String email;
         private String mobile;
         private String stateCode;
+
+        public String getPan() {
+            return pan;
+        }
+
+        public void setPan(String pan) {
+            this.pan = pan;
+        }
+
+        public String getLegalName() {
+            return legalName;
+        }
+
+        public void setLegalName(String legalName) {
+            this.legalName = legalName;
+        }
+
+        public String getEmail() {
+            return email;
+        }
+
+        public void setEmail(String email) {
+            this.email = email;
+        }
+
+        public String getMobile() {
+            return mobile;
+        }
+
+        public void setMobile(String mobile) {
+            this.mobile = mobile;
+        }
+
+        public String getStateCode() {
+            return stateCode;
+        }
+
+        public void setStateCode(String stateCode) {
+            this.stateCode = stateCode;
+        }
     }
 
     @PostMapping("/registration/trn")
@@ -177,14 +232,97 @@ public class PublicServicesController {
         String trn = stateCode + String.format("%02d", year) + "00" + randPart + "TRN";
         LocalDate validTill = LocalDate.now().plusDays(15);
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-        return Map.of(
-                "trn", trn,
-                "createdDate", LocalDate.now(),
-                "validTill", validTill,
-                "validTillFormatted", validTill.format(dtf),
-                "status", "GENERATED",
-                "message",
+
+        // Automatically save registration details and application to MongoDB
+        if (request != null && request.getPan() != null && !request.getPan().isBlank()) {
+            String panClean = request.getPan().trim().toUpperCase();
+            String legalName = (request.getLegalName() != null && !request.getLegalName().isBlank())
+                    ? request.getLegalName().trim()
+                    : "Registered Taxpayer";
+            String gstin = calculateChecksumGstin(panClean, stateCode);
+            String stateName = getStateNameFromCode(stateCode);
+
+            List<Taxpayer> existing = taxpayerRepository.findByPanIgnoreCase(panClean);
+            Taxpayer tp = existing.isEmpty()
+                    ? Taxpayer.builder()
+                            .pan(panClean)
+                            .legalName(legalName)
+                            .tradeName(legalName)
+                            .stateCode(stateCode)
+                            .stateName(stateName)
+                            .taxpayerType("Regular")
+                            .status("Active")
+                            .regDate(LocalDate.now())
+                            .annualAggregateTurnover(2500000.0)
+                            .natureOfBusiness("Wholesale Trade & Commercial Supply")
+                            .build()
+                    : existing.get(0);
+
+            tp.setTrn(trn);
+            tp.setGstin(gstin);
+            tp.setLegalName(legalName);
+            if (request.getEmail() != null && !request.getEmail().isBlank())
+                tp.setEmail(request.getEmail().trim());
+            if (request.getMobile() != null && !request.getMobile().isBlank())
+                tp.setMobile(request.getMobile().trim());
+            taxpayerRepository.save(tp);
+
+            ApplicationRecord app = ApplicationRecord.builder()
+                    .arn(trn)
+                    .srn("SRN" + stateCode + String.format("%02d", year) + randPart)
+                    .gstin(gstin)
+                    .legalName(legalName)
+                    .tradeName(legalName)
+                    .formNo("GST REG-01")
+                    .formDescription("Application for New Registration (Part-A Completed)")
+                    .submissionDate(LocalDate.now())
+                    .dueDate(validTill)
+                    .status("Pending for Processing")
+                    .jurisdiction("Range I, " + stateName)
+                    .lastUpdated(LocalDate.now().toString())
+                    .remarks("Part-A verified and TRN generated successfully in database")
+                    .build();
+            applicationRecordRepository.save(app);
+        }
+
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("trn", trn);
+        resp.put("createdDate", LocalDate.now());
+        resp.put("validTill", validTill);
+        resp.put("validTillFormatted", validTill.format(dtf));
+        resp.put("status", "GENERATED");
+        resp.put("message",
                 "Temporary Reference Number (TRN) generated successfully. Proceed to Part B of Form GST REG-01.");
+        return resp;
+    }
+
+    private String calculateChecksumGstin(String pan, String stateCode) {
+        String base = (stateCode != null && !stateCode.isBlank() ? stateCode : "27")
+                + pan.toUpperCase() + "1Z";
+        String chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        int factor = 1;
+        int sum = 0;
+        for (int i = 0; i < base.length(); i++) {
+            int codePoint = chars.indexOf(base.charAt(i));
+            if (codePoint == -1)
+                continue;
+            int addend = factor * codePoint;
+            factor = (factor == 2) ? 1 : 2;
+            addend = (addend / 36) + (addend % 36);
+            sum += addend;
+        }
+        int remainder = sum % 36;
+        int checkCode = (36 - remainder) % 36;
+        return base + chars.charAt(checkCode);
+    }
+
+    private String getStateNameFromCode(String code) {
+        if (code == null)
+            return "Maharashtra";
+
+        return stateDistrictDataRepository.findByCode(code)
+                .map(StateDistrictData::getName)
+                .orElse("State Code " + code);
     }
 
     @GetMapping("/applications/track")
@@ -239,6 +377,8 @@ public class PublicServicesController {
     }
 
     @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class CoreAmendmentSubmissionRequest {
         private String gstin;
         private String legalName;
@@ -250,6 +390,86 @@ public class PublicServicesController {
         private String submissionMode; // "EVC" or "DSC"
         private String dscCertificate;
         private String evcOtp;
+
+        public String getGstin() {
+            return gstin;
+        }
+
+        public void setGstin(String gstin) {
+            this.gstin = gstin;
+        }
+
+        public String getLegalName() {
+            return legalName;
+        }
+
+        public void setLegalName(String legalName) {
+            this.legalName = legalName;
+        }
+
+        public String getTradeName() {
+            return tradeName;
+        }
+
+        public void setTradeName(String tradeName) {
+            this.tradeName = tradeName;
+        }
+
+        public String getDistrict() {
+            return district;
+        }
+
+        public void setDistrict(String district) {
+            this.district = district;
+        }
+
+        public String getConstitution() {
+            return constitution;
+        }
+
+        public void setConstitution(String constitution) {
+            this.constitution = constitution;
+        }
+
+        public String getSignatoryName() {
+            return signatoryName;
+        }
+
+        public void setSignatoryName(String signatoryName) {
+            this.signatoryName = signatoryName;
+        }
+
+        public String getPlace() {
+            return place;
+        }
+
+        public void setPlace(String place) {
+            this.place = place;
+        }
+
+        public String getSubmissionMode() {
+            return submissionMode;
+        }
+
+        public void setSubmissionMode(String submissionMode) {
+            this.submissionMode = submissionMode;
+        }
+
+        public String getDscCertificate() {
+            return dscCertificate;
+        }
+
+        public void setDscCertificate(String dscCertificate) {
+            this.dscCertificate = dscCertificate;
+        }
+
+        public String getEvcOtp() {
+            return evcOtp;
+        }
+
+        public void setEvcOtp(String evcOtp) {
+            this.evcOtp = evcOtp;
+        }
     }
 
     @PostMapping("/applications/submit-core-amendment")
@@ -281,16 +501,20 @@ public class PublicServicesController {
 
         ApplicationRecord saved = applicationRecordRepository.save(record);
 
-        if (req.getGstin() != null) {
+        if (req.getGstin() != null && !req.getGstin().isBlank()) {
             taxpayerRepository.findByGstinIgnoreCase(req.getGstin()).ifPresent(tp -> {
-                if (req.getLegalName() != null && !req.getLegalName().isBlank())
+                if (req.getLegalName() != null && !req.getLegalName().isBlank()) {
                     tp.setLegalName(req.getLegalName());
-                if (req.getTradeName() != null && !req.getTradeName().isBlank())
+                }
+                if (req.getTradeName() != null && !req.getTradeName().isBlank()) {
                     tp.setTradeName(req.getTradeName());
-                if (req.getDistrict() != null && !req.getDistrict().isBlank())
+                }
+                if (req.getDistrict() != null && !req.getDistrict().isBlank()) {
                     tp.setDistrict(req.getDistrict());
-                if (req.getConstitution() != null && !req.getConstitution().isBlank())
+                }
+                if (req.getConstitution() != null && !req.getConstitution().isBlank()) {
                     tp.setConstitution(req.getConstitution());
+                }
                 taxpayerRepository.save(tp);
             });
         }

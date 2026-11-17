@@ -501,6 +501,26 @@ input[type="number"],
   }
 }
 
+@keyframes gstDottedSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gstDotPulse {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.35;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 .gst-refresh-spin {
   display: inline-block !important;
   animation: spin 0.7s linear infinite !important;

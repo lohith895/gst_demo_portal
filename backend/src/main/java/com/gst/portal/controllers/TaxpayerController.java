@@ -119,6 +119,15 @@ public class TaxpayerController {
         if (taxpayer.getStatus() == null) taxpayer.setStatus("Active");
         if (taxpayer.getRegDate() == null) taxpayer.setRegDate(LocalDate.now());
         if (taxpayer.getTaxpayerType() == null) taxpayer.setTaxpayerType("Regular");
+        if (taxpayer.getGstin() != null && !taxpayer.getGstin().isBlank()) {
+            Optional<Taxpayer> existing = taxpayerRepository.findByGstinIgnoreCase(taxpayer.getGstin());
+            existing.ifPresent(tp -> taxpayer.setId(tp.getId()));
+        } else if (taxpayer.getPan() != null && !taxpayer.getPan().isBlank()) {
+            List<Taxpayer> existingList = taxpayerRepository.findByPanIgnoreCase(taxpayer.getPan());
+            if (!existingList.isEmpty()) {
+                taxpayer.setId(existingList.get(0).getId());
+            }
+        }
         return taxpayerRepository.save(taxpayer);
     }
 
