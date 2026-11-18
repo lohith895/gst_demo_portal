@@ -7,34 +7,34 @@ import LandingPage from './components/home/LandingPage';
 import WelcomeDashboard from './components/dashboard/WelcomeDashboard';
 import Dashboard from './components/dashboard/Dashboard';
 import MyProfilePage from './components/dashboard/MyProfilePage';
-import ReturnsModule from './components/returns/ReturnsModule';
-import AnnualReturnModule from './components/returns/AnnualReturnModule';
-import ViewFiledReturns from './components/returns/ViewFiledReturns';
-import ImsDashboard from './components/returns/ImsDashboard';
-import LedgersView from './components/ledgers/LedgersView';
-import ElectronicCashLedger from './components/ledgers/ElectronicCashLedger';
-import ElectronicCreditLedger from './components/ledgers/ElectronicCreditLedger';
-import ElectronicLiabilityRegister from './components/ledgers/ElectronicLiabilityRegister';
-import PaymentsModule from './components/payments/PaymentsModule';
-import SearchTaxpayer from './components/search/SearchTaxpayer';
-import SearchHsn from './components/search/SearchHsn';
-import VerifyRfn from './components/search/VerifyRfn';
-import RegistrationWizard from './components/registration/RegistrationWizard';
-import MultiStateRegistration from './components/registration/MultiStateRegistration';
-import AmendmentCoreModule from './components/registration/AmendmentCoreModule';
-import AmendmentNonCoreModule from './components/registration/AmendmentNonCoreModule';
-import FilingClarificationsModule from './components/registration/FilingClarificationsModule';
-import UserServicesModule from './components/services/UserServicesModule';
-import EWayBillSystem from './components/services/EWayBillSystem';
-import GstLawPage from './components/law/GstLawPage';
-import DownloadsModule from './components/common/DownloadsModule';
-import GstStatisticsPage from './components/downloads/GstStatisticsPage';
-import TrackApplicationStatus from './components/services/TrackApplicationStatus';
-import HelpModule from './components/common/HelpModule';
-import EInvoicePage from './components/einvoice/EInvoicePage';
-import NewsAndUpdatesPage from './components/news/NewsAndUpdatesPage';
-import StepwayBankApp from './components/demo-bank/StepwayBankApp';
-import StepwayBankCallback from './components/demo-bank/StepwayBankCallback';
+const ReturnsModule = React.lazy(() => import('./components/returns/ReturnsModule'));
+const AnnualReturnModule = React.lazy(() => import('./components/returns/AnnualReturnModule'));
+const ViewFiledReturns = React.lazy(() => import('./components/returns/ViewFiledReturns'));
+const ImsDashboard = React.lazy(() => import('./components/returns/ImsDashboard'));
+const LedgersView = React.lazy(() => import('./components/ledgers/LedgersView'));
+const ElectronicCashLedger = React.lazy(() => import('./components/ledgers/ElectronicCashLedger'));
+const ElectronicCreditLedger = React.lazy(() => import('./components/ledgers/ElectronicCreditLedger'));
+const ElectronicLiabilityRegister = React.lazy(() => import('./components/ledgers/ElectronicLiabilityRegister'));
+const PaymentsModule = React.lazy(() => import('./components/payments/PaymentsModule'));
+const SearchTaxpayer = React.lazy(() => import('./components/search/SearchTaxpayer'));
+const SearchHsn = React.lazy(() => import('./components/search/SearchHsn'));
+const VerifyRfn = React.lazy(() => import('./components/search/VerifyRfn'));
+const RegistrationWizard = React.lazy(() => import('./components/registration/RegistrationWizard'));
+const MultiStateRegistration = React.lazy(() => import('./components/registration/MultiStateRegistration'));
+const AmendmentCoreModule = React.lazy(() => import('./components/registration/AmendmentCoreModule'));
+const AmendmentNonCoreModule = React.lazy(() => import('./components/registration/AmendmentNonCoreModule'));
+const FilingClarificationsModule = React.lazy(() => import('./components/registration/FilingClarificationsModule'));
+const UserServicesModule = React.lazy(() => import('./components/services/UserServicesModule'));
+const EWayBillSystem = React.lazy(() => import('./components/services/EWayBillSystem'));
+const GstLawPage = React.lazy(() => import('./components/law/GstLawPage'));
+const DownloadsModule = React.lazy(() => import('./components/common/DownloadsModule'));
+const GstStatisticsPage = React.lazy(() => import('./components/downloads/GstStatisticsPage'));
+const TrackApplicationStatus = React.lazy(() => import('./components/services/TrackApplicationStatus'));
+const HelpModule = React.lazy(() => import('./components/common/HelpModule'));
+const EInvoicePage = React.lazy(() => import('./components/einvoice/EInvoicePage'));
+const NewsAndUpdatesPage = React.lazy(() => import('./components/news/NewsAndUpdatesPage'));
+const StepwayBankApp = React.lazy(() => import('./components/demo-bank/StepwayBankApp'));
+const StepwayBankCallback = React.lazy(() => import('./components/demo-bank/StepwayBankCallback'));
 import DottedSpinner from './components/common/DottedSpinner';
 import { api } from './services/api';
 
@@ -214,6 +214,7 @@ export default function App() {
             <DottedSpinner size={34} color="#18436B" text="Loading..." />
           </div>
         )}
+        <React.Suspense fallback={<DottedSpinner size={34} color="#18436B" text="Loading..." />}>
         {activeTab === 'home' && (
           <LandingPage 
             onNavigate={handleNavigate} 
@@ -477,6 +478,7 @@ export default function App() {
             onNavigate={handleNavigate}
           />
         )}
+        </React.Suspense>
       </main>
 
       {/* Official Government Footer */}

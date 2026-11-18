@@ -1571,9 +1571,6 @@ export default function ImsDashboard({
 
     // 2. Persist in state & localStorage
     markGstr2bComputed(targetPeriod, currentTaxpayer?.gstin || gstin, computationData);
-    if (targetPeriod !== 'September') {
-      markGstr2bComputed('September', currentTaxpayer?.gstin || gstin, computationData);
-    }
     setIsGstr2bComputedLocally(true);
     setShowComputeModal(false);
 

@@ -15,7 +15,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
-@SuppressWarnings("null")
 public class OtpService {
 
     private final JavaMailSender mailSender;

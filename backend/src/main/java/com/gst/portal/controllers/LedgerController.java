@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 
-@SuppressWarnings("null")
 @RestController
 @RequestMapping("/api/ledgers/{gstin}")
 @RequiredArgsConstructor

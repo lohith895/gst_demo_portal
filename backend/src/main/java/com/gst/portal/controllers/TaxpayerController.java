@@ -10,7 +10,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-@SuppressWarnings("null")
 @RestController
 @RequestMapping("/api/taxpayers")
 @RequiredArgsConstructor

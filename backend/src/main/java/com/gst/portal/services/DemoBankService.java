@@ -17,7 +17,6 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 @Slf4j
-@SuppressWarnings("null")
 @Service
 @RequiredArgsConstructor
 public class DemoBankService implements CommandLineRunner {

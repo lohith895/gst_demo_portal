@@ -1275,25 +1275,25 @@ export default function Gstr1IffDashboard({
     { docType: 'Invoices for outward supply', from: 'INV/2026/0201', to: 'INV/2026/0211', total: 11, cancelled: 0, netIssued: 11 }
   ];
 
-  const totalTaxable = useMemo(() => {
-    if (userInvoices && userInvoices.length > 0) {
-      return userInvoices.reduce((sum, inv) => {
-        const taxable = Number(inv.taxableValue != null ? inv.taxableValue : (inv.taxable != null ? inv.taxable : (inv.totalValue || 0)));
-        return sum + taxable;
-      }, 0);
-    }
-    return 0;
-  }, [userInvoices]);
+  const filingSummary = useMemo(() => {
+    const records = [
+      ...userInvoices,
+      ...b2clInvoices,
+      ...exportInvoices,
+      ...b2csRecords,
+      ...cdnrNotes,
+      ...cdnurNotes,
+      ...advanceTaxRecords
+    ];
+    return records.reduce((totals, record) => ({
+      taxable: totals.taxable + Number(record.taxableValue ?? record.taxable ?? record.totalValue ?? record.totalInvoiceValue ?? 0),
+      tax: totals.tax + Number(record.igst || 0) + Number(record.cgst || 0) +
+        Number(record.sgst || 0) + Number(record.cess || 0)
+    }), { taxable: 0, tax: 0 });
+  }, [userInvoices, b2clInvoices, exportInvoices, b2csRecords, cdnrNotes, cdnurNotes, advanceTaxRecords]);
 
-  const totalTax = useMemo(() => {
-    if (userInvoices && userInvoices.length > 0) {
-      return userInvoices.reduce((sum, inv) => {
-        const tax = Number((inv.igst || 0) + (inv.cgst || 0) + (inv.sgst || 0));
-        return sum + tax;
-      }, 0);
-    }
-    return 0;
-  }, [userInvoices]);
+  const totalTaxable = filingSummary.taxable;
+  const totalTax = filingSummary.tax;
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -12931,8 +12931,8 @@ export default function Gstr1IffDashboard({
                         gstin: gstin,
                         period: displayPeriodName(period) + ' 2026',
                         fy: financialYear || '2026-27',
-                        totalOutwardTaxable: 200000.0,
-                        totalTaxLiability: 36000.0,
+                        totalOutwardTaxable: totalTaxable,
+                        totalTaxLiability: totalTax,
                         verificationMode: 'DSC',
                         arn: newArn,
                         filingDate: todayIso
@@ -12979,8 +12979,8 @@ export default function Gstr1IffDashboard({
                         gstin: gstin,
                         period: displayPeriodName(period) + ' 2026',
                         fy: financialYear || '2026-27',
-                        totalOutwardTaxable: 200000.0,
-                        totalTaxLiability: 36000.0,
+                        totalOutwardTaxable: totalTaxable,
+                        totalTaxLiability: totalTax,
                         verificationMode: 'EVC_OTP',
                         arn: newArn,
                         filingDate: todayIso

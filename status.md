@@ -122,10 +122,10 @@ Filing GSTR-1 for one company showed as filed for every company.
 4. ~~**GSTR-1 : Generate Summary Error Records Modal & Alert Banner Workflow.**~~ ✅ **Done (16 Oct).** Clicking `GENERATE SUMMARY` (Image 2) opens the confirmation warning modal (Image 1) with message `"There are some records which are errored out and has not been considered for GSTR-1/IFF summary."` Clicking `PROCEED` renders Image 3: displays the top green notification banner with dismiss button and marks the 4A B2B tile in red with `(!) 1` error indicator.
 5. ~~**GSTR-2B : Dynamic Expandable Breakdown Dropdowns for All Tables.**~~ ✅ **Done (16 Oct).** Fully dynamic expandable dropdown sub-rows matching reference screenshot: Part A (Row I: 6 sub-rows, Row II: 2 sub-rows, Row III: 4 sub-rows, Row IV: 4 sub-rows) and Part B (Row I: 6 sub-rows with statutory GSTR-3B table columns). All amounts computed dynamically from invoice and reconciliation records without any hardcoding.
 6. ~~**GSTR-3B : Match Statutory Reference Layout & Dynamic ITC / Outward Auto-population.**~~ ✅ **Done (16 Oct).** Form GSTR-3B completely redesigned to match user reference image: Top header with Facilitation button [↻], 3-column taxpayer meta card, Help notice box, green dismissible save banner ("GSTR3B details saved successfully."), system generated summary links, 6 responsive table tiles (3.1, 3.1.1, 3.2, 4, 5, 5.1) with dynamic ITC from GSTR-2B (`₹6,609.62` / `₹6,709.21`), interactive tile breakdown modals, Important Message box, and aligned bottom action buttons (`BACK`, `SYSTEM GENERATED GSTR-3B`, `SAVE GSTR3B`, `PREVIEW DRAFT GSTR-3B`, `PROCEED TO PAYMENT`).
-7. **GSTR-1 filing amounts are hardcoded** in `api.fileGstr1` (`200000` taxable, `36000` tax). They should come from the computed summary.
-8. **`ImsDashboard` compute** also marks `September` as computed when computing another period. Confirm this is intended.
-9. **Seeder log text** still says "all 3 taxpayers"; there are now 4. Cosmetic only.
-10. **Bundle size:** the main JS chunk is about 3 MB (Vite warns above 500 kB). Code-splitting is recommended.
+7. ~~**GSTR-1 filing amounts are hardcoded** in `api.fileGstr1` (`200000` taxable, `36000` tax).~~ ✅ **Done (18 Nov).** Both DSC/EVC filing paths now derive taxable and tax totals from the period's actual GSTR-1 records.
+8. ~~**`ImsDashboard` compute** also marks `September` as computed when computing another period.~~ ✅ **Done (18 Nov).** Computed state is now recorded only for the selected period.
+9. ~~**Seeder log text** still says "all 3 taxpayers"; there are now 4.~~ ✅ **Done (18 Nov).** Updated the seeder completion log to report 4 taxpayers.
+10. ~~**Bundle size:** the main JS chunk is about 3 MB.~~ ✅ **Done (18 Nov).** Major routes are lazy-loaded with `React.lazy`/`Suspense`; PDF, React, and icon dependencies are separated into vendor chunks.
 
 ---
 
