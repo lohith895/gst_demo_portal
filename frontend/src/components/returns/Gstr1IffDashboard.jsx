@@ -73,20 +73,20 @@ import {
   saveUserSec95U2uRecord,
   deleteUserSec95U2uRecord
 } from '../../services/returnsFilingState';
-import Gstr1AddInvoice from './Gstr1AddInvoice';
-import Gstr1AddB2clInvoice from './Gstr1AddB2clInvoice';
-import Gstr1AddExportInvoice from './Gstr1AddExportInvoice';
-import Gstr1AddB2csDetails from './Gstr1AddB2csDetails';
-import Gstr1AddCdnrNote from './Gstr1AddCdnrNote';
-import Gstr1AddCdnurNote from './Gstr1AddCdnurNote';
-import Gstr1AddAdvanceTaxDetails from './Gstr1AddAdvanceTaxDetails';
-import Gstr1AddAdvanceAdjustmentDetails from './Gstr1AddAdvanceAdjustmentDetails';
-import Gstr1AddEcoTcsDetails from './Gstr1AddEcoTcsDetails';
-import Gstr1AddSec95R2rDetails from './Gstr1AddSec95R2rDetails';
-import Gstr1AddSec95R2uDetails from './Gstr1AddSec95R2uDetails';
-import Gstr1AddSec95U2rDetails from './Gstr1AddSec95U2rDetails';
-import Gstr1AddSec95U2uDetails from './Gstr1AddSec95U2uDetails';
-import Gstr1ConsolidatedSummary from './Gstr1ConsolidatedSummary';
+const Gstr1AddInvoice = React.lazy(() => import('./Gstr1AddInvoice'));
+const Gstr1AddB2clInvoice = React.lazy(() => import('./Gstr1AddB2clInvoice'));
+const Gstr1AddExportInvoice = React.lazy(() => import('./Gstr1AddExportInvoice'));
+const Gstr1AddB2csDetails = React.lazy(() => import('./Gstr1AddB2csDetails'));
+const Gstr1AddCdnrNote = React.lazy(() => import('./Gstr1AddCdnrNote'));
+const Gstr1AddCdnurNote = React.lazy(() => import('./Gstr1AddCdnurNote'));
+const Gstr1AddAdvanceTaxDetails = React.lazy(() => import('./Gstr1AddAdvanceTaxDetails'));
+const Gstr1AddAdvanceAdjustmentDetails = React.lazy(() => import('./Gstr1AddAdvanceAdjustmentDetails'));
+const Gstr1AddEcoTcsDetails = React.lazy(() => import('./Gstr1AddEcoTcsDetails'));
+const Gstr1AddSec95R2rDetails = React.lazy(() => import('./Gstr1AddSec95R2rDetails'));
+const Gstr1AddSec95R2uDetails = React.lazy(() => import('./Gstr1AddSec95R2uDetails'));
+const Gstr1AddSec95U2rDetails = React.lazy(() => import('./Gstr1AddSec95U2rDetails'));
+const Gstr1AddSec95U2uDetails = React.lazy(() => import('./Gstr1AddSec95U2uDetails'));
+const Gstr1ConsolidatedSummary = React.lazy(() => import('./Gstr1ConsolidatedSummary'));
 import { api } from '../../services/api';
 
 export default function Gstr1IffDashboard({

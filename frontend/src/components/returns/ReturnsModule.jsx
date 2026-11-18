@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import AnnualReturnModule from './AnnualReturnModule';
-import ImsDashboard from './ImsDashboard';
-import ViewFiledReturns from './ViewFiledReturns';
-import FileReturnsDashboard from './FileReturnsDashboard';
-import Gstr1IffDashboard from './Gstr1IffDashboard';
-import Gstr1OfflineDownload from './Gstr1OfflineDownload';
-import Gstr2aDashboard from './Gstr2aDashboard';
-import Gstr2aOfflineDownload from './Gstr2aOfflineDownload';
-import Gstr2bDashboard from './Gstr2bDashboard';
-import Gstr2bOfflineDownload from './Gstr2bOfflineDownload';
-import Gstr3bDashboard from './Gstr3bDashboard';
-import Gstr3bOfflineUpload from './Gstr3bOfflineUpload';
+const AnnualReturnModule = React.lazy(() => import('./AnnualReturnModule'));
+const ImsDashboard = React.lazy(() => import('./ImsDashboard'));
+const ViewFiledReturns = React.lazy(() => import('./ViewFiledReturns'));
+const FileReturnsDashboard = React.lazy(() => import('./FileReturnsDashboard'));
+const Gstr1IffDashboard = React.lazy(() => import('./Gstr1IffDashboard'));
+const Gstr1OfflineDownload = React.lazy(() => import('./Gstr1OfflineDownload'));
+const Gstr2aDashboard = React.lazy(() => import('./Gstr2aDashboard'));
+const Gstr2aOfflineDownload = React.lazy(() => import('./Gstr2aOfflineDownload'));
+const Gstr2bDashboard = React.lazy(() => import('./Gstr2bDashboard'));
+const Gstr2bOfflineDownload = React.lazy(() => import('./Gstr2bOfflineDownload'));
+const Gstr3bDashboard = React.lazy(() => import('./Gstr3bDashboard'));
+const Gstr3bOfflineUpload = React.lazy(() => import('./Gstr3bOfflineUpload'));
 
 export default function ReturnsModule({ 
   currentTaxpayer, 

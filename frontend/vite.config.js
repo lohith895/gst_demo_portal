@@ -8,9 +8,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/jspdf') || id.includes('node_modules/html2pdf') || id.includes('node_modules/html2canvas')) {
-            return 'pdf';
-          }
+          if (id.includes('node_modules/jspdf')) return 'jspdf';
+          if (id.includes('node_modules/html2pdf')) return 'html2pdf';
+          if (id.includes('node_modules/html2canvas')) return 'html2canvas';
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
             return 'react';
           }
