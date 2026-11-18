@@ -42,7 +42,7 @@ _Last updated: 16 Oct 2026, 15:45 IST_
 
 | Component | Details | State |
 |---|---|---|
-| Backend | Spring Boot 3.3.4 / Java 21 — `http://localhost:8080` | Running (`mvn compile spring-boot:run`) |
+| Backend | Spring Boot 4.1.2 / Java 25 — `http://localhost:8080` | Java 25 configured; restart backend to apply |
 | Frontend | React + Vite — `http://localhost:5173` | Dev server running; `npm run build` passes |
 | Database | MongoDB `localhost:27017`, DB `gst_demo_portal` | Running |
 

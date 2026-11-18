@@ -1,7 +1,7 @@
 package com.gst.portal.services;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -18,14 +18,19 @@ import java.util.concurrent.ConcurrentHashMap;
 @SuppressWarnings("null")
 public class OtpService {
 
-    @Autowired(required = false)
-    private JavaMailSender mailSender;
+    private final JavaMailSender mailSender;
 
-    @Value("${spring.mail.username:no-reply@gst.gov.in}")
-    private String fromEmail;
+    private final String fromEmail;
 
     private static final long OTP_VALIDITY_SECONDS = 600; // 10 minutes
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    public OtpService(
+            ObjectProvider<JavaMailSender> mailSenders,
+            @Value("${spring.mail.username:no-reply@gst.gov.in}") String fromEmail) {
+        this.mailSender = mailSenders.getIfAvailable();
+        this.fromEmail = fromEmail;
+    }
 
     public static class OtpEntry {
         private final String code;

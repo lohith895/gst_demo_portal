@@ -3,8 +3,8 @@ package com.gst.portal.controllers;
 import com.gst.portal.models.SendOtpRequest;
 import com.gst.portal.models.VerifyOtpRequest;
 import com.gst.portal.services.OtpService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,10 +14,10 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/otp")
+@RequiredArgsConstructor
 public class OtpController {
 
-    @Autowired
-    private OtpService otpService;
+    private final OtpService otpService;
 
     @PostMapping("/send-email")
     public ResponseEntity<?> sendEmailOtp(@RequestBody SendOtpRequest request) {

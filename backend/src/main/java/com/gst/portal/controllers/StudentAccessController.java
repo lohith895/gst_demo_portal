@@ -5,12 +5,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpMethod;
+import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.util.Map;
 
 @RestController
@@ -34,17 +35,17 @@ public class StudentAccessController {
         log.info("Verifying student access for {} from client IP: {} via main portal", email, clientIp);
 
         try {
-            String verifyUrl = UriComponentsBuilder
-                    .fromHttpUrl(mainPortalApiUrl + "/auth/verify-portal-access")
+            URI verifyUri = UriComponentsBuilder
+                    .fromUriString(mainPortalApiUrl + "/auth/verify-portal-access")
                     .queryParam("email", email)
                     .queryParam("portal", portal)
                     .queryParam("clientIp", clientIp)
-                    .toUriString();
+                    .build()
+                    .encode()
+                    .toUri();
 
             ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                    verifyUrl,
-                    HttpMethod.GET,
-                    null,
+                    RequestEntity.get(verifyUri).build(),
                     new ParameterizedTypeReference<Map<String, Object>>() {}
             );
             return ResponseEntity.status(response.getStatusCode()).body(response.getBody());

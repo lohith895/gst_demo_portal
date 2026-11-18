@@ -2085,7 +2085,7 @@ public class DataSeederService implements CommandLineRunner {
                         if (stateDistrictDataRepository.count() < 36) {
                                 log.info("Seeding all 36 States and Union Territories with districts into MongoDB...");
                                 stateDistrictDataRepository.deleteAll();
-                                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                                tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
                                 java.io.InputStream is = getClass().getResourceAsStream("/data/states_districts.json");
                                 if (is != null) {
                                         List<StateDistrictData> list = mapper.readValue(is,
