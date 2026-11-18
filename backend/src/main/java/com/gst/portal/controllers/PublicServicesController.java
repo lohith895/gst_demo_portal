@@ -15,6 +15,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -320,7 +321,7 @@ public class PublicServicesController {
             return "Maharashtra";
 
         return stateDistrictDataRepository.findByCode(code)
-                .map(StateDistrictData::getName)
+                .map((@NonNull StateDistrictData state) -> state.getName())
                 .orElse("State Code " + code);
     }
 

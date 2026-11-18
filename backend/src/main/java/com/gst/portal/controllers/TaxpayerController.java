@@ -3,6 +3,7 @@ package com.gst.portal.controllers;
 import com.gst.portal.models.Taxpayer;
 import com.gst.portal.repositories.TaxpayerRepository;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -175,7 +176,7 @@ public class TaxpayerController {
         if (tp.getBusinessActivities() == null || tp.getBusinessActivities().isEmpty()) {
             if (tp.getNatureOfBusiness() != null && !tp.getNatureOfBusiness().isBlank()) {
                 java.util.List<String> items = java.util.Arrays.stream(tp.getNatureOfBusiness().split(","))
-                        .map(String::trim)
+                        .map((@NonNull String activity) -> activity.trim())
                         .filter(s -> !s.isEmpty())
                         .toList();
                 tp.setBusinessActivities(items.isEmpty() ? List.of("Works Contract", "Supplier of Services", "Recipient of Goods or Services") : items);

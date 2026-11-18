@@ -4,6 +4,7 @@ import com.gst.portal.models.*;
 import com.gst.portal.repositories.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Service;
 
@@ -85,7 +86,7 @@ public class DataSeederService implements CommandLineRunner {
                                 if (t.getNatureOfBusiness() != null && !t.getNatureOfBusiness().isBlank()) {
                                         java.util.List<String> items = java.util.Arrays
                                                         .stream(t.getNatureOfBusiness().split(","))
-                                                        .map(String::trim)
+                                                        .map((@NonNull String activity) -> activity.trim())
                                                         .filter(s -> !s.isEmpty())
                                                         .toList();
                                         t.setBusinessActivities(items.isEmpty() ? List.of("Works Contract",
