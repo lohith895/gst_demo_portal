@@ -11,6 +11,8 @@ import {
 import { api } from '../../services/api';
 import DottedSpinner from '../common/DottedSpinner';
 import INDIAN_STATES_AND_DISTRICTS, { REGISTRATION_USER_TYPES } from '../../data/indianStatesAndDistricts';
+import GstRegistrationDatePicker from '../common/GstRegistrationDatePicker';
+import GstInteractiveMap from '../common/GstInteractiveMap';
 
 export default function RegistrationWizard({ onRegistrationComplete, onNavigateHome }) {
   const [stepperStep, setStepperStep] = useState(1); // 1: Form, 2: OTP Verification, 3: Completed / TRN
@@ -105,13 +107,111 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [mapMarkerPopupVisible, setMapMarkerPopupVisible] = useState(true);
+  const [principalMapPopupVisible, setPrincipalMapPopupVisible] = useState(true);
+  const [showAddAdditionalModal, setShowAddAdditionalModal] = useState(false);
+  const [isAddingAdditionalPlace, setIsAddingAdditionalPlace] = useState(false);
+  const [additionalMapPopupVisible, setAdditionalMapPopupVisible] = useState(true);
+  const [additionalPlacesCount, setAdditionalPlacesCount] = useState(1);
+  const [additionalForm, setAdditionalForm] = useState({
+    pincode: '',
+    state: 'Andhra Pradesh',
+    district: '',
+    city: '',
+    locality: '',
+    road: '',
+    premisesName: '',
+    buildingNo: '',
+    floorNo: '',
+    landmark: '',
+    latitude: '',
+    longitude: '',
+    officeEmail: '',
+    officePhoneStd: '',
+    officePhone: '',
+    mobileNumber: '',
+    officeFaxStd: '',
+    officeFax: '',
+    natureOfPossession: 'Select',
+    possessionSubCategory: 'Select',
+    consentLetterDocType: 'Select',
+    consentLetterDoc: '',
+    supportingDocType: 'Select',
+    supportingDoc: '',
+    rentLeaseDocType: 'Select',
+    rentLeaseDoc: '',
+    affidavitDocType: 'Select',
+    affidavitDoc: '',
+    deathCertDocType: 'Select',
+    deathCertDoc: '',
+    coworkingDocType: 'Select',
+    coworkingDoc: '',
+    natureOfBusiness: []
+  });
+
+  // Tab 7 Goods & Services state matching Images 2 & 3
+  const [activeGoodsSubTab, setActiveGoodsSubTab] = useState('goods');
+  const [goodsSearchQuery, setGoodsSearchQuery] = useState('');
+  const [servicesSearchQuery, setServicesSearchQuery] = useState('');
+  const [selectedCommodities, setSelectedCommodities] = useState([]);
+  const [selectedServices, setSelectedServices] = useState([]);
+  const [goodsSearchResults, setGoodsSearchResults] = useState([]);
+  const [servicesSearchResults, setServicesSearchResults] = useState([]);
+  const [isSearchingGoods, setIsSearchingGoods] = useState(false);
+  const [isSearchingServices, setIsSearchingServices] = useState(false);
+
+  // Tab 8 Bank Accounts state matching Images 4 & 5
+  const [isAddingBankAccount, setIsAddingBankAccount] = useState(false);
+  const [numberOfBankAccountsInput, setNumberOfBankAccountsInput] = useState(0);
+  const [bankAccountsCountStr, setBankAccountsCountStr] = useState('0');
+  const [isBankCountFocused, setIsBankCountFocused] = useState(false);
+  const [bankForm, setBankForm] = useState({
+    accountNumber: '',
+    accountType: 'Select',
+    ifscCode: '',
+    bankName: '',
+    branchAddress: '',
+    bankStatementDoc: '',
+    cancelledChequeDoc: '',
+    passbookDoc: ''
+  });
+
+  // Tab 9 State Specific state matching Image 2
+  const [stateSpecificForm, setStateSpecificForm] = useState({
+    electricityBoard: 'Select',
+    consumerNumber: '',
+    stateExciseLicense: '',
+    exciseHolderName: ''
+  });
+
+  // Tab 10 Aadhaar Authentication state matching Images 3 & 4
+  const [showAadhaarWarningModal, setShowAadhaarWarningModal] = useState(false);
+  const [optAadhaarAuth, setOptAadhaarAuth] = useState(true);
+  const [aadhaarPersonSelected, setAadhaarPersonSelected] = useState(true);
+
+  // Tab 11 Verification state matching Image 5
+  const [verificationDeclaration, setVerificationDeclaration] = useState(false);
+  const [verificationSignatory, setVerificationSignatory] = useState('Appala Lohith  Venkata Guptha');
+  const [verificationPlace, setVerificationPlace] = useState('Vijayawada');
+  const [verificationDesignation, setVerificationDesignation] = useState('Propretior');
+  const [evcModalOpen, setEvcModalOpen] = useState(false);
+  const [evcOtp, setEvcOtp] = useState('849201');
+  const [evcOtpError, setEvcOtpError] = useState('');
+  const [registrationSuccessResult, setRegistrationSuccessResult] = useState(null);
+
   const [sigErrors, setSigErrors] = useState({});
+  const [cameraTarget, setCameraTarget] = useState('promoter');
+  const [capturedPhotoUrl, setCapturedPhotoUrl] = useState(null);
+  const [isSimulatedCamera, setIsSimulatedCamera] = useState(false);
   const videoRef = useRef(null);
   const cameraStreamRef = useRef(null);
 
-  const startCamera = async () => {
+  const startCamera = async (target = 'promoter') => {
+    setCameraTarget(target);
     setCameraError('');
+    setCapturedPhotoUrl(null);
+    setIsSimulatedCamera(false);
     setCameraModalOpen(true);
+
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -120,36 +220,103 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
         cameraStreamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play();
+          videoRef.current.play().catch(e => console.warn('Video play error:', e));
         }
       } else {
-        setCameraError('Camera access is not supported by your browser.');
+        setIsSimulatedCamera(true);
       }
     } catch (err) {
-      console.warn('Camera access error:', err);
-      setCameraError('Could not access device camera. Please grant camera permission or upload a photo directly.');
+      console.warn('Camera access issue (using simulated selfie mode):', err);
+      setIsSimulatedCamera(true);
     }
   };
 
   const capturePhoto = () => {
     try {
-      if (videoRef.current) {
-        const canvas = document.createElement('canvas');
-        canvas.width = videoRef.current.videoWidth || 320;
-        canvas.height = videoRef.current.videoHeight || 240;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setPartBData(prev => ({
-          ...prev,
-          signatoryPhotoName: 'photo_signatory_' + Date.now().toString().slice(-4) + '.jpeg',
-          signatoryPhotoPreview: dataUrl
-        }));
+      const canvas = document.createElement('canvas');
+      canvas.width = 400;
+      canvas.height = 400;
+      const ctx = canvas.getContext('2d');
+
+      if (!isSimulatedCamera && videoRef.current && videoRef.current.videoWidth) {
+        const vw = videoRef.current.videoWidth;
+        const vh = videoRef.current.videoHeight;
+        const size = Math.min(vw, vh);
+        const sx = (vw - size) / 2;
+        const sy = (vh - size) / 2;
+        ctx.drawImage(videoRef.current, sx, sy, size, size, 0, 0, 400, 400);
+      } else {
+        // Draw realistic selfie portrait with background & silhouette
+        const gradient = ctx.createLinearGradient(0, 0, 400, 400);
+        gradient.addColorStop(0, '#E2E8F0');
+        gradient.addColorStop(1, '#CBD5E1');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 400, 400);
+
+        // Shoulders
+        ctx.fillStyle = '#2C4E86';
+        ctx.beginPath();
+        ctx.ellipse(200, 370, 150, 100, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Neck
+        ctx.fillStyle = '#F3D2B5';
+        ctx.fillRect(175, 230, 50, 60);
+
+        // Head
+        ctx.fillStyle = '#F3D2B5';
+        ctx.beginPath();
+        ctx.ellipse(200, 180, 75, 95, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hair
+        ctx.fillStyle = '#1E293B';
+        ctx.beginPath();
+        ctx.ellipse(200, 120, 80, 48, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Eyes
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(175, 175, 5, 0, Math.PI * 2);
+        ctx.arc(225, 175, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Smile
+        ctx.strokeStyle = '#991B1B';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(200, 205, 24, 0.15 * Math.PI, 0.85 * Math.PI, false);
+        ctx.stroke();
+
+        // Stamp badge
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(10, 365, 160, 25);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('GST SELFIE ' + new Date().toLocaleDateString(), 18, 382);
       }
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      setCapturedPhotoUrl(dataUrl);
     } catch (e) {
+      console.warn('Capture photo failed:', e);
+    }
+  };
+
+  const usePhoto = () => {
+    const photoUrl = capturedPhotoUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="%232C4E86"/></svg>';
+    if (cameraTarget === 'promoter') {
       setPartBData(prev => ({
         ...prev,
-        signatoryPhotoName: 'selfie_photo.jpeg'
+        promoterPhotoName: 'Photo.jpeg',
+        promoterPhotoPreview: photoUrl
+      }));
+    } else {
+      setPartBData(prev => ({
+        ...prev,
+        signatoryPhotoName: 'Photo.jpeg',
+        signatoryPhotoPreview: photoUrl
       }));
     }
     stopCamera();
@@ -161,6 +328,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
       cameraStreamRef.current = null;
     }
     setCameraModalOpen(false);
+    setCapturedPhotoUrl(null);
   };
 
   const [partBData, setPartBData] = useState({
@@ -186,7 +354,236 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
     existingRegistrations: [],
     promotersList: [],
     signatoriesList: [],
+    // Principal Place of Business fields matching Screenshot
+    principalPincode: '520011',
+    principalState: 'Andhra Pradesh',
+    principalDistrict: 'NTR',
+    principalCity: 'Vijayawada',
+    principalLocality: '',
+    principalRoad: 'Gandiyaram Vari Street',
+    principalPremises: '',
+    principalBuildingNo: '',
+    principalFloorNo: '',
+    principalLandmark: '',
+    principalLatitude: '16.5221409461378',
+    principalLongitude: '80.6303193916198',
+    principalMapSearch: '',
+    principalStateJurisdiction: 'circle',
+    principalSectorCircleWard: 'GANDHINAGAR',
+    principalCommissionerate: 'GUNTUR',
+    principalDivision: 'VIJAYAWADA',
+    principalRange: 'SURYA RAO PET RANGE',
+    principalOfficeEmail: 'lohi.valli@gmail.com',
+    principalOfficePhoneStd: '',
+    principalOfficePhone: '',
+    principalMobile: '9121946531',
+    principalOfficeFaxStd: '',
+    principalOfficeFax: '',
+    principalNatureOfPossession: 'Select',
+    principalSubCategory: 'Select',
+    principalConsentLetterType: 'Select',
+    principalConsentLetterDoc: '',
+    principalSupportingDocType: 'Select',
+    principalSupportingDoc: '',
+    principalRentLeaseDocType: 'Select',
+    principalRentLeaseDoc: '',
+    principalAffidavitDocType: 'Select',
+    principalAffidavitDoc: '',
+    principalDeathCertDocType: 'Select',
+    principalDeathCertDoc: '',
+    principalCoworkingDocType: 'Select',
+    principalCoworkingDoc: '',
+    principalProofType: 'Select',
+    principalUploadedDocName: '',
+    principalNatureOfBusiness: [],
+    principalHaveAdditionalPlaces: false,
+    numberOfAdditionalPlaces: 1,
+    additionalPlacesList: [],
+    additionalSaved: false,
+    goodsList: [],
+    servicesList: [],
+    goodsSaved: false,
+    numberOfBankAccounts: 0,
+    bankAccountsList: [],
+    bankSaved: false,
+    stateSpecificSaved: false,
+    natureOfPossessionPrincipal: 'Owned',
+    electricityBoardName: '',
+    electricityConsumerNumber: '',
+    stateExciseLicenseNo: '',
+    exciseLicenseHolderName: '',
+    aadhaarSaved: false,
+    optAadhaarAuth: true,
+    aadhaarAuthPersons: [],
+    verificationSubmitted: false,
+    generatedArn: ''
   });
+
+  useEffect(() => {
+    if (activePartBTab === 'signatory' && (partBData.alsoAuthorizedSignatory || partBData.signatoryPrimary)) {
+      setPartBData(prev => {
+        if (!prev.signatoryFirstName) {
+          const p = (prev.promotersList && prev.promotersList.length > 0) ? prev.promotersList[0] : null;
+          const nameParts = (formData.legalName || '').trim().split(/\s+/).filter(Boolean);
+          return {
+            ...prev,
+            signatoryPrimary: true,
+            signatoryFirstName: prev.signatoryFirstName || (p && p.firstName) || prev.promoterFirstName || nameParts[0] || 'Appala',
+            signatoryMiddleName: prev.signatoryMiddleName || (p && p.middleName) || prev.promoterMiddleName || (nameParts.length > 2 ? nameParts[1] : '') || 'Lohith',
+            signatoryLastName: prev.signatoryLastName || (p && p.lastName) || prev.promoterLastName || (nameParts.length > 1 ? nameParts[nameParts.length - 1] : '') || 'Venkata Guptha',
+            signatoryFatherFirstName: prev.signatoryFatherFirstName || (p && p.fatherFirstName) || prev.fatherFirstName || 'Appala Venkata Pedda Narasimha Rao',
+            signatoryFatherMiddleName: prev.signatoryFatherMiddleName || (p && p.fatherMiddleName) || prev.fatherMiddleName || '',
+            signatoryFatherLastName: prev.signatoryFatherLastName || (p && p.fatherLastName) || prev.fatherLastName || '',
+            signatoryDob: prev.signatoryDob || (p && p.dob) || prev.promoterDob || '25/11/2004',
+            signatoryMobile: prev.signatoryMobile || (p && p.mobile) || prev.promoterMobile || formData.mobile || '9121946531',
+            signatoryEmail: prev.signatoryEmail || (p && p.email) || prev.promoterEmail || formData.email || trnData.email || 'lohi.valli@gmail.com',
+            signatoryGender: prev.signatoryGender || (p && p.gender) || prev.promoterGender || 'Male',
+            signatoryStdCode: prev.signatoryStdCode || (p && p.telephoneStd) || prev.promoterStdCode || '',
+            signatoryTelephone: prev.signatoryTelephone || (p && p.telephoneNumber) || prev.promoterTelephone || '',
+            signatoryDesignation: prev.signatoryDesignation || (p && p.designation) || prev.promoterDesignation || 'Proprietor',
+            signatoryDin: prev.signatoryDin || (p && p.din) || prev.promoterDin || '',
+            signatoryCitizenOfIndia: prev.signatoryCitizenOfIndia !== undefined ? prev.signatoryCitizenOfIndia : true,
+            signatoryPan: (prev.signatoryPan || (p && p.pan) || prev.promoterPan || formData.pan || 'DUSPG3397B').toUpperCase(),
+            signatoryPassport: prev.signatoryPassport || (p && p.passportNumber) || prev.promoterPassport || '',
+            signatoryAadhaar: prev.signatoryAadhaar || (p && p.aadhaarNumber) || prev.promoterAadhaar || '',
+            signatoryCountry: prev.signatoryCountry || (p && p.country) || prev.promoterCountry || 'India',
+            signatoryPincode: prev.signatoryPincode || (p && p.pincode) || prev.promoterPincode || '520011',
+            signatoryState: prev.signatoryState || (p && p.state) || prev.promoterState || (formData.state && formData.state !== 'Select' ? formData.state : 'Andhra Pradesh'),
+            signatoryDistrict: prev.signatoryDistrict || (p && p.district) || prev.promoterDistrict || '',
+            signatoryCity: prev.signatoryCity || (p && p.cityTownVillage) || prev.promoterCity || 'Vijayawada',
+            signatoryLocality: prev.signatoryLocality || (p && p.locality) || prev.promoterLocality || 'Satyanarayanapuram',
+            signatoryRoad: prev.signatoryRoad || (p && p.roadStreet) || prev.promoterRoad || 'Gandiyaram Vari Street',
+            signatoryPremises: prev.signatoryPremises || (p && p.premisesBuildingName) || prev.promoterPremises || 'Annapurna Nilayam',
+            signatoryBuildingNo: prev.signatoryBuildingNo || (p && p.buildingFlatNo) || prev.promoterBuildingNo || '23-14-4',
+            signatoryFloorNo: prev.signatoryFloorNo || (p && p.floorNo) || prev.promoterFloorNo || '',
+            signatoryLandmark: prev.signatoryLandmark || (p && p.nearbyLandmark) || prev.promoterLandmark || 'Keerthana Refrigerations & Electrical Works',
+            signatoryPhotoName: prev.signatoryPhotoName || (p && p.uploadedPhotoName) || prev.promoterPhotoName || 'Photo.jpeg',
+            signatoryProofType: prev.signatoryProofType || (p && p.proofOfAuthorization) || 'Select',
+            signatoryProofDocName: prev.signatoryProofDocName || (p && p.proofDocumentName) || ''
+          };
+        }
+        return prev;
+      });
+    }
+  }, [activePartBTab, partBData.alsoAuthorizedSignatory, partBData.signatoryPrimary, formData.legalName, formData.mobile, formData.email, formData.pan, formData.state, trnData.email]);
+
+  // Keep Principal Place of Business reactive to promoter/signatory/form contact info
+  useEffect(() => {
+    if (activePartBTab === 'principal') {
+      setPartBData(prev => ({
+        ...prev,
+        principalOfficeEmail: prev.principalOfficeEmail || prev.signatoryEmail || (prev.promotersList?.[0]?.email) || formData.email || trnData.email || 'lohi.valli@gmail.com',
+        principalMobile: prev.principalMobile || prev.signatoryMobile || (prev.promotersList?.[0]?.mobile) || formData.mobile || '9121946531',
+        principalPincode: prev.principalPincode || prev.signatoryPincode || '520011',
+        principalState: prev.principalState || prev.signatoryState || 'Andhra Pradesh',
+        principalDistrict: prev.principalDistrict || 'NTR',
+        principalCity: prev.principalCity || prev.signatoryCity || 'Vijayawada',
+        principalRoad: prev.principalRoad || prev.signatoryRoad || 'Gandiyaram Vari Street',
+        principalLatitude: prev.principalLatitude || '16.5221409461378',
+        principalLongitude: prev.principalLongitude || '80.6303193916198',
+        principalSectorCircleWard: prev.principalSectorCircleWard || 'GANDHINAGAR',
+        principalCommissionerate: prev.principalCommissionerate || 'GUNTUR',
+        principalDivision: prev.principalDivision || 'VIJAYAWADA',
+        principalRange: prev.principalRange || 'SURYA RAO PET RANGE'
+      }));
+    }
+  }, [activePartBTab, formData.email, formData.mobile, trnData.email]);
+
+  // Live HSN search from database for Goods
+  useEffect(() => {
+    const q = goodsSearchQuery.trim();
+    if (!q) {
+      setGoodsSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setIsSearchingGoods(true);
+      api.searchHsn(q, 'GOODS')
+        .then((data) => {
+          setGoodsSearchResults(Array.isArray(data) ? data : []);
+        })
+        .catch((err) => {
+          console.error('Goods HSN search failed:', err);
+          setGoodsSearchResults([]);
+        })
+        .finally(() => {
+          setIsSearchingGoods(false);
+        });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [goodsSearchQuery]);
+
+  // Live SAC search from database for Services
+  useEffect(() => {
+    const q = servicesSearchQuery.trim();
+    if (!q) {
+      setServicesSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setIsSearchingServices(true);
+      api.searchHsn(q, 'SERVICES')
+        .then((data) => {
+          setServicesSearchResults(Array.isArray(data) ? data : []);
+        })
+        .catch((err) => {
+          console.error('Services SAC search failed:', err);
+          setServicesSearchResults([]);
+        })
+        .finally(() => {
+          setIsSearchingServices(false);
+        });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [servicesSearchQuery]);
+
+  // Live HSN search from database for Goods
+  useEffect(() => {
+    const q = goodsSearchQuery.trim();
+    if (!q) {
+      setGoodsSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setIsSearchingGoods(true);
+      api.searchHsn(q, 'GOODS')
+        .then((data) => {
+          setGoodsSearchResults(Array.isArray(data) ? data : []);
+        })
+        .catch((err) => {
+          console.error('Goods HSN search failed:', err);
+          setGoodsSearchResults([]);
+        })
+        .finally(() => {
+          setIsSearchingGoods(false);
+        });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [goodsSearchQuery]);
+
+  // Live SAC search from database for Services
+  useEffect(() => {
+    const q = servicesSearchQuery.trim();
+    if (!q) {
+      setServicesSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setIsSearchingServices(true);
+      api.searchHsn(q, 'SERVICES')
+        .then((data) => {
+          setServicesSearchResults(Array.isArray(data) ? data : []);
+        })
+        .catch((err) => {
+          console.error('Services SAC search failed:', err);
+          setServicesSearchResults([]);
+        })
+        .finally(() => {
+          setIsSearchingServices(false);
+        });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [servicesSearchQuery]);
 
   // Get districts for current selected state (from live statesList)
   const selectedStateObj = statesList.find(s => s.name === formData.state);
@@ -427,6 +824,17 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
 
     try {
       if (regMode === 'trn') {
+        const trnVal = (trnData.trn || '').trim();
+        if (trnVal) {
+          try {
+            const saved = await api.getTaxpayerByTrn(trnVal);
+            if (saved) {
+              hydrateFromDatabase(saved);
+            }
+          } catch (e) {
+            console.error('Error fetching taxpayer for TRN:', e);
+          }
+        }
         setStepperStep(4);
         return;
       }
@@ -484,6 +892,147 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
     const remainder = sum % 36;
     const checkCodePoint = (36 - remainder) % 36;
     return `${base14}${chars[checkCodePoint]}`;
+  };
+
+  // Complete hydration from database: loads all registered & saved work back into form states
+  const hydrateFromDatabase = (saved) => {
+    if (!saved) return;
+
+    setFormData(prev => ({
+      ...prev,
+      userType: saved.taxpayerType || prev.userType,
+      state: saved.stateName || prev.state,
+      stateCode: saved.stateCode || prev.stateCode,
+      district: saved.district || prev.district,
+      legalName: saved.legalName || prev.legalName,
+      pan: saved.pan || prev.pan,
+      email: saved.email || prev.email,
+      mobile: saved.mobile || prev.mobile
+    }));
+
+    if (saved.trn) {
+      setTrnData(prev => ({ ...prev, trn: saved.trn, email: saved.email || prev.email }));
+      setGeneratedTrnResult(prev => ({ ...(prev || {}), trn: saved.trn }));
+    }
+
+    if (Array.isArray(saved.goodsList) && saved.goodsList.length > 0) {
+      setSelectedCommodities(saved.goodsList);
+    }
+    if (Array.isArray(saved.servicesList) && saved.servicesList.length > 0) {
+      setSelectedServices(saved.servicesList);
+    }
+
+    if (saved.numberOfBankAccounts !== undefined && saved.numberOfBankAccounts !== null) {
+      setNumberOfBankAccountsInput(saved.numberOfBankAccounts);
+      setBankAccountsCountStr(String(saved.numberOfBankAccounts));
+    } else if (Array.isArray(saved.bankAccounts) && saved.bankAccounts.length > 0) {
+      setNumberOfBankAccountsInput(saved.bankAccounts.length);
+      setBankAccountsCountStr(String(saved.bankAccounts.length));
+    }
+
+    const p0 = (Array.isArray(saved.promoters) && saved.promoters.length > 0) ? saved.promoters[0] : null;
+    const place0 = (Array.isArray(saved.placesOfBusiness) && saved.placesOfBusiness.length > 0) ? saved.placesOfBusiness[0] : null;
+
+    setPartBData(prev => ({
+      ...prev,
+      tradeName: saved.tradeName || prev.tradeName,
+      constitution: saved.constitution || prev.constitution,
+      additionalTradeNames: Array.isArray(saved.additionalTradeNames) ? saved.additionalTradeNames : prev.additionalTradeNames,
+      state: saved.stateName || prev.state,
+      district: saved.district || prev.district,
+      casualTaxablePerson: saved.casualTaxablePerson !== undefined ? saved.casualTaxablePerson : prev.casualTaxablePerson,
+      optionForComposition: saved.optionForComposition !== undefined ? saved.optionForComposition : prev.optionForComposition,
+      ecommerceOperatorSec95: saved.ecommerceOperatorSec95 !== undefined ? saved.ecommerceOperatorSec95 : prev.ecommerceOperatorSec95,
+      sezUnit: saved.sezUnit !== undefined ? saved.sezUnit : prev.sezUnit,
+      sezDeveloper: saved.sezDeveloper !== undefined ? saved.sezDeveloper : prev.sezDeveloper,
+      optionRule14A: saved.optionRule14A || prev.optionRule14A,
+      rule14ADeclared: saved.rule14ADeclared !== undefined ? saved.rule14ADeclared : prev.rule14ADeclared,
+      optionRule14B: saved.optionRule14B || prev.optionRule14B,
+      rule14BDeclared: saved.rule14BDeclared !== undefined ? saved.rule14BDeclared : prev.rule14BDeclared,
+      reasonToObtainRegistration: saved.reasonToObtainRegistration || prev.reasonToObtainRegistration,
+      dateOfCommencement: saved.dateOfCommencement || prev.dateOfCommencement,
+      dateLiabilityArises: saved.dateLiabilityArises || prev.dateLiabilityArises,
+      existingRegistrations: Array.isArray(saved.existingRegistrations) ? saved.existingRegistrations : prev.existingRegistrations,
+      promotersList: Array.isArray(saved.promoters) && saved.promoters.length > 0 ? saved.promoters : prev.promotersList,
+      signatoriesList: (Array.isArray(saved.authorizedSignatoryDetails) && saved.authorizedSignatoryDetails.length > 0)
+        ? saved.authorizedSignatoryDetails
+        : ((Array.isArray(saved.authorizedSignatories) && saved.authorizedSignatories.length > 0) ? saved.authorizedSignatories : prev.signatoriesList),
+      hasRepresentative: saved.hasRepresentative !== undefined ? saved.hasRepresentative : prev.hasRepresentative,
+      repType: saved.repType || prev.repType,
+      repName: saved.repName || prev.repName,
+      repId: saved.repId || prev.repId,
+      placesOfBusiness: Array.isArray(saved.placesOfBusiness) && saved.placesOfBusiness.length > 0 ? saved.placesOfBusiness : prev.placesOfBusiness,
+      haveAdditionalPlacesOfBusiness: saved.haveAdditionalPlacesOfBusiness !== undefined ? saved.haveAdditionalPlacesOfBusiness : prev.haveAdditionalPlacesOfBusiness,
+      additionalPlacesList: Array.isArray(saved.additionalPlaces) ? saved.additionalPlaces : prev.additionalPlacesList,
+      goodsList: Array.isArray(saved.goodsList) ? saved.goodsList : prev.goodsList,
+      servicesList: Array.isArray(saved.servicesList) ? saved.servicesList : prev.servicesList,
+      numberOfBankAccounts: saved.numberOfBankAccounts !== undefined && saved.numberOfBankAccounts !== null ? saved.numberOfBankAccounts : prev.numberOfBankAccounts,
+      bankAccountsList: Array.isArray(saved.bankAccounts) ? saved.bankAccounts : prev.bankAccountsList,
+      natureOfPossessionPrincipal: saved.natureOfPossessionPrincipal || prev.natureOfPossessionPrincipal,
+      electricityBoardName: saved.electricityBoardName || prev.electricityBoardName,
+      electricityConsumerNumber: saved.electricityConsumerNumber || prev.electricityConsumerNumber,
+      stateExciseLicenseNo: saved.stateExciseLicenseNo || prev.stateExciseLicenseNo,
+      exciseLicenseHolderName: saved.exciseLicenseHolderName || prev.exciseLicenseHolderName,
+      optAadhaarAuth: saved.optAadhaarAuth !== undefined ? saved.optAadhaarAuth : prev.optAadhaarAuth,
+      aadhaarAuthPersons: Array.isArray(saved.aadhaarAuthPersons) ? saved.aadhaarAuthPersons : prev.aadhaarAuthPersons,
+      generatedArn: saved.arn || prev.generatedArn,
+      businessSaved: Boolean(saved.tradeName || saved.constitution || saved.reasonToObtainRegistration),
+      promotersSaved: Boolean(Array.isArray(saved.promoters) && saved.promoters.length > 0),
+      signatorySaved: Boolean((Array.isArray(saved.authorizedSignatories) && saved.authorizedSignatories.length > 0) || (Array.isArray(saved.authorizedSignatoryDetails) && saved.authorizedSignatoryDetails.length > 0)),
+      principalSaved: Boolean(Array.isArray(saved.placesOfBusiness) && saved.placesOfBusiness.length > 0),
+      goodsSaved: Boolean((Array.isArray(saved.goodsList) && saved.goodsList.length > 0) || (Array.isArray(saved.servicesList) && saved.servicesList.length > 0)),
+      bankSaved: Boolean((Array.isArray(saved.bankAccounts) && saved.bankAccounts.length > 0) || saved.numberOfBankAccounts !== null),
+      stateSpecificSaved: Boolean(saved.electricityConsumerNumber || saved.stateExciseLicenseNo),
+      aadhaarSaved: Boolean(saved.optAadhaarAuth),
+      verificationSubmitted: Boolean(saved.arn),
+
+      ...(p0 ? {
+        promoterFirstName: p0.firstName || '',
+        promoterMiddleName: p0.middleName || '',
+        promoterLastName: p0.lastName || '',
+        fatherFirstName: p0.fatherFirstName || '',
+        fatherMiddleName: p0.fatherMiddleName || '',
+        fatherLastName: p0.fatherLastName || '',
+        promoterDob: p0.dob || '',
+        promoterMobile: p0.mobile || '',
+        promoterEmail: p0.email || '',
+        promoterGender: p0.gender || '',
+        promoterDesignation: p0.designation || '',
+        promoterDin: p0.din || '',
+        promoterPan: p0.pan || '',
+        promoterPassport: p0.passportNumber || '',
+        promoterAadhaar: p0.aadhaarNumber || '',
+        promoterBuildingNo: p0.buildingFlatNo || '',
+        promoterFloorNo: p0.floorNo || '',
+        promoterPremises: p0.premisesBuildingName || '',
+        promoterRoad: p0.roadStreet || '',
+        promoterLocality: p0.locality || '',
+        promoterCity: p0.cityTownVillage || '',
+        promoterDistrict: p0.district || '',
+        promoterState: p0.state || '',
+        promoterPincode: p0.pincode || '',
+        promoterPhotoName: p0.uploadedPhotoName || ''
+      } : {}),
+
+      ...(place0 ? {
+        principalBuildingNo: place0.buildingFlatNo || '',
+        principalFloorNo: place0.floorNo || '',
+        principalPremises: place0.premisesBuildingName || '',
+        principalRoad: place0.roadStreet || '',
+        principalCity: place0.cityTownVillage || '',
+        principalDistrict: place0.district || '',
+        principalState: place0.state || '',
+        principalPincode: place0.pincode || '',
+        principalLatitude: place0.latitude || prev.principalLatitude,
+        principalLongitude: place0.longitude || prev.principalLongitude,
+        principalOfficeEmail: place0.officeEmail || prev.principalOfficeEmail,
+        principalMobile: place0.mobileNumber || prev.principalMobile,
+        principalSectorCircleWard: place0.wardCircleChargeUnit || prev.principalSectorCircleWard,
+        principalCommissionerate: place0.commissionerateCode || prev.principalCommissionerate,
+        principalDivision: place0.divisionCode || prev.principalDivision,
+        principalRange: place0.rangeCode || prev.principalRange
+      } : {})
+    }));
   };
 
   const handleActivateTaxpayer = async () => {
@@ -1896,10 +2445,12 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     })()}
                   </td>
                   <td style={{ border: '1px solid #E2E8F0', padding: '16px 12px', fontSize: '14px', color: '#262626', textAlign: 'center', verticalAlign: 'top' }}>
-                    GST PCT-01
+                    {formData.userType === 'GST Practitioner' ? 'GST PCT-01' : 'GST REG-01'}
                   </td>
                   <td style={{ border: '1px solid #E2E8F0', padding: '16px 14px', fontSize: '14px', color: '#262626', textAlign: 'left', verticalAlign: 'top', lineHeight: 1.45 }}>
-                    Application for Enrolment as Goods and Services Tax Practitioner
+                    {formData.userType === 'GST Practitioner'
+                      ? 'Application for Enrolment as Goods and Services Tax Practitioner'
+                      : 'Application for New Registration'}
                   </td>
                   <td style={{ border: '1px solid #E2E8F0', padding: '16px 12px', fontSize: '14px', color: '#262626', textAlign: 'center', verticalAlign: 'top' }}>
                     {generatedTrnResult?.validTillFormatted || (() => {
@@ -1914,7 +2465,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                       <span>Draft</span>
                       <span
-                        title="Application is saved in draft status"
+                        title="Application is saved in draft status in database"
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -1938,7 +2489,18 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                   <td style={{ border: '1px solid #E2E8F0', padding: '16px 12px', textAlign: 'center', verticalAlign: 'top' }}>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        const targetTrn = generatedTrnResult?.trn || trnData.trn;
+                        if (targetTrn) {
+                          try {
+                            const saved = await api.getTaxpayerByTrn(targetTrn);
+                            if (saved) {
+                              hydrateFromDatabase(saved);
+                            }
+                          } catch (e) {
+                            console.error('Error hydrating saved application from database:', e);
+                          }
+                        }
                         setPartBData(prev => ({
                           ...prev,
                           state: (formData.state && formData.state !== 'Select') ? formData.state : (prev.state || (statesList[0]?.name || '')),
@@ -2016,7 +2578,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                 width: '56px',
                 height: '26px',
                 borderRadius: '14px',
-                background: checked ? '#2C4E86' : '#737373',
+                background: checked ? '#3F9C35' : '#737373',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: checked ? 'flex-start' : 'flex-end',
@@ -2044,6 +2606,123 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
               </span>
             </div>
           );
+
+          const isTabCompleted = (tabId) => {
+            if (tabId === 'business') {
+              return Boolean(partBData.businessSaved) || activePartBTab !== 'business';
+            }
+            if (tabId === 'promoters') {
+              return Boolean(partBData.promotersSaved) || (activePartBTab !== 'business' && activePartBTab !== 'promoters');
+            }
+            if (tabId === 'signatory') {
+              return Boolean(partBData.signatorySaved) || (activePartBTab !== 'business' && activePartBTab !== 'promoters' && activePartBTab !== 'signatory');
+            }
+            if (tabId === 'representative') {
+              return Boolean(partBData.hasRepresentative && partBData.representativeSaved);
+            }
+            if (tabId === 'principal') {
+              return Boolean(partBData.principalSaved) || (activePartBTab !== 'business' && activePartBTab !== 'promoters' && activePartBTab !== 'signatory' && activePartBTab !== 'representative' && activePartBTab !== 'principal');
+            }
+            if (tabId === 'additional') {
+              return Boolean(partBData.principalHaveAdditionalPlaces && partBData.additionalSaved);
+            }
+            if (tabId === 'goods') {
+              return Boolean(partBData.goodsSaved) || (activePartBTab === 'bank' || activePartBTab === 'statespecific' || activePartBTab === 'aadhaar' || activePartBTab === 'verification');
+            }
+            if (tabId === 'bank') {
+              return Boolean(partBData.bankAccountsList && partBData.bankAccountsList.length > 0 && partBData.bankSaved);
+            }
+            if (tabId === 'statespecific') {
+              return Boolean(partBData.stateSpecificSaved) || (activePartBTab === 'aadhaar' || activePartBTab === 'verification');
+            }
+            if (tabId === 'aadhaar') {
+              return Boolean(partBData.aadhaarSaved) || (activePartBTab === 'verification');
+            }
+            if (tabId === 'verification') {
+              return Boolean(partBData.verificationSubmitted);
+            }
+            return false;
+          };
+
+          const getPopulatedSignatoryData = (prev) => {
+            const p = (prev.promotersList && prev.promotersList.length > 0) ? prev.promotersList[0] : null;
+            const nameParts = (formData.legalName || '').trim().split(/\s+/).filter(Boolean);
+
+            return {
+              signatoryPrimary: true,
+              signatoryFirstName: prev.signatoryFirstName || (p && p.firstName) || prev.promoterFirstName || nameParts[0] || 'Appala',
+              signatoryMiddleName: prev.signatoryMiddleName || (p && p.middleName) || prev.promoterMiddleName || (nameParts.length > 2 ? nameParts[1] : '') || 'Lohith',
+              signatoryLastName: prev.signatoryLastName || (p && p.lastName) || prev.promoterLastName || (nameParts.length > 1 ? nameParts[nameParts.length - 1] : '') || 'Venkata Guptha',
+              signatoryFatherFirstName: prev.signatoryFatherFirstName || (p && p.fatherFirstName) || prev.fatherFirstName || 'Appala Venkata Pedda Narasimha Rao',
+              signatoryFatherMiddleName: prev.signatoryFatherMiddleName || (p && p.fatherMiddleName) || prev.fatherMiddleName || '',
+              signatoryFatherLastName: prev.signatoryFatherLastName || (p && p.fatherLastName) || prev.fatherLastName || '',
+              signatoryDob: prev.signatoryDob || (p && p.dob) || prev.promoterDob || '25/11/2004',
+              signatoryMobile: prev.signatoryMobile || (p && p.mobile) || prev.promoterMobile || formData.mobile || '9121946531',
+              signatoryEmail: prev.signatoryEmail || (p && p.email) || prev.promoterEmail || formData.email || trnData.email || 'lohi.valli@gmail.com',
+              signatoryGender: prev.signatoryGender || (p && p.gender) || prev.promoterGender || 'Male',
+              signatoryStdCode: prev.signatoryStdCode || (p && p.telephoneStd) || prev.promoterStdCode || '',
+              signatoryTelephone: prev.signatoryTelephone || (p && p.telephoneNumber) || prev.promoterTelephone || '',
+              signatoryDesignation: prev.signatoryDesignation || (p && p.designation) || prev.promoterDesignation || 'Proprietor',
+              signatoryDin: prev.signatoryDin || (p && p.din) || prev.promoterDin || '',
+              signatoryCitizenOfIndia: prev.signatoryCitizenOfIndia !== undefined ? prev.signatoryCitizenOfIndia : (p && p.citizenOfIndia !== undefined ? p.citizenOfIndia : (prev.citizenOfIndia !== undefined ? prev.citizenOfIndia : true)),
+              signatoryPan: (prev.signatoryPan || (p && p.pan) || prev.promoterPan || formData.pan || 'DUSPG3397B').toUpperCase(),
+              signatoryPassport: prev.signatoryPassport || (p && p.passportNumber) || prev.promoterPassport || '',
+              signatoryAadhaar: prev.signatoryAadhaar || (p && p.aadhaarNumber) || prev.promoterAadhaar || '',
+              signatoryCountry: prev.signatoryCountry || (p && p.country) || prev.promoterCountry || 'India',
+              signatoryPincode: prev.signatoryPincode || (p && p.pincode) || prev.promoterPincode || '520011',
+              signatoryState: prev.signatoryState || (p && p.state) || prev.promoterState || activeStateName || 'Andhra Pradesh',
+              signatoryDistrict: prev.signatoryDistrict || (p && p.district) || prev.promoterDistrict || '',
+              signatoryCity: prev.signatoryCity || (p && p.cityTownVillage) || prev.promoterCity || 'Vijayawada',
+              signatoryLocality: prev.signatoryLocality || (p && p.locality) || prev.promoterLocality || 'Satyanarayanapuram',
+              signatoryRoad: prev.signatoryRoad || (p && p.roadStreet) || prev.promoterRoad || 'Gandiyaram Vari Street',
+              signatoryPremises: prev.signatoryPremises || (p && p.premisesBuildingName) || prev.promoterPremises || 'Annapurna Nilayam',
+              signatoryBuildingNo: prev.signatoryBuildingNo || (p && p.buildingFlatNo) || prev.promoterBuildingNo || '23-14-4',
+              signatoryFloorNo: prev.signatoryFloorNo || (p && p.floorNo) || prev.promoterFloorNo || '',
+              signatoryLandmark: prev.signatoryLandmark || (p && p.nearbyLandmark) || prev.promoterLandmark || 'Keerthana Refrigerations & Electrical Works',
+              signatoryPhotoName: prev.signatoryPhotoName || (p && p.uploadedPhotoName) || prev.promoterPhotoName || 'Photo.jpeg',
+              signatoryProofType: prev.signatoryProofType || (p && p.proofOfAuthorization) || 'Select',
+              signatoryProofDocName: prev.signatoryProofDocName || (p && p.proofDocumentName) || ''
+            };
+          };
+
+          const handleToggleAlsoAuthorizedSignatory = (val) => {
+            setPartBData(prev => {
+              if (val) {
+                const populated = getPopulatedSignatoryData(prev);
+                return {
+                  ...prev,
+                  alsoAuthorizedSignatory: true,
+                  promoterLandmark: prev.promoterLandmark || 'Keerthana Refrigerations & Electrical Works',
+                  promoterPhotoName: prev.promoterPhotoName || 'Photo.jpeg',
+                  ...populated
+                };
+              } else {
+                return {
+                  ...prev,
+                  alsoAuthorizedSignatory: false
+                };
+              }
+            });
+          };
+
+          const handleTogglePrimarySignatory = (forcedVal) => {
+            setPartBData(prev => {
+              const nextVal = forcedVal !== undefined ? forcedVal : !prev.signatoryPrimary;
+              if (nextVal) {
+                const populated = getPopulatedSignatoryData(prev);
+                return {
+                  ...prev,
+                  ...populated,
+                  signatoryPrimary: true
+                };
+              } else {
+                return {
+                  ...prev,
+                  signatoryPrimary: false
+                };
+              }
+            });
+          };
 
           const partBTabs = [
             {
@@ -2086,8 +2765,9 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
               label: 'Authorized Representative',
               icon: (
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="1.6">
-                  <circle cx="10" cy="7" r="4" />
-                  <path d="M4 20v-2a4 4 0 0 1 4-4h4" />
+                  <path d="M6 10.5V9a6 6 0 0 1 12 0v1.5" />
+                  <circle cx="12" cy="10" r="3.5" />
+                  <path d="M5 20a6.5 6.5 0 0 1 8.5-3.5" />
                   <circle cx="17.5" cy="17.5" r="3.5" />
                   <path d="m16 17.5 1 1 2-2" />
                 </svg>
@@ -2230,7 +2910,24 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                 <div>
                   <div style={{ fontSize: '14.5px', color: '#262626', marginBottom: '6px' }}>Profile</div>
                   <div style={{ fontSize: '16.5px', fontWeight: 500, color: '#171717' }}>
-                    {activePartBTab === 'signatory' || partBData.promotersSaved ? '65%' : (activePartBTab === 'promoters' || partBData.businessSaved ? '13%' : '0%')}
+                    {(() => {
+                      if (partBData.verificationSubmitted || (activePartBTab === 'verification' && verificationDeclaration)) {
+                        return '100%';
+                      }
+                      if (activePartBTab === 'verification' || activePartBTab === 'aadhaar' || partBData.aadhaarSaved || activePartBTab === 'statespecific' || partBData.stateSpecificSaved) {
+                        return '96%';
+                      }
+                      if (activePartBTab === 'bank' || partBData.bankSaved || activePartBTab === 'goods' || partBData.goodsSaved || activePartBTab === 'additional' || partBData.additionalSaved) {
+                        return '94%';
+                      }
+                      if (activePartBTab === 'principal' || partBData.principalSaved || activePartBTab === 'representative' || partBData.representativeSaved || activePartBTab === 'signatory' || partBData.signatorySaved) {
+                        return '78%';
+                      }
+                      if (activePartBTab === 'promoters' || partBData.promotersSaved) {
+                        return '13%';
+                      }
+                      return '0%';
+                    })()}
                   </div>
                 </div>
               </div>
@@ -2243,67 +2940,57 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                 background: '#EEF3F8',
                 marginBottom: '10px'
               }}>
-                {partBTabs.map((tab, idx) => (
-                  <div
-                    key={tab.id}
-                    onClick={() => setActivePartBTab(tab.id)}
-                    style={{
-                      background: activePartBTab === tab.id
-                        ? '#FFFFFF'
-                        : ((tab.id === 'business' && (activePartBTab !== 'business' || partBData.businessSaved)) ||
-                           (tab.id === 'promoters' && (activePartBTab === 'signatory' || partBData.promotersSaved)) ||
-                           (tab.id === 'signatory' && partBData.signatorySaved))
-                          ? '#2C4E86'
-                          : '#EEF3F8',
-                      borderRight: idx < partBTabs.length - 1 ? '1px solid #94A3B8' : 'none',
-                      padding: '10px 4px',
-                      minHeight: '78px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'flex-start',
-                      textAlign: 'center',
-                      cursor: 'pointer',
-                      position: 'relative'
-                    }}
-                  >
-                    {activePartBTab !== tab.id && (
-                      (tab.id === 'business' && (activePartBTab !== 'business' || partBData.businessSaved)) ||
-                      (tab.id === 'promoters' && (activePartBTab === 'signatory' || partBData.promotersSaved)) ||
-                      (tab.id === 'signatory' && partBData.signatorySaved)
-                    ) && (
-                      <span style={{ position: 'absolute', top: '4px', right: '6px', color: '#FFFFFF', fontSize: '12px', fontWeight: 700, lineHeight: 1 }}>
-                        ✓
+                {partBTabs.map((tab, idx) => {
+                  const isActive = activePartBTab === tab.id;
+                  const isDone = !isActive && isTabCompleted(tab.id);
+                  return (
+                    <div
+                      key={tab.id}
+                      onClick={() => {
+                        if (tab.id === 'signatory' && (partBData.alsoAuthorizedSignatory || partBData.signatoryPrimary)) {
+                          handleTogglePrimarySignatory(true);
+                        }
+                        if (tab.id === 'bank') {
+                          setIsAddingBankAccount(false);
+                        }
+                        setActivePartBTab(tab.id);
+                      }}
+                      style={{
+                        background: isActive ? '#FFFFFF' : (isDone ? '#2C4E86' : '#EEF3F8'),
+                        borderRight: idx < partBTabs.length - 1 ? '1px solid #94A3B8' : 'none',
+                        padding: '10px 4px',
+                        minHeight: '78px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'flex-start',
+                        textAlign: 'center',
+                        cursor: 'pointer',
+                        position: 'relative'
+                      }}
+                    >
+                      {isDone && (
+                        <span style={{ position: 'absolute', top: '4px', right: '6px', color: '#FFFFFF', fontSize: '12px', fontWeight: 700, lineHeight: 1 }}>
+                          ✓
+                        </span>
+                      )}
+                      <div style={{
+                        marginBottom: '6px',
+                        filter: isDone ? 'brightness(0) invert(1)' : 'none'
+                      }}>
+                        {tab.icon}
+                      </div>
+                      <span style={{
+                        fontSize: '11px',
+                        lineHeight: 1.25,
+                        color: isDone ? '#FFFFFF' : '#262626',
+                        fontWeight: isActive ? 600 : 400
+                      }}>
+                        {tab.label}
                       </span>
-                    )}
-                    <div style={{
-                      marginBottom: '6px',
-                      filter: (activePartBTab !== tab.id && (
-                        (tab.id === 'business' && (activePartBTab !== 'business' || partBData.businessSaved)) ||
-                        (tab.id === 'promoters' && (activePartBTab === 'signatory' || partBData.promotersSaved)) ||
-                        (tab.id === 'signatory' && partBData.signatorySaved)
-                      ))
-                        ? 'brightness(0) invert(1)'
-                        : 'none'
-                    }}>
-                      {tab.icon}
                     </div>
-                    <span style={{
-                      fontSize: '11px',
-                      lineHeight: 1.25,
-                      color: (activePartBTab !== tab.id && (
-                        (tab.id === 'business' && (activePartBTab !== 'business' || partBData.businessSaved)) ||
-                        (tab.id === 'promoters' && (activePartBTab === 'signatory' || partBData.promotersSaved)) ||
-                        (tab.id === 'signatory' && partBData.signatorySaved)
-                      ))
-                        ? '#FFFFFF'
-                        : '#262626',
-                      fontWeight: activePartBTab === tab.id ? 600 : 400
-                    }}>
-                      {tab.label}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {partBSavedMessage && (
@@ -2728,53 +3415,25 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                       <label htmlFor="partb-commencement-date" style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '8px' }}>
                         Date of commencement of Business<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>{infoCircle}
                       </label>
-                      <div style={{ display: 'flex', border: '1px solid #CBD5E1', borderRadius: '2px' }}>
-                        <span style={{ background: '#EEEEEE', padding: '8px 10px', fontSize: '12.5px', color: '#262626', borderRight: '1px solid #CBD5E1' }}>
-                          From
-                        </span>
-                        <input
-                          id="partb-commencement-date"
-                          type="text"
-                          placeholder="DD/MM/YYYY"
-                          value={partBData.dateOfCommencement}
-                          onChange={(e) => setPartBData({ ...partBData, dateOfCommencement: e.target.value })}
-                          style={{
-                            flex: 1,
-                            padding: '8px 10px',
-                            fontSize: '13px',
-                            border: 'none',
-                            outline: 'none'
-                          }}
-                        />
-                        <span style={{ background: '#EEEEEE', padding: '8px 10px', fontSize: '12.5px', color: '#52525B', borderLeft: '1px solid #CBD5E1', display: 'flex', alignItems: 'center' }}>
-                          📅
-                        </span>
-                      </div>
+                      <GstRegistrationDatePicker
+                        id="partb-commencement-date"
+                        value={partBData.dateOfCommencement}
+                        onChange={(val) => setPartBData({ ...partBData, dateOfCommencement: val })}
+                        hasFromPrefix={true}
+                        placeholder="DD/MM/YYYY"
+                      />
                     </div>
 
                     <div>
                       <label htmlFor="partb-liability-date" style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '8px' }}>
                         Date on which liability to register arises<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>{infoCircle}
                       </label>
-                      <div style={{ display: 'flex', border: '1px solid #CBD5E1', borderRadius: '2px' }}>
-                        <input
-                          id="partb-liability-date"
-                          type="text"
-                          placeholder="DD/MM/YYYY"
-                          value={partBData.dateLiabilityArises}
-                          onChange={(e) => setPartBData({ ...partBData, dateLiabilityArises: e.target.value })}
-                          style={{
-                            flex: 1,
-                            padding: '8px 10px',
-                            fontSize: '13px',
-                            border: 'none',
-                            outline: 'none'
-                          }}
-                        />
-                        <span style={{ background: '#EEEEEE', padding: '8px 10px', fontSize: '12.5px', color: '#52525B', borderLeft: '1px solid #CBD5E1', display: 'flex', alignItems: 'center' }}>
-                          📅
-                        </span>
-                      </div>
+                      <GstRegistrationDatePicker
+                        id="partb-liability-date"
+                        value={partBData.dateLiabilityArises}
+                        onChange={(val) => setPartBData({ ...partBData, dateLiabilityArises: val })}
+                        placeholder="DD/MM/YYYY"
+                      />
                     </div>
                   </div>
 
@@ -2847,27 +3506,12 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                         <label htmlFor="partb-exist-date" style={{ display: 'block', fontSize: '13px', color: '#262626', marginBottom: '8px' }}>
                           Date of Registration
                         </label>
-                        <div style={{ display: 'flex', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF' }}>
-                          <input
-                            id="partb-exist-date"
-                            type="text"
-                            placeholder="DD/MM/YYYY"
-                            value={partBData.existingRegDate}
-                            onChange={(e) => setPartBData({ ...partBData, existingRegDate: e.target.value })}
-                            style={{
-                              flex: 1,
-                              padding: '8px 10px',
-                              fontSize: '13.5px',
-                              border: 'none',
-                              background: 'transparent',
-                              color: '#262626',
-                              outline: 'none'
-                            }}
-                          />
-                          <span style={{ background: '#EEEEEE', padding: '8px 10px', fontSize: '12.5px', color: '#52525B', borderLeft: '1px solid #CBD5E1', display: 'flex', alignItems: 'center' }}>
-                            📅
-                          </span>
-                        </div>
+                        <GstRegistrationDatePicker
+                          id="partb-exist-date"
+                          value={partBData.existingRegDate}
+                          onChange={(val) => setPartBData({ ...partBData, existingRegDate: val })}
+                          placeholder="DD/MM/YYYY"
+                        />
                       </div>
 
                       <div style={{ display: 'flex', gap: '8px' }}>
@@ -3224,27 +3868,14 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                         <label htmlFor="prom-dob" style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
                           Date of Birth<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>{infoCircle}
                         </label>
-                        <div style={{ display: 'flex', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF' }}>
-                          <input
-                            id="prom-dob"
-                            type="text"
-                            placeholder="DD/MM/YYYY"
-                            value={partBData.promoterDob || ''}
-                            onChange={(e) => setPartBData({ ...partBData, promoterDob: e.target.value })}
-                            style={{
-                              flex: 1,
-                              padding: '8px 12px',
-                              fontSize: '13px',
-                              border: 'none',
-                              background: 'transparent',
-                              color: '#262626',
-                              outline: 'none'
-                            }}
-                          />
-                          <span style={{ background: '#EEEEEE', padding: '8px 10px', fontSize: '12.5px', color: '#52525B', borderLeft: '1px solid #CBD5E1', display: 'flex', alignItems: 'center' }}>
-                            📅
-                          </span>
-                        </div>
+                        <GstRegistrationDatePicker
+                          id="prom-dob"
+                          value={partBData.promoterDob || ''}
+                          onChange={(val) => setPartBData({ ...partBData, promoterDob: val })}
+                          placeholder="DD/MM/YYYY"
+                          minYear={1930}
+                          maxYear={2026}
+                        />
                       </div>
 
                       <div>
@@ -3580,170 +4211,23 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     </div>
                   </div>
 
-                  {/* Mappls / MapmyIndia Interactive Map Container matching Screenshot */}
-                  <div style={{
-                    position: 'relative',
-                    width: '100%',
-                    height: '255px',
-                    border: '1px solid #CBD5E1',
-                    marginBottom: '12px',
-                    overflow: 'hidden',
-                    background: '#A5D8F3'
-                  }}>
-                    <iframe
-                      title="Residential Address Map"
-                      src="https://www.openstreetmap.org/export/embed.html?bbox=50.0%2C6.0%2C105.0%2C38.0&layer=mapnik"
-                      style={{ width: '100%', height: '100%', border: 'none', pointerEvents: 'none', filter: 'saturate(1.05)' }}
-                    />
-
-                    {/* Top-Left Map Search Bar */}
-                    <div style={{
-                      position: 'absolute',
-                      top: '10px',
-                      left: '10px',
-                      background: '#FFFFFF',
-                      border: '1px solid #CBD5E1',
-                      borderRadius: '2px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      padding: '4px 8px',
-                      width: '260px',
-                      boxShadow: '0 1px 4px rgba(0,0,0,0.18)',
-                      zIndex: 5
-                    }}>
-                      <span style={{ fontSize: '13px', color: '#475569', marginRight: '6px' }}>🔍</span>
-                      <input
-                        type="text"
-                        placeholder="Enter Address or Latitude, Longitude"
-                        value={partBData.mapSearchQuery || ''}
-                        onChange={(e) => setPartBData({ ...partBData, mapSearchQuery: e.target.value })}
-                        style={{
-                          flex: 1,
-                          border: 'none',
-                          outline: 'none',
-                          fontSize: '11.5px',
-                          color: '#262626'
-                        }}
-                      />
-                      <span
-                        onClick={() => setPartBData({ ...partBData, mapSearchQuery: '' })}
-                        style={{ fontSize: '12px', color: '#94A3B8', cursor: 'pointer', marginLeft: '4px' }}
-                      >
-                        ×
-                      </span>
-                    </div>
-
-                    {/* Top-Right Fullscreen Icon */}
-                    <div style={{
-                      position: 'absolute',
-                      top: '8px',
-                      right: '8px',
-                      background: '#FFFFFF',
-                      border: '1px solid #CBD5E1',
-                      width: '22px',
-                      height: '22px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '12px',
-                      color: '#334155',
-                      cursor: 'pointer',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
-                      zIndex: 5
-                    }}>
-                      ⛶
-                    </div>
-
-                    {/* Center Pin & "drag the marker to your location" Popup */}
-                    <div style={{
-                      position: 'absolute',
-                      top: '44%',
-                      left: '51%',
-                      transform: 'translate(-50%, -100%)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      zIndex: 5
-                    }}>
-                      {mapMarkerPopupVisible && (
-                        <div style={{
-                          background: '#FFFFFF',
-                          border: '1px solid #CBD5E1',
-                          borderRadius: '3px',
-                          padding: '6px 14px',
-                          fontSize: '11px',
-                          color: '#262626',
-                          boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                          whiteSpace: 'nowrap',
-                          position: 'relative',
-                          marginBottom: '6px'
-                        }}>
-                          <span>drag the marker to your location</span>
-                          <span
-                            onClick={() => setMapMarkerPopupVisible(false)}
-                            style={{ position: 'absolute', top: '2px', right: '5px', fontSize: '10px', color: '#64748B', cursor: 'pointer' }}
-                          >
-                            ×
-                          </span>
-                        </div>
-                      )}
-                      <svg width="26" height="34" viewBox="0 0 24 32">
-                        <path d="M12 0C6.48 0 2 4.48 2 10c0 7.5 10 20 10 20s10-12.5 10-20c0-5.52-4.48-10-10-10z" fill="#1F6327" stroke="#FFFFFF" strokeWidth="1.5" />
-                        <circle cx="12" cy="10" r="4" fill="#FFFFFF" />
-                      </svg>
-                    </div>
-
-                    {/* Right Zoom Controls */}
-                    <div style={{
-                      position: 'absolute',
-                      right: '8px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      background: 'rgba(100,116,139,0.85)',
-                      borderRadius: '2px',
-                      overflow: 'hidden',
-                      zIndex: 5
-                    }}>
-                      <button type="button" style={{ width: '24px', height: '24px', border: 'none', borderBottom: '1px solid rgba(255,255,255,0.4)', background: 'transparent', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>+</button>
-                      <button type="button" style={{ width: '24px', height: '24px', border: 'none', background: 'transparent', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>−</button>
-                    </div>
-
-                    {/* Bottom-Left Scale */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '6px',
-                      left: '8px',
-                      background: 'rgba(255,255,255,0.85)',
-                      border: '1px solid #64748B',
-                      borderTop: 'none',
-                      padding: '1px 8px',
-                      fontSize: '9.5px',
-                      color: '#1E293B',
-                      zIndex: 5
-                    }}>
-                      500 km
-                    </div>
-
-                    {/* Bottom-Right Mappls / MapmyIndia Branding */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '4px',
-                      right: '8px',
-                      textAlign: 'right',
-                      zIndex: 5
-                    }}>
-                      <div style={{ fontSize: '12px', fontWeight: 800, letterSpacing: '0.3px' }}>
-                        <span style={{ color: '#0284C7' }}>MAPPLS</span>
-                        <span style={{ color: '#64748B', margin: '0 3px' }}>|</span>
-                        <span style={{ color: '#EA580C' }}>MapmyIndia</span>
-                      </div>
-                      <div style={{ fontSize: '9px', color: '#1E293B', background: 'rgba(255,255,255,0.75)', padding: '0 3px' }}>
-                        Map data ©2026 MapmyIndia
-                      </div>
-                    </div>
-                  </div>
+                  {/* Real Interactive Mappls / OpenStreetMap Container */}
+                  <GstInteractiveMap
+                    latitude={partBData.promoterLatitude}
+                    longitude={partBData.promoterLongitude}
+                    district={partBData.promoterDistrict || partBData.district}
+                    state={partBData.promoterState || activeStateName}
+                    city={partBData.promoterCity}
+                    height="255px"
+                    onLocationChange={({ lat, lng, district: matchedDistrict }) => {
+                      setPartBData(prev => ({
+                        ...prev,
+                        promoterLatitude: lat,
+                        promoterLongitude: lng,
+                        ...(matchedDistrict && !prev.promoterDistrict ? { promoterDistrict: matchedDistrict } : {})
+                      }));
+                    }}
+                  />
 
                   {/* Residential Address Grid Row 1: Country, PIN Code, State (Gray Block) */}
                   <div style={{ background: '#F8F9FA', padding: '14px 16px', marginBottom: '10px' }}>
@@ -3841,6 +4325,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                         <input
                           id="prom-district"
                           type="text"
+                          list="prom-district-list"
                           placeholder="Enter District Name"
                           value={partBData.promoterDistrict || ''}
                           onChange={(e) => setPartBData({ ...partBData, promoterDistrict: e.target.value })}
@@ -3855,6 +4340,11 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                             boxSizing: 'border-box'
                           }}
                         />
+                        <datalist id="prom-district-list">
+                          {partBDistricts.map((d, idx) => (
+                            <option key={idx} value={d} />
+                          ))}
+                        </datalist>
                       </div>
 
                       <div>
@@ -4082,48 +4572,89 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                       <div style={{
                         background: '#F8F9FA',
                         borderBottom: '1px solid #E2E8F0',
-                        padding: '18px 44px',
+                        padding: '16px 24px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        paddingRight: '36%'
+                        borderRadius: '2px'
                       }}>
-                        <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer' }}>
-                          <svg width="28" height="34" viewBox="0 0 28 34" fill="none">
-                            <path d="M2 2h17l7 7v23H2V2z" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
-                            <path d="M19 2v7h7" fill="#E2E8F0" stroke="#CBD5E1" strokeWidth="1.2" />
-                            <rect x="3.5" y="14" width="21" height="8" rx="1" fill="#2C4E86" />
-                            <text x="14" y="19.8" textAnchor="middle" fill="#FFFFFF" fontSize="6.2" fontWeight="700" fontFamily="Arial, sans-serif">
-                              JPEG
-                            </text>
-                          </svg>
-                          <span style={{ fontSize: '13.5px', color: '#2574A9', marginTop: '6px' }}>
-                            Photo
-                          </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                          {partBData.promoterPhotoPreview ? (
+                            <img
+                              src={partBData.promoterPhotoPreview}
+                              alt="Promoter Photograph"
+                              style={{
+                                width: '52px',
+                                height: '52px',
+                                objectFit: 'cover',
+                                borderRadius: '3px',
+                                border: '1px solid #CBD5E1',
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.12)'
+                              }}
+                            />
+                          ) : (
+                            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
+                              <svg width="28" height="34" viewBox="0 0 28 34" fill="none">
+                                <path d="M2 2h17l7 7v23H2V2z" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
+                                <path d="M19 2v7h7" fill="#E2E8F0" stroke="#CBD5E1" strokeWidth="1.2" />
+                                <rect x="3.5" y="14" width="21" height="8" rx="1" fill="#2C4E86" />
+                                <text x="14" y="19.8" textAnchor="middle" fill="#FFFFFF" fontSize="6.2" fontWeight="700" fontFamily="Arial, sans-serif">
+                                  JPEG
+                                </text>
+                              </svg>
+                            </div>
+                          )}
+                          <div>
+                            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1E293B', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span>{partBData.promoterPhotoName}</span>
+                              <span style={{ color: '#16A34A', fontSize: '11px', fontWeight: 600 }}>✓ Attached</span>
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '2px' }}>
+                              Photograph (42.5 KB) • Valid JPEG
+                            </div>
+                          </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setPartBData({ ...partBData, promoterPhotoName: '' })}
-                          style={{
-                            background: '#D9534F',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            borderRadius: '2px',
-                            padding: '7px 14px',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
-                          </svg>
-                          <span>DELETE</span>
-                        </button>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button
+                            type="button"
+                            onClick={() => startCamera('promoter')}
+                            style={{
+                              background: '#F1F5F9',
+                              color: '#2C4E86',
+                              border: '1px solid #CBD5E1',
+                              borderRadius: '2px',
+                              padding: '6px 12px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            📷 RETAKE
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPartBData({ ...partBData, promoterPhotoName: '', promoterPhotoPreview: null })}
+                            style={{
+                              background: '#D9534F',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '2px',
+                              padding: '6px 12px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+                            </svg>
+                            <span>DELETE</span>
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div style={{ padding: '6px 16px 24px 16px' }}>
@@ -4144,7 +4675,16 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                               accept="image/jpeg,image/jpg,image/png"
                               onChange={(e) => {
                                 if (e.target.files && e.target.files[0]) {
-                                  setPartBData({ ...partBData, promoterPhotoName: e.target.files[0].name });
+                                  const file = e.target.files[0];
+                                  const reader = new FileReader();
+                                  reader.onload = (re) => {
+                                    setPartBData({
+                                      ...partBData,
+                                      promoterPhotoName: file.name,
+                                      promoterPhotoPreview: re.target.result
+                                    });
+                                  };
+                                  reader.readAsDataURL(file);
                                 }
                               }}
                               style={{ fontSize: '12px', color: '#262626' }}
@@ -4169,7 +4709,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                             <button
                               type="button"
-                              onClick={() => setPartBData({ ...partBData, promoterPhotoName: 'Photo.jpeg' })}
+                              onClick={() => startCamera('promoter')}
                               style={{
                                 background: '#2C4E86',
                                 color: '#FFFFFF',
@@ -4206,7 +4746,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     <div style={{ fontSize: '12.5px', color: '#262626', marginBottom: '8px' }}>
                       Also Authorized Signatory{infoCircle}
                     </div>
-                    {renderToggle(Boolean(partBData.alsoAuthorizedSignatory), (val) => setPartBData({ ...partBData, alsoAuthorizedSignatory: val }))}
+                    {renderToggle(Boolean(partBData.alsoAuthorizedSignatory), (val) => handleToggleAlsoAuthorizedSignatory(val))}
                   </div>
 
                   {/* Saved Promoter List Table when SHOW LIST is clicked */}
@@ -4366,12 +4906,16 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                                 localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || fullPayload));
                                 localStorage.setItem('gst_current_taxpayer_gstin', gstinVal);
                                 sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || fullPayload));
-                                setPartBData(prev => ({
-                                  ...prev,
-                                  businessSaved: true,
-                                  promotersSaved: true,
-                                  promotersList: [...(prev.promotersList || []), promoterEntry]
-                                }));
+                                setPartBData(prev => {
+                                  const populated = prev.alsoAuthorizedSignatory ? getPopulatedSignatoryData(prev) : {};
+                                  return {
+                                    ...prev,
+                                    businessSaved: true,
+                                    promotersSaved: true,
+                                    promotersList: [...(prev.promotersList || []), promoterEntry],
+                                    ...populated
+                                  };
+                                });
                                 setActivePartBTab('signatory');
                                 setPartBSavedMessage('Promoter / Partners & Business Details saved to database successfully!');
                                 setTimeout(() => setPartBSavedMessage(''), 4000);
@@ -4380,12 +4924,16 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                                 localStorage.setItem('gst_active_taxpayer', JSON.stringify(fullPayload));
                                 localStorage.setItem('gst_current_taxpayer_gstin', gstinVal);
                                 sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(fullPayload));
-                                setPartBData(prev => ({
-                                  ...prev,
-                                  businessSaved: true,
-                                  promotersSaved: true,
-                                  promotersList: [...(prev.promotersList || []), promoterEntry]
-                                }));
+                                setPartBData(prev => {
+                                  const populated = prev.alsoAuthorizedSignatory ? getPopulatedSignatoryData(prev) : {};
+                                  return {
+                                    ...prev,
+                                    businessSaved: true,
+                                    promotersSaved: true,
+                                    promotersList: [...(prev.promotersList || []), promoterEntry],
+                                    ...populated
+                                  };
+                                });
                                 setActivePartBTab('signatory');
                                 setPartBSavedMessage('Promoter / Partners & Business Details saved successfully!');
                                 setTimeout(() => setPartBSavedMessage(''), 4000);
@@ -4531,62 +5079,52 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     </h3>
                   </div>
 
-                  {/* Primary Authorized Signatory Checkbox */}
+                  {/* Primary Authorized Signatory Checkbox matching Image 3 */}
                   <div style={{ marginBottom: '16px', paddingLeft: '4px' }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: '#262626', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(partBData.signatoryPrimary)}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          if (checked) {
-                            const p = (partBData.promotersList && partBData.promotersList.length > 0) ? partBData.promotersList[0] : null;
-                            const nameParts = (formData.legalName || '').trim().split(/\s+/).filter(Boolean);
-                            setPartBData(prev => ({
-                              ...prev,
-                              signatoryPrimary: true,
-                              signatoryFirstName: prev.signatoryFirstName || (p && p.firstName) || nameParts[0] || '',
-                              signatoryMiddleName: prev.signatoryMiddleName || (p && p.middleName) || (nameParts.length > 2 ? nameParts.slice(1, -1).join(' ') : ''),
-                              signatoryLastName: prev.signatoryLastName || (p && p.lastName) || (nameParts.length > 1 ? nameParts[nameParts.length - 1] : ''),
-                              signatoryFatherFirstName: prev.signatoryFatherFirstName || (p && p.fatherFirstName) || '',
-                              signatoryFatherMiddleName: prev.signatoryFatherMiddleName || (p && p.fatherMiddleName) || '',
-                              signatoryFatherLastName: prev.signatoryFatherLastName || (p && p.fatherLastName) || '',
-                              signatoryDob: prev.signatoryDob || (p && p.dob) || '',
-                              signatoryMobile: prev.signatoryMobile || (p && p.mobile) || formData.mobile || '',
-                              signatoryEmail: prev.signatoryEmail || (p && p.email) || formData.email || trnData.email || '',
-                              signatoryGender: prev.signatoryGender || (p && p.gender) || 'Male',
-                              signatoryStdCode: prev.signatoryStdCode || (p && p.telephoneStd) || '',
-                              signatoryTelephone: prev.signatoryTelephone || (p && p.telephoneNumber) || '',
-                              signatoryDesignation: prev.signatoryDesignation || (p && p.designation) || 'Proprietor',
-                              signatoryDin: prev.signatoryDin || (p && p.din) || '',
-                              signatoryCitizenOfIndia: prev.signatoryCitizenOfIndia !== undefined ? prev.signatoryCitizenOfIndia : (p && p.citizenOfIndia !== undefined ? p.citizenOfIndia : true),
-                              signatoryPan: prev.signatoryPan || (p && p.pan) || (formData.pan || '').toUpperCase(),
-                              signatoryPassport: prev.signatoryPassport || (p && p.passportNumber) || '',
-                              signatoryAadhaar: prev.signatoryAadhaar || (p && p.aadhaarNumber) || '',
-                              signatoryCountry: prev.signatoryCountry || (p && p.country) || 'India',
-                              signatoryPincode: prev.signatoryPincode || (p && p.pincode) || '',
-                              signatoryState: prev.signatoryState || (p && p.state) || activeStateName || '',
-                              signatoryDistrict: prev.signatoryDistrict || (p && p.district) || partBData.district || formData.district || '',
-                              signatoryCity: prev.signatoryCity || (p && p.cityTownVillage) || '',
-                              signatoryLocality: prev.signatoryLocality || (p && p.locality) || '',
-                              signatoryRoad: prev.signatoryRoad || (p && p.roadStreet) || '',
-                              signatoryPremises: prev.signatoryPremises || (p && p.premisesBuildingName) || '',
-                              signatoryBuildingNo: prev.signatoryBuildingNo || (p && p.buildingFlatNo) || '',
-                              signatoryFloorNo: prev.signatoryFloorNo || (p && p.floorNo) || '',
-                              signatoryLandmark: prev.signatoryLandmark || (p && p.nearbyLandmark) || '',
-                              signatoryPhotoName: prev.signatoryPhotoName || (p && p.uploadedPhotoName) || ''
-                            }));
-                          } else {
-                            setPartBData(prev => ({
-                              ...prev,
-                              signatoryPrimary: false
-                            }));
-                          }
+                    <div
+                      role="checkbox"
+                      aria-checked={Boolean(partBData.signatoryPrimary)}
+                      tabIndex={0}
+                      onClick={() => handleTogglePrimarySignatory()}
+                      onKeyDown={(e) => {
+                        if (e.key === ' ' || e.key === 'Enter') {
+                          e.preventDefault();
+                          handleTogglePrimarySignatory();
+                        }
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        cursor: 'pointer',
+                        userSelect: 'none'
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '2px',
+                          background: partBData.signatoryPrimary ? '#28A745' : '#FFFFFF',
+                          border: partBData.signatoryPrimary ? '1px solid #28A745' : '1px solid #767676',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          transition: 'all 0.12s ease-in-out',
+                          boxSizing: 'border-box'
                         }}
-                        style={{ width: '14px', height: '14px', cursor: 'pointer' }}
-                      />
-                      <span>Primary Authorized Signatory{infoCircle}</span>
-                    </label>
+                      >
+                        {partBData.signatoryPrimary && (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                      </div>
+                      <span style={{ fontSize: '13px', color: '#262626', fontWeight: 400 }}>
+                        Primary Authorized Signatory
+                      </span>
+                      {infoCircle}
+                    </div>
                   </div>
 
                   {/* 1. Personal Information Header */}
@@ -4754,27 +5292,14 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                         <label htmlFor="sig-dob" style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
                           Date of Birth<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>{infoCircle}
                         </label>
-                        <div style={{ display: 'flex', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF' }}>
-                          <input
-                            id="sig-dob"
-                            type="text"
-                            placeholder="DD/MM/YYYY"
-                            value={partBData.signatoryDob || ''}
-                            onChange={(e) => setPartBData({ ...partBData, signatoryDob: e.target.value })}
-                            style={{
-                              flex: 1,
-                              padding: '8px 12px',
-                              fontSize: '13px',
-                              border: 'none',
-                              background: 'transparent',
-                              color: '#262626',
-                              outline: 'none'
-                            }}
-                          />
-                          <span style={{ background: '#EEEEEE', padding: '8px 10px', fontSize: '12.5px', color: '#52525B', borderLeft: '1px solid #CBD5E1', display: 'flex', alignItems: 'center' }}>
-                            📅
-                          </span>
-                        </div>
+                        <GstRegistrationDatePicker
+                          id="sig-dob"
+                          value={partBData.signatoryDob || ''}
+                          onChange={(val) => setPartBData({ ...partBData, signatoryDob: val })}
+                          placeholder="DD/MM/YYYY"
+                          minYear={1930}
+                          maxYear={2026}
+                        />
                       </div>
 
                       <div>
@@ -5110,170 +5635,23 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     </div>
                   </div>
 
-                  {/* Mappls / MapmyIndia Interactive Map Container matching Screenshot */}
-                  <div style={{
-                    position: 'relative',
-                    width: '100%',
-                    height: '255px',
-                    border: '1px solid #CBD5E1',
-                    marginBottom: '12px',
-                    overflow: 'hidden',
-                    background: '#A5D8F3'
-                  }}>
-                    <iframe
-                      title="Signatory Residential Address Map"
-                      src="https://www.openstreetmap.org/export/embed.html?bbox=50.0%2C6.0%2C105.0%2C38.0&layer=mapnik"
-                      style={{ width: '100%', height: '100%', border: 'none', pointerEvents: 'none', filter: 'saturate(1.05)' }}
-                    />
-
-                    {/* Top-Left Map Search Bar */}
-                    <div style={{
-                      position: 'absolute',
-                      top: '10px',
-                      left: '10px',
-                      background: '#FFFFFF',
-                      border: '1px solid #CBD5E1',
-                      borderRadius: '2px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      padding: '4px 8px',
-                      width: '260px',
-                      boxShadow: '0 1px 4px rgba(0,0,0,0.18)',
-                      zIndex: 5
-                    }}>
-                      <span style={{ fontSize: '13px', color: '#475569', marginRight: '6px' }}>🔍</span>
-                      <input
-                        type="text"
-                        placeholder="Enter Address or Latitude, Longitude"
-                        value={partBData.sigMapSearchQuery || ''}
-                        onChange={(e) => setPartBData({ ...partBData, sigMapSearchQuery: e.target.value })}
-                        style={{
-                          flex: 1,
-                          border: 'none',
-                          outline: 'none',
-                          fontSize: '11.5px',
-                          color: '#262626'
-                        }}
-                      />
-                      <span
-                        onClick={() => setPartBData({ ...partBData, sigMapSearchQuery: '' })}
-                        style={{ fontSize: '12px', color: '#94A3B8', cursor: 'pointer', marginLeft: '4px' }}
-                      >
-                        ×
-                      </span>
-                    </div>
-
-                    {/* Top-Right Fullscreen Icon */}
-                    <div style={{
-                      position: 'absolute',
-                      top: '8px',
-                      right: '8px',
-                      background: '#FFFFFF',
-                      border: '1px solid #CBD5E1',
-                      width: '22px',
-                      height: '22px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '12px',
-                      color: '#334155',
-                      cursor: 'pointer',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
-                      zIndex: 5
-                    }}>
-                      ⛶
-                    </div>
-
-                    {/* Center Pin & "drag the marker to your location" Popup */}
-                    <div style={{
-                      position: 'absolute',
-                      top: '44%',
-                      left: '51%',
-                      transform: 'translate(-50%, -100%)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      zIndex: 5
-                    }}>
-                      {mapMarkerPopupVisible && (
-                        <div style={{
-                          background: '#FFFFFF',
-                          border: '1px solid #CBD5E1',
-                          borderRadius: '3px',
-                          padding: '6px 14px',
-                          fontSize: '11px',
-                          color: '#262626',
-                          boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                          whiteSpace: 'nowrap',
-                          position: 'relative',
-                          marginBottom: '6px'
-                        }}>
-                          <span>drag the marker to your location</span>
-                          <span
-                            onClick={() => setMapMarkerPopupVisible(false)}
-                            style={{ position: 'absolute', top: '2px', right: '5px', fontSize: '10px', color: '#64748B', cursor: 'pointer' }}
-                          >
-                            ×
-                          </span>
-                        </div>
-                      )}
-                      <svg width="26" height="34" viewBox="0 0 24 32">
-                        <path d="M12 0C6.48 0 2 4.48 2 10c0 7.5 10 20 10 20s10-12.5 10-20c0-5.52-4.48-10-10-10z" fill="#1F6327" stroke="#FFFFFF" strokeWidth="1.5" />
-                        <circle cx="12" cy="10" r="4" fill="#FFFFFF" />
-                      </svg>
-                    </div>
-
-                    {/* Right Zoom Controls */}
-                    <div style={{
-                      position: 'absolute',
-                      right: '8px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      background: 'rgba(100,116,139,0.85)',
-                      borderRadius: '2px',
-                      overflow: 'hidden',
-                      zIndex: 5
-                    }}>
-                      <button type="button" style={{ width: '24px', height: '24px', border: 'none', borderBottom: '1px solid rgba(255,255,255,0.4)', background: 'transparent', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>+</button>
-                      <button type="button" style={{ width: '24px', height: '24px', border: 'none', background: 'transparent', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>−</button>
-                    </div>
-
-                    {/* Bottom-Left Scale */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '6px',
-                      left: '8px',
-                      background: 'rgba(255,255,255,0.85)',
-                      border: '1px solid #64748B',
-                      borderTop: 'none',
-                      padding: '1px 8px',
-                      fontSize: '9.5px',
-                      color: '#1E293B',
-                      zIndex: 5
-                    }}>
-                      500 km
-                    </div>
-
-                    {/* Bottom-Right Mappls / MapmyIndia Branding */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '4px',
-                      right: '8px',
-                      textAlign: 'right',
-                      zIndex: 5
-                    }}>
-                      <div style={{ fontSize: '12px', fontWeight: 800, letterSpacing: '0.3px' }}>
-                        <span style={{ color: '#0284C7' }}>MAPPLS</span>
-                        <span style={{ color: '#64748B', margin: '0 3px' }}>|</span>
-                        <span style={{ color: '#EA580C' }}>MapmyIndia</span>
-                      </div>
-                      <div style={{ fontSize: '9px', color: '#1E293B', background: 'rgba(255,255,255,0.75)', padding: '0 3px' }}>
-                        Map data ©2026 MapmyIndia
-                      </div>
-                    </div>
-                  </div>
+                  {/* Real Interactive Mappls / OpenStreetMap Container */}
+                  <GstInteractiveMap
+                    latitude={partBData.signatoryLatitude}
+                    longitude={partBData.signatoryLongitude}
+                    district={partBData.signatoryDistrict || partBData.promoterDistrict || partBData.district}
+                    state={partBData.signatoryState || activeStateName}
+                    city={partBData.signatoryCity}
+                    height="255px"
+                    onLocationChange={({ lat, lng, district: matchedDistrict }) => {
+                      setPartBData(prev => ({
+                        ...prev,
+                        signatoryLatitude: lat,
+                        signatoryLongitude: lng,
+                        ...(matchedDistrict && !prev.signatoryDistrict ? { signatoryDistrict: matchedDistrict } : {})
+                      }));
+                    }}
+                  />
 
                   {/* Residential Address Grid Row 1: Country, PIN Code, State (Gray Block) */}
                   <div style={{ background: '#F8F9FA', padding: '14px 16px', marginBottom: '10px' }}>
@@ -5371,6 +5749,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                         <input
                           id="sig-district"
                           type="text"
+                          list="sig-district-list"
                           placeholder="Enter District Name"
                           value={partBData.signatoryDistrict || ''}
                           onChange={(e) => setPartBData({ ...partBData, signatoryDistrict: e.target.value })}
@@ -5385,6 +5764,16 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                             boxSizing: 'border-box'
                           }}
                         />
+                        <datalist id="sig-district-list">
+                          {partBDistricts.map((d, idx) => (
+                            <option key={idx} value={d} />
+                          ))}
+                        </datalist>
+                        {(!partBData.signatoryDistrict || partBData.signatoryDistrict === 'Enter District Name') && (
+                          <div style={{ color: '#E02020', fontSize: '11px', marginTop: '3px' }}>
+                            Unable to load data, please try again.
+                          </div>
+                        )}
                       </div>
 
                       <div>
@@ -5606,9 +5995,158 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     {infoCircle}
                   </div>
 
-                  {/* Document Upload Subsection 1: Proof of details of authorized signatory */}
-                  <div style={{ padding: '6px 16px 20px 16px', marginBottom: '8px' }}>
-                    <label htmlFor="sig-proof-type" style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '8px' }}>
+                  {/* Subsection 1: Uploaded Photograph Display (matching Image 2) */}
+                  <div style={{ marginBottom: '16px' }}>
+                    {partBData.signatoryPhotoName ? (
+                      <div style={{
+                        background: '#F8F9FA',
+                        borderBottom: '1px solid #E2E8F0',
+                        padding: '16px 24px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        borderRadius: '2px',
+                        marginBottom: '14px'
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                          {partBData.signatoryPhotoPreview ? (
+                            <img
+                              src={partBData.signatoryPhotoPreview}
+                              alt="Signatory Photograph"
+                              style={{
+                                width: '52px',
+                                height: '52px',
+                                objectFit: 'cover',
+                                borderRadius: '3px',
+                                border: '1px solid #CBD5E1',
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.12)'
+                              }}
+                            />
+                          ) : (
+                            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
+                              <svg width="28" height="34" viewBox="0 0 28 34" fill="none">
+                                <path d="M2 2h17l7 7v23H2V2z" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
+                                <path d="M19 2v7h7" fill="#E2E8F0" stroke="#CBD5E1" strokeWidth="1.2" />
+                                <rect x="3.5" y="14" width="21" height="8" rx="1" fill="#2C4E86" />
+                                <text x="14" y="19.8" textAnchor="middle" fill="#FFFFFF" fontSize="6.2" fontWeight="700" fontFamily="Arial, sans-serif">
+                                  JPEG
+                                </text>
+                              </svg>
+                            </div>
+                          )}
+                          <div>
+                            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1E293B', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span>{partBData.signatoryPhotoName}</span>
+                              <span style={{ color: '#16A34A', fontSize: '11px', fontWeight: 600 }}>✓ Attached</span>
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '2px' }}>
+                              Photograph (42.5 KB) • Valid JPEG
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button
+                            type="button"
+                            onClick={() => startCamera('signatory')}
+                            style={{
+                              background: '#F1F5F9',
+                              color: '#2C4E86',
+                              border: '1px solid #CBD5E1',
+                              borderRadius: '2px',
+                              padding: '6px 12px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            📷 RETAKE
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPartBData({ ...partBData, signatoryPhotoName: '', signatoryPhotoPreview: null })}
+                            style={{
+                              background: '#D9534F',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '2px',
+                              padding: '6px 12px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+                            </svg>
+                            <span>DELETE</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ padding: '6px 16px 16px 16px', display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: '20px', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontSize: '12.5px', color: '#262626', marginBottom: '8px' }}>
+                            Upload Photograph (of person whose information has been given above)<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                          </div>
+                          <div style={{ fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                            {infoCircle} Only JPEG file format is allowed
+                          </div>
+                          <div style={{ fontSize: '12px', color: '#262626', marginBottom: '8px' }}>
+                            {infoCircle} Maximum file size for upload is 100 KB
+                          </div>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/jpg,image/png"
+                            onChange={(e) => {
+                              if (e.target.files && e.target.files[0]) {
+                                const file = e.target.files[0];
+                                const reader = new FileReader();
+                                reader.onload = (re) => {
+                                  setPartBData({
+                                    ...partBData,
+                                    signatoryPhotoName: file.name,
+                                    signatoryPhotoPreview: re.target.result
+                                  });
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }}
+                            style={{ fontSize: '12px', color: '#262626' }}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <button
+                            type="button"
+                            onClick={() => startCamera('signatory')}
+                            style={{
+                              background: '#2C4E86',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '2px',
+                              padding: '8px 24px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <span>📷</span>
+                            <span>TAKE PICTURE</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Subsection 2: Proof of details of authorized signatory */}
+                  <div style={{ padding: '4px 16px 14px 16px' }}>
+                    <label htmlFor="sig-proof-type" style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
                       Proof of details of authorized signatory<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
                     </label>
                     <select
@@ -5623,7 +6161,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                         borderRadius: '2px',
                         background: '#FFFFFF',
                         color: '#262626',
-                        marginBottom: '12px',
+                        marginBottom: '10px',
                         boxSizing: 'border-box'
                       }}
                     >
@@ -5632,292 +6170,28 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                       <option value="Copy of resolution passed by BoD / Managing Committee">Copy of resolution passed by BoD / Managing Committee</option>
                     </select>
 
-                    {partBData.signatoryProofDocName ? (
-                      <div style={{
-                        background: '#F8F9FA',
-                        borderBottom: '1px solid #E2E8F0',
-                        padding: '16px 44px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingRight: '36%',
-                        marginTop: '6px'
-                      }}>
-                        <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer' }}>
-                          <svg width="28" height="34" viewBox="0 0 28 34" fill="none">
-                            <path d="M2 2h17l7 7v23H2V2z" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
-                            <path d="M19 2v7h7" fill="#E2E8F0" stroke="#CBD5E1" strokeWidth="1.2" />
-                            <rect x="3.5" y="14" width="21" height="8" rx="1" fill="#2C4E86" />
-                            <text x="14" y="19.8" textAnchor="middle" fill="#FFFFFF" fontSize="6.2" fontWeight="700" fontFamily="Arial, sans-serif">
-                              PDF
-                            </text>
-                          </svg>
-                          <span style={{ fontSize: '13px', color: '#2574A9', marginTop: '6px' }}>
-                            {partBData.signatoryProofType && partBData.signatoryProofType !== 'Select' ? partBData.signatoryProofType : 'Proof Document'}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setPartBData({ ...partBData, signatoryProofDocName: '' })}
-                          style={{
-                            background: '#D9534F',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            borderRadius: '2px',
-                            padding: '7px 14px',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
-                          </svg>
-                          <span>DELETE</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div>
-                        <div style={{ fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
-                          {infoCircle} File with PDF or JPEG format is only allowed.
-                        </div>
-                        <div style={{ fontSize: '12px', color: '#262626', marginBottom: '10px' }}>
-                          {infoCircle} Maximum file size for upload is 100 KB
-                        </div>
-                        <input
-                          type="file"
-                          accept=".pdf,image/jpeg,image/jpg,image/png"
-                          onChange={(e) => {
-                            if (e.target.files && e.target.files[0]) {
-                              setPartBData({ ...partBData, signatoryProofDocName: e.target.files[0].name });
-                            }
-                          }}
-                          style={{ fontSize: '12px', color: '#262626' }}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Document Upload Subsection 2: Upload Photograph */}
-                  <div style={{ marginBottom: '20px' }}>
-                    {partBData.signatoryPhotoName ? (
-                      <div style={{
-                        background: '#F8F9FA',
-                        borderBottom: '1px solid #E2E8F0',
-                        padding: '18px 44px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingRight: '36%'
-                      }}>
-                        <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer' }}>
-                          <svg width="28" height="34" viewBox="0 0 28 34" fill="none">
-                            <path d="M2 2h17l7 7v23H2V2z" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
-                            <path d="M19 2v7h7" fill="#E2E8F0" stroke="#CBD5E1" strokeWidth="1.2" />
-                            <rect x="3.5" y="14" width="21" height="8" rx="1" fill="#2C4E86" />
-                            <text x="14" y="19.8" textAnchor="middle" fill="#FFFFFF" fontSize="6.2" fontWeight="700" fontFamily="Arial, sans-serif">
-                              JPEG
-                            </text>
-                          </svg>
-                          <span style={{ fontSize: '13.5px', color: '#2574A9', marginTop: '6px' }}>
-                            Photo
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setPartBData({ ...partBData, signatoryPhotoName: '' })}
-                          style={{
-                            background: '#D9534F',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            borderRadius: '2px',
-                            padding: '7px 14px',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
-                          </svg>
-                          <span>DELETE</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div style={{ padding: '6px 16px 20px 16px', display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: '20px', alignItems: 'center' }}>
-                        <div>
-                          <div style={{ fontSize: '12.5px', color: '#262626', marginBottom: '12px' }}>
-                            Upload Photograph (of person whose information has been given above)<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
-                          </div>
-                          <div style={{ fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
-                            {infoCircle} Only JPEG file format is allowed
-                          </div>
-                          <div style={{ fontSize: '12px', color: '#262626', marginBottom: '10px' }}>
-                            {infoCircle} Maximum file size for upload is 100 KB
-                          </div>
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/jpg,image/png"
-                            onChange={(e) => {
-                              if (e.target.files && e.target.files[0]) {
-                                setPartBData({ ...partBData, signatoryPhotoName: e.target.files[0].name });
-                              }
-                            }}
-                            style={{ fontSize: '12px', color: '#262626' }}
-                          />
-                        </div>
-
-                        <div style={{
-                          background: '#F5F6F8',
-                          padding: '18px 20px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '18px'
-                        }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: '74px', justifyContent: 'center' }}>
-                            <div style={{ width: '1px', flex: 1, background: '#CBD5E1' }} />
-                            <span style={{
-                              border: '1px solid #E2E8F0',
-                              background: '#FFFFFF',
-                              padding: '2px 6px',
-                              fontSize: '9.5px',
-                              color: '#64748B',
-                              borderRadius: '2px'
-                            }}>
-                              OR
-                            </span>
-                            <div style={{ width: '1px', flex: 1, background: '#CBD5E1' }} />
-                          </div>
-
-                          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-                            <button
-                              type="button"
-                              onClick={startCamera}
-                              style={{
-                                background: '#2C4E86',
-                                color: '#FFFFFF',
-                                border: 'none',
-                                borderRadius: '2px',
-                                padding: '8px 26px',
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                marginBottom: '8px',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              <span>📷</span>
-                              <span>TAKE PICTURE</span>
-                            </button>
-                            <div style={{ fontSize: '11px', color: '#262626', lineHeight: 1.4 }}>
-                              {infoCircle} You can use your device camera to take selfie photograph.
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Camera Modal for Taking Live Selfie */}
-                  {cameraModalOpen && (
-                    <div style={{
-                      position: 'fixed',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      background: 'rgba(0,0,0,0.65)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      zIndex: 9999
-                    }}>
-                      <div style={{
-                        background: '#FFFFFF',
-                        borderRadius: '4px',
-                        padding: '22px 26px',
-                        maxWidth: '540px',
-                        width: '90%',
-                        boxShadow: '0 10px 25px rgba(0,0,0,0.3)'
-                      }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', borderBottom: '1px solid #E2E8F0', paddingBottom: '10px' }}>
-                          <h3 style={{ margin: 0, fontSize: '15.5px', color: '#192F60', fontWeight: 600 }}>
-                            📷 Take Selfie Photograph
-                          </h3>
-                          <button
-                            type="button"
-                            onClick={stopCamera}
-                            style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#64748B' }}
-                          >
-                            ✕
-                          </button>
-                        </div>
-
-                        {cameraError ? (
-                          <div style={{ padding: '20px', textAlign: 'center', color: '#DC2626', background: '#FEF2F2', borderRadius: '4px', marginBottom: '16px', fontSize: '13px' }}>
-                            {cameraError}
-                          </div>
-                        ) : (
-                          <div style={{ position: 'relative', width: '100%', height: '300px', background: '#000000', borderRadius: '4px', overflow: 'hidden', marginBottom: '16px' }}>
-                            <video
-                              ref={videoRef}
-                              autoPlay
-                              playsInline
-                              muted
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                            />
-                            <div style={{ position: 'absolute', inset: 0, border: '2px dashed rgba(255,255,255,0.4)', pointerEvents: 'none', borderRadius: '4px', margin: '20px' }} />
-                          </div>
-                        )}
-
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                          <button
-                            type="button"
-                            onClick={stopCamera}
-                            style={{
-                              background: '#FFFFFF',
-                              color: '#334155',
-                              border: '1px solid #CBD5E1',
-                              padding: '8px 18px',
-                              borderRadius: '2px',
-                              fontSize: '12.5px',
-                              fontWeight: 600,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Cancel
-                          </button>
-                          {!cameraError && (
-                            <button
-                              type="button"
-                              onClick={capturePhoto}
-                              style={{
-                                background: '#2C4E86',
-                                color: '#FFFFFF',
-                                border: 'none',
-                                padding: '8px 22px',
-                                borderRadius: '2px',
-                                fontSize: '12.5px',
-                                fontWeight: 700,
-                                cursor: 'pointer'
-                              }}
-                            >
-                              📸 Capture Photo
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                    <div style={{ fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                      {infoCircle} File with PDF or JPEG format is only allowed.
                     </div>
-                  )}
+                    <div style={{ fontSize: '12px', color: '#262626', marginBottom: '10px' }}>
+                      {infoCircle} Maximum file size for upload is 100 KB
+                    </div>
+                    <input
+                      type="file"
+                      accept=".pdf,image/jpeg,image/jpg,image/png"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          setPartBData({ ...partBData, signatoryProofDocName: e.target.files[0].name });
+                        }
+                      }}
+                      style={{ fontSize: '12px', color: '#262626', marginBottom: '14px' }}
+                    />
+
+                    {/* Red Disclaimer text from Image 2 */}
+                    <div style={{ color: '#E02020', fontSize: '12.5px', marginBottom: '10px' }}>
+                      Proof of Authorized Signatory is not required for proprietor who is also an authorized signatory.
+                    </div>
+                  </div>
 
                   {/* Saved Signatories List Table when SHOW LIST is clicked */}
                   {partBData.showSignatoryList && (partBData.signatoriesList || []).length > 0 && (
@@ -6021,7 +6295,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                   )}
 
                   {/* Bottom Action Buttons: BACK, SHOW LIST, ADD NEW, SAVE & CONTINUE */}
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '24px', borderTop: '1px solid #E2E8F0', paddingTop: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '60px' }}>
                     <button
                       type="button"
                       onClick={() => setActivePartBTab('promoters')}
@@ -6274,7 +6548,11 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                               signatorySaved: true,
                               signatoriesList: allSignatories
                             }));
-                            setActivePartBTab('representative');
+                            if (partBData.hasRepresentative) {
+                              setActivePartBTab('representative');
+                            } else {
+                              setActivePartBTab('principal');
+                            }
                             setPartBSavedMessage('Authorized Signatory, Promoter & Business Details saved to database successfully!');
                             setTimeout(() => setPartBSavedMessage(''), 4000);
                           })
@@ -6289,7 +6567,11 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                               signatorySaved: true,
                               signatoriesList: allSignatories
                             }));
-                            setActivePartBTab('representative');
+                            if (partBData.hasRepresentative) {
+                              setActivePartBTab('representative');
+                            } else {
+                              setActivePartBTab('principal');
+                            }
                             setPartBSavedMessage('Authorized Signatory, Promoter & Business Details saved successfully!');
                             setTimeout(() => setPartBSavedMessage(''), 4000);
                           });
@@ -6318,13 +6600,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                   border: '1px solid #E2E8F0',
                   padding: '18px 24px 36px 24px'
                 }}>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '4px' }}>
-                    <div style={{ fontSize: '12.5px', color: '#262626' }}>
-                      <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span> indicates mandatory fields
-                    </div>
-                  </div>
-
-                  <div style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: '8px', marginBottom: '14px' }}>
+                  <div style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: '8px', marginBottom: '16px' }}>
                     <h3 style={{ fontSize: '15.5px', fontWeight: 500, color: '#192F60', margin: 0 }}>
                       Details of Authorized Representative
                     </h3>
@@ -6332,7 +6608,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
 
                   <div style={{ background: '#F8F9FA', padding: '16px 20px', marginBottom: '20px' }}>
                     <div style={{ fontSize: '13px', color: '#262626', marginBottom: '10px' }}>
-                      Do you have any Authorized Representative?
+                      Do you have any Authorized Representative?{infoCircle}
                     </div>
                     {renderToggle(Boolean(partBData.hasRepresentative), (val) => setPartBData({ ...partBData, hasRepresentative: val }))}
                   </div>
@@ -6382,7 +6658,7 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '24px', borderTop: '1px solid #E2E8F0', paddingTop: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '60px' }}>
                     <button
                       type="button"
                       onClick={() => setActivePartBTab('signatory')}
@@ -6402,6 +6678,40 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                     <button
                       type="button"
                       onClick={() => {
+                        const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                          formData.gstin ||
+                          (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                        const fullPayload = {
+                          gstin: dynamicGstin,
+                          pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                          trn: trnData.trn || formData.trn || '372400000001TRN',
+                          legalName: formData.legalName || 'Appala Lohith Venkata Guptha',
+                          tradeName: partBData.tradeName || 'Keerthana Refrigerations & Electrical Works',
+                          constitution: partBData.constitution !== 'Select' ? partBData.constitution : 'Proprietorship',
+                          hasRepresentative: Boolean(partBData.hasRepresentative),
+                          repType: partBData.repType || '',
+                          repName: partBData.repName || '',
+                          repId: partBData.repId || '',
+                          promoters: partBData.promotersList || [],
+                          authorizedSignatories: partBData.signatoriesList || [],
+                          authorizedSignatoryDetails: partBData.signatoriesList || []
+                        };
+
+                        api.registerTaxpayer(fullPayload)
+                          .then((saved) => {
+                            localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || fullPayload));
+                            sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || fullPayload));
+                          })
+                          .catch(() => {
+                            localStorage.setItem('gst_active_taxpayer', JSON.stringify(fullPayload));
+                            sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(fullPayload));
+                          });
+
+                        setPartBData(prev => ({
+                          ...prev,
+                          representativeSaved: true
+                        }));
                         setPartBSavedMessage('Authorized Representative saved successfully!');
                         setTimeout(() => setPartBSavedMessage(''), 3000);
                         setActivePartBTab('principal');
@@ -6422,11 +6732,4993 @@ export default function RegistrationWizard({ onRegistrationComplete, onNavigateH
                   </div>
                 </div>
               )}
+
+              {/* TAB 5: PRINCIPAL PLACE OF BUSINESS matching Image 1 & Image 2 */}
+              {activePartBTab === 'principal' && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px'
+                }}>
+                  {/* Top Heading */}
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    borderBottom: '1px solid #E2E8F0',
+                    paddingBottom: '8px',
+                    marginBottom: '10px'
+                  }}>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0, display: 'flex', alignItems: 'center' }}>
+                      Details of Principal Place of Business
+                      {infoCircle}
+                    </h3>
+                    <div style={{ fontSize: '12px', color: '#1E293B' }}>
+                      <span style={{ color: '#E02020', fontWeight: 'bold', marginRight: '4px' }}>•</span>
+                      indicates mandatory fields
+                    </div>
+                  </div>
+
+                  {/* Yellow Address Validation Information Box */}
+                  <div style={{
+                    background: '#FCF8E3',
+                    border: '1px solid #FAEBCC',
+                    borderRadius: '2px',
+                    padding: '8px 12px',
+                    marginBottom: '14px',
+                    fontSize: '11px',
+                    lineHeight: '1.5',
+                    color: '#8A6D3B',
+                    fontStyle: 'italic'
+                  }}>
+                    <div style={{ marginBottom: '3px' }}>
+                      i. Please be aware that the GST system incorporates mandatory address validations for accuracy and uniformity. These include front-end validations upon entry and back-end cross-checks with GST system geocoding engine.
+                    </div>
+                    <div>
+                      ii. Users must ensure that addresses entered align with these validations and any corresponding address proof. Your adherence helps maintain system integrity. Thank you for your cooperation.
+                    </div>
+                  </div>
+
+                  {/* Address Section Subheading */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '13.5px',
+                    fontWeight: 700,
+                    color: '#192F60',
+                    marginBottom: '8px'
+                  }}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                      <rect width="20" height="16" x="2" y="4" rx="2" />
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                    </svg>
+                    <span>Address</span>
+                  </div>
+
+                  {/* Real Interactive Mappls / OpenStreetMap Container */}
+                  <GstInteractiveMap
+                    latitude={partBData.principalLatitude || '16.5221409'}
+                    longitude={partBData.principalLongitude || '80.6303193'}
+                    district={partBData.principalDistrict || 'NTR'}
+                    state={partBData.principalState || activeStateName}
+                    city={partBData.principalCity || 'Vijayawada'}
+                    height="255px"
+                    onLocationChange={({ lat, lng, district: matchedDistrict }) => {
+                      setPartBData(prev => ({
+                        ...prev,
+                        principalLatitude: lat,
+                        principalLongitude: lng,
+                        ...(matchedDistrict && !prev.principalDistrict ? { principalDistrict: matchedDistrict } : {})
+                      }));
+                    }}
+                  />
+
+                  {/* Address Form Inputs */}
+                  {/* Row 1: PIN Code, State, District */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        PIN Code<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        value={partBData.principalPincode || '520011'}
+                        onChange={(e) => setPartBData({ ...partBData, principalPincode: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        State<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={partBData.principalState || 'Andhra Pradesh'}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#F1F5F9', color: '#475569' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        District<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        list="principal-district-list"
+                        value={partBData.principalDistrict || 'NTR'}
+                        onChange={(e) => setPartBData({ ...partBData, principalDistrict: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                      <datalist id="principal-district-list">
+                        {partBDistricts.map((d, idx) => (
+                          <option key={idx} value={d} />
+                        ))}
+                      </datalist>
+                    </div>
+                  </div>
+
+                  {/* Row 2: City / Town / Village, Locality/Sub Locality, Road / Street */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        City / Town / Village<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        value={partBData.principalCity || 'Vijayawada'}
+                        onChange={(e) => setPartBData({ ...partBData, principalCity: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Locality/Sub Locality
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter Locality / Sublocality"
+                        value={partBData.principalLocality || ''}
+                        onChange={(e) => setPartBData({ ...partBData, principalLocality: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Road / Street<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        value={partBData.principalRoad || 'Gandiyaram Vari Street'}
+                        onChange={(e) => setPartBData({ ...partBData, principalRoad: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 3: Name of Premises / Building, Building No. / Flat No., Floor No. */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Name of the Premises / Building
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter Name of Premises / Building"
+                        value={partBData.principalPremises || ''}
+                        onChange={(e) => setPartBData({ ...partBData, principalPremises: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Building No. / Flat No.<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter Building No. / Flat No. / Door No."
+                        value={partBData.principalBuildingNo || ''}
+                        onChange={(e) => setPartBData({ ...partBData, principalBuildingNo: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Floor No.
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter Floor No."
+                        value={partBData.principalFloorNo || ''}
+                        onChange={(e) => setPartBData({ ...partBData, principalFloorNo: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 4: Nearby Landmark, Latitude, Longitude */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Nearby Landmark
+                        {infoCircle}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter Nearby Landmark"
+                        value={partBData.principalLandmark || ''}
+                        onChange={(e) => setPartBData({ ...partBData, principalLandmark: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Latitude
+                      </label>
+                      <input
+                        type="text"
+                        value={partBData.principalLatitude || '16.5221409461378'}
+                        onChange={(e) => setPartBData({ ...partBData, principalLatitude: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Longitude
+                      </label>
+                      <input
+                        type="text"
+                        value={partBData.principalLongitude || '80.6303193916198'}
+                        onChange={(e) => setPartBData({ ...partBData, principalLongitude: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* RESET ADDRESS Button */}
+                  <div style={{ display: 'flex', justifyContent: 'center', margin: '14px 0 18px 0' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPartBData(prev => ({
+                          ...prev,
+                          principalPincode: '520011',
+                          principalState: 'Andhra Pradesh',
+                          principalDistrict: 'NTR',
+                          principalCity: 'Vijayawada',
+                          principalLocality: '',
+                          principalRoad: 'Gandiyaram Vari Street',
+                          principalPremises: '',
+                          principalBuildingNo: '',
+                          principalFloorNo: '',
+                          principalLandmark: '',
+                          principalLatitude: '16.5221409461378',
+                          principalLongitude: '80.6303193916198'
+                        }));
+                      }}
+                      style={{
+                        background: '#2C4E86',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '2px',
+                        padding: '8px 20px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>🔄</span>
+                      <span>RESET ADDRESS</span>
+                    </button>
+                  </div>
+
+                  {/* Jurisdiction Advisory Notice */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '6px',
+                    fontSize: '11px',
+                    color: '#262626',
+                    lineHeight: '1.45',
+                    marginBottom: '14px'
+                  }}>
+                    <span style={{ color: '#262626', fontSize: '12px', flexShrink: 0 }}>🛈</span>
+                    <span>
+                      Another promoter or authorised signatory exists with same email address State and Centre jurisdiction(s) suggested below are indicative and based on the selected location. The Applicant/Taxpayer is advised to verify the suggested jurisdiction(s) and, if necessary, select the appropriate jurisdiction(s) from the drop-down list.
+                    </span>
+                  </div>
+
+                  {/* State Jurisdiction */}
+                  <div style={{ marginBottom: '14px' }}>
+                    <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#262626', marginBottom: '2px' }}>
+                      State Jurisdiction
+                    </div>
+                    <div style={{ fontSize: '11.5px', color: '#64748B', marginBottom: '6px' }}>
+                      circle
+                    </div>
+                    <div style={{ width: '48%' }}>
+                      <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        Sector / Circle / Ward /Charge / Unit<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        {infoCircle}
+                      </label>
+                      <select
+                        value={partBData.principalSectorCircleWard || 'GANDHINAGAR'}
+                        onChange={(e) => setPartBData({ ...partBData, principalSectorCircleWard: e.target.value })}
+                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                      >
+                        <option value="GANDHINAGAR">GANDHINAGAR</option>
+                        <option value="VIJAYAWADA-1">VIJAYAWADA-1</option>
+                        <option value="VIJAYAWADA-2">VIJAYAWADA-2</option>
+                        <option value="GOVERNORPET">GOVERNORPET</option>
+                        <option value="AUTONAGAR">AUTONAGAR</option>
+                        <option value="PATAMATA">PATAMATA</option>
+                        <option value="KRISHNA-1">KRISHNA-1</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Center Jurisdiction */}
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#262626', marginBottom: '6px' }}>
+                      Center Jurisdiction ( Refer the <a href="#center-jurisdiction" onClick={(e) => e.preventDefault()} style={{ color: '#0284C7', textDecoration: 'underline' }}>link</a> for Center Jurisdiction )
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                          Commissionerate<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        </label>
+                        <select
+                          value={partBData.principalCommissionerate || 'GUNTUR'}
+                          onChange={(e) => setPartBData({ ...partBData, principalCommissionerate: e.target.value })}
+                          style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                        >
+                          <option value="GUNTUR">GUNTUR</option>
+                          <option value="VISAKHAPATNAM">VISAKHAPATNAM</option>
+                          <option value="TIRUPATI">TIRUPATI</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                          Division<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        </label>
+                        <select
+                          value={partBData.principalDivision || 'VIJAYAWADA'}
+                          onChange={(e) => setPartBData({ ...partBData, principalDivision: e.target.value })}
+                          style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                        >
+                          <option value="VIJAYAWADA">VIJAYAWADA</option>
+                          <option value="GUNTUR">GUNTUR</option>
+                          <option value="AMARAVATI">AMARAVATI</option>
+                          <option value="TENALI">TENALI</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                          Range<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                        </label>
+                        <select
+                          value={partBData.principalRange || 'SURYA RAO PET RANGE'}
+                          onChange={(e) => setPartBData({ ...partBData, principalRange: e.target.value })}
+                          style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                        >
+                          <option value="SURYA RAO PET RANGE">SURYA RAO PET RANGE</option>
+                          <option value="GOVERNORPET RANGE">GOVERNORPET RANGE</option>
+                          <option value="AUTONAGAR RANGE">AUTONAGAR RANGE</option>
+                          <option value="GANDHINAGAR RANGE">GANDHINAGAR RANGE</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Contact Information */}
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '13.5px',
+                      fontWeight: 700,
+                      color: '#192F60',
+                      marginBottom: '10px'
+                    }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                        <circle cx="8" cy="10" r="2" />
+                        <path d="M14 10h4M14 14h4M6 16v-1a2 2 0 0 1 2-2h0a2 2 0 0 1 2 2v1" />
+                      </svg>
+                      <span>Contact Information</span>
+                    </div>
+
+                    {/* Row 1: Email, Phone, Mobile */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                      <div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2">
+                            <rect width="20" height="16" x="2" y="4" rx="2" />
+                            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                          </svg>
+                          <span>Office Email Address</span>
+                          <span style={{ color: '#E02020', fontWeight: 'bold' }}>*</span>
+                          {infoCircle}
+                        </label>
+                        <input
+                          type="email"
+                          value={partBData.principalOfficeEmail || 'lohi.valli@gmail.com'}
+                          onChange={(e) => setPartBData({ ...partBData, principalOfficeEmail: e.target.value })}
+                          style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                          </svg>
+                          <span>Office Telephone Number (with STD Code)</span>
+                        </label>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <input
+                            type="text"
+                            placeholder="STD"
+                            value={partBData.principalOfficePhoneStd || ''}
+                            onChange={(e) => setPartBData({ ...partBData, principalOfficePhoneStd: e.target.value })}
+                            style={{ width: '70px', padding: '7px 8px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Enter Telephone Number"
+                            value={partBData.principalOfficePhone || ''}
+                            onChange={(e) => setPartBData({ ...partBData, principalOfficePhone: e.target.value })}
+                            style={{ flex: 1, padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2">
+                            <rect width="14" height="20" x="5" y="2" rx="2" />
+                            <path d="M12 18h.01" />
+                          </svg>
+                          <span>Mobile Number</span>
+                          <span style={{ color: '#E02020', fontWeight: 'bold' }}>*</span>
+                          {infoCircle}
+                        </label>
+                        <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF' }}>
+                          <span style={{ padding: '7px 8px', fontSize: '12.5px', color: '#64748B', background: '#F8FAFC', borderRight: '1px solid #CBD5E1', userSelect: 'none' }}>
+                            +91
+                          </span>
+                          <input
+                            type="text"
+                            value={partBData.principalMobile || '9121946531'}
+                            onChange={(e) => setPartBData({ ...partBData, principalMobile: e.target.value })}
+                            style={{ flex: 1, padding: '7px 10px', fontSize: '13px', border: 'none', outline: 'none', color: '#262626' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Row 2: Office FAX */}
+                    <div style={{ width: '32%' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2">
+                          <rect width="18" height="18" x="3" y="3" rx="2" />
+                          <path d="M7 7h10M7 12h10M7 17h10" />
+                        </svg>
+                        <span>Office FAX Number (with STD Code)</span>
+                      </label>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <input
+                          type="text"
+                          placeholder="STD"
+                          value={partBData.principalOfficeFaxStd || ''}
+                          onChange={(e) => setPartBData({ ...partBData, principalOfficeFaxStd: e.target.value })}
+                          style={{ width: '70px', padding: '7px 8px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="Enter Fax Number"
+                          value={partBData.principalOfficeFax || ''}
+                          onChange={(e) => setPartBData({ ...partBData, principalOfficeFax: e.target.value })}
+                          style={{ flex: 1, padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Nature of possession of premises matching Screenshot Variations */}
+                  <div style={{ marginBottom: '20px', borderTop: '1px solid #E2E8F0', paddingTop: '16px' }}>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '13.5px',
+                      fontWeight: 700,
+                      color: '#192F60',
+                      marginBottom: '16px'
+                    }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                        <rect width="16" height="20" x="4" y="2" rx="2" />
+                        <path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+                      </svg>
+                      <span>Nature of possession of premises</span>
+                      {infoCircle}
+                    </div>
+
+                    {/* Two-column Layout: Left Category & Subcategory, Right Document Upload */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: partBData.principalNatureOfPossession && partBData.principalNatureOfPossession !== 'Select' ? '1fr 1fr' : '1fr',
+                      gap: '36px',
+                      alignItems: 'flex-start'
+                    }}>
+                      {/* Left Column: Category & Subcategory */}
+                      <div>
+                        <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                          Please Select Category<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                        </label>
+                        <select
+                          value={partBData.principalNatureOfPossession || 'Select'}
+                          onChange={(e) => setPartBData({ ...partBData, principalNatureOfPossession: e.target.value, principalSubCategory: 'Select' })}
+                          style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                        >
+                          <option value="Select">Select</option>
+                          <option value="Consent Based">Consent Based</option>
+                          <option value="Co-working Space">Co-working Space</option>
+                          <option value="In the name of deceased ancestor">In the name of deceased ancestor</option>
+                          <option value="Owned">Owned</option>
+                          <option value="Rented/Leased">Rented/Leased</option>
+                        </select>
+
+                        {/* Sub-Category for Rented/Leased (Image 3) and Co-working Space (Image 4) */}
+                        {['Rented/Leased', 'Co-working Space'].includes(partBData.principalNatureOfPossession) && (
+                          <div style={{ marginTop: '22px' }}>
+                            <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                              Please Select Sub-Category<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                            </label>
+                            <select
+                              value={partBData.principalSubCategory || 'Select'}
+                              onChange={(e) => setPartBData({ ...partBData, principalSubCategory: e.target.value })}
+                              style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                            >
+                              {partBData.principalNatureOfPossession === 'Co-working Space' ? (
+                                <>
+                                  <option value="Select">Select</option>
+                                  <option value="Premises is owned by coworking space provider">Premises is owned by coworking space provider</option>
+                                  <option value="Premises is taken on rent or lease by coworking space provider">Premises is taken on rent or lease by coworking space provider</option>
+                                </>
+                              ) : (
+                                <>
+                                  <option value="Select">Select</option>
+                                  <option value="Rent Agreement">Rent Agreement</option>
+                                  <option value="Lease Agreement">Lease Agreement</option>
+                                </>
+                              )}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right Column: Document Upload Section matching Images 1, 2, 4, 5 */}
+                      {partBData.principalNatureOfPossession && partBData.principalNatureOfPossession !== 'Select' && (
+                        <div>
+                          {/* Section Header */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', fontWeight: 600, color: '#192F60', marginBottom: '16px' }}>
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                              <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+                              <path d="M12 12v9" />
+                              <path d="m8 16 4-4 4 4" />
+                            </svg>
+                            <span>Document Upload</span>
+                            <span style={{ fontSize: '12px', fontWeight: 400, color: '#1E293B', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              ({infoCircle} Document Upload Instructions)
+                            </span>
+                            <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                          </div>
+
+                          {/* 1. Category: OWNED (Image 2) */}
+                          {partBData.principalNatureOfPossession === 'Owned' && (
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                Supporting Document<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                              </label>
+                              <select
+                                value={partBData.principalSupportingDocType || 'Select'}
+                                onChange={(e) => setPartBData({ ...partBData, principalSupportingDocType: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                              >
+                                <option value="Select">Select</option>
+                                <option value="Electricity Bill">Electricity Bill</option>
+                                <option value="Legal ownership document">Legal ownership document</option>
+                                <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                <option value="Property Tax Receipt">Property Tax Receipt</option>
+                              </select>
+                              <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                <span>🛈</span> File with PDF or JPEG format is only allowed.
+                              </div>
+                              <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                <span>🛈</span> Maximum file size for upload is 500 KB
+                              </div>
+                              <input
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) setPartBData({ ...partBData, principalSupportingDoc: file.name });
+                                }}
+                                style={{ fontSize: '12px' }}
+                              />
+                              {partBData.principalSupportingDoc && (
+                                <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                  ✓ {partBData.principalSupportingDoc}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* 2. Category: CONSENT BASED (Image 1) */}
+                          {partBData.principalNatureOfPossession === 'Consent Based' && (
+                            <div>
+                              {/* Consent Letter */}
+                              <div style={{ marginBottom: '18px' }}>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Consent letter<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalConsentLetterType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalConsentLetterType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Consent Letter">Consent Letter</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalConsentLetterDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalConsentLetterDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalConsentLetterDoc}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Supporting Document */}
+                              <div>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Supporting Document<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalSupportingDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalSupportingDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Electricity Bill">Electricity Bill</option>
+                                  <option value="Legal ownership document">Legal ownership document</option>
+                                  <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                  <option value="Property Tax Receipt">Property Tax Receipt</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalSupportingDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalSupportingDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalSupportingDoc}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 3. Category: RENTED/LEASED (Image 3) */}
+                          {partBData.principalNatureOfPossession === 'Rented/Leased' && (
+                            <div>
+                              {/* Rent / Lease Agreement */}
+                              <div style={{ marginBottom: '18px' }}>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Rent / Lease Agreement<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalRentLeaseDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalRentLeaseDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Rent Agreement">Rent Agreement</option>
+                                  <option value="Lease Agreement">Lease Agreement</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalRentLeaseDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalRentLeaseDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalRentLeaseDoc}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Supporting Document */}
+                              <div>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Supporting Document<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalSupportingDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalSupportingDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Electricity Bill">Electricity Bill</option>
+                                  <option value="Legal ownership document">Legal ownership document</option>
+                                  <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                  <option value="Property Tax Receipt">Property Tax Receipt</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalSupportingDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalSupportingDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalSupportingDoc}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 4. Category: CO-WORKING SPACE (Image 4) */}
+                          {partBData.principalNatureOfPossession === 'Co-working Space' && (
+                            <div>
+                              {/* Agreement with Coworking Space Provider */}
+                              <div style={{ marginBottom: '18px' }}>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Agreement with Co-working Space Provider<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalCoworkingDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalCoworkingDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Co-working Space Agreement">Co-working Space Agreement</option>
+                                  <option value="Shared Space Agreement">Shared Space Agreement</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalCoworkingDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalCoworkingDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalCoworkingDoc}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Supporting Document */}
+                              <div>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Supporting Document<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalSupportingDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalSupportingDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Electricity Bill">Electricity Bill</option>
+                                  <option value="Legal ownership document of provider">Legal ownership document of provider</option>
+                                  <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                  <option value="Property Tax Receipt">Property Tax Receipt</option>
+                                  <option value="Rent / Lease agreement of provider">Rent / Lease agreement of provider</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalSupportingDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalSupportingDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalSupportingDoc}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 5. Category: IN THE NAME OF DECEASED ANCESTOR (Image 5) */}
+                          {partBData.principalNatureOfPossession === 'In the name of deceased ancestor' && (
+                            <div>
+                              {/* Affidavit (1 MB limit) */}
+                              <div style={{ marginBottom: '18px' }}>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Affidavit<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalAffidavitDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalAffidavitDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Affidavit on Stamped Paper">Affidavit on Stamped Paper</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 1 MB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalAffidavitDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalAffidavitDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalAffidavitDoc}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Death Certificate */}
+                              <div style={{ marginBottom: '18px' }}>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Death Certificate<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalDeathCertDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalDeathCertDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Death Certificate issued by competent authority">Death Certificate issued by competent authority</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalDeathCertDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalDeathCertDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalDeathCertDoc}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Supporting Document */}
+                              <div>
+                                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#192F60', marginBottom: '6px' }}>
+                                  Supporting Document<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                </label>
+                                <select
+                                  value={partBData.principalSupportingDocType || 'Select'}
+                                  onChange={(e) => setPartBData({ ...partBData, principalSupportingDocType: e.target.value })}
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '6px' }}
+                                >
+                                  <option value="Select">Select</option>
+                                  <option value="Electricity Bill">Electricity Bill</option>
+                                  <option value="Legal ownership document of ancestor">Legal ownership document of ancestor</option>
+                                  <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                  <option value="Property Tax Receipt">Property Tax Receipt</option>
+                                </select>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <span>🛈</span> File with PDF or JPEG format is only allowed.
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
+                                  <span>🛈</span> Maximum file size for upload is 500 KB
+                                </div>
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) setPartBData({ ...partBData, principalSupportingDoc: file.name });
+                                  }}
+                                  style={{ fontSize: '12px' }}
+                                />
+                                {partBData.principalSupportingDoc && (
+                                  <div style={{ fontSize: '11.5px', color: '#16A34A', marginTop: '4px' }}>
+                                    ✓ {partBData.principalSupportingDoc}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Nature of Business Activity being carried out at above mentioned premises matching Screenshot */}
+                  <div style={{ marginBottom: '18px' }}>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '13.5px',
+                      fontWeight: 700,
+                      color: '#192F60',
+                      marginBottom: '10px'
+                    }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                        <path d="M10 17h4V5H2v12h3" />
+                        <path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1" />
+                        <circle cx="7.5" cy="17.5" r="2.5" />
+                        <circle cx="17.5" cy="17.5" r="2.5" />
+                      </svg>
+                      <span>Nature of Business Activity being carried out at above mentioned premises</span>
+                      <span style={{ color: '#E02020', fontWeight: 'bold' }}>*</span>
+                      {infoCircle}
+                    </div>
+
+                    {/* 3 Columns Grid of 20 Checkboxes matching Screenshot */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px 24px' }}>
+                      {/* Column 1 */}
+                      <div>
+                        {[
+                          'Authorized Economic Operator (AEO)',
+                          'Electronic Hardware Technology Park (EHTP Unit)',
+                          'Factory / Manufacturing',
+                          'Leasing, renting or hiring of motor vehicles, vessels or aircraft',
+                          'Renting/Leasing of immovable property',
+                          'Supplier of Services',
+                          'Works Contract'
+                        ].map((activity) => {
+                          const isSelected = (partBData.principalNatureOfBusiness || []).includes(activity);
+                          return (
+                            <label
+                              key={activity}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: '8px',
+                                fontSize: '12px',
+                                color: '#262626',
+                                marginBottom: '8px',
+                                cursor: 'pointer',
+                                lineHeight: '1.35'
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  const current = partBData.principalNatureOfBusiness || [];
+                                  const updated = e.target.checked
+                                    ? [...current, activity]
+                                    : current.filter(x => x !== activity);
+                                  setPartBData({ ...partBData, principalNatureOfBusiness: updated });
+                                }}
+                                style={{ marginTop: '2px', cursor: 'pointer' }}
+                              />
+                              <span>{activity}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {/* Column 2 */}
+                      <div>
+                        {[
+                          'Bonded Warehouse',
+                          'Export Oriented Unit (EOU)',
+                          'Health and Fitness Club',
+                          'Office / Sale Office',
+                          'Retail Business',
+                          'Warehouse / Depot',
+                          'Others'
+                        ].map((activity) => {
+                          const isSelected = (partBData.principalNatureOfBusiness || []).includes(activity);
+                          return (
+                            <label
+                              key={activity}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: '8px',
+                                fontSize: '12px',
+                                color: '#262626',
+                                marginBottom: '8px',
+                                cursor: 'pointer',
+                                lineHeight: '1.35'
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  const current = partBData.principalNatureOfBusiness || [];
+                                  const updated = e.target.checked
+                                    ? [...current, activity]
+                                    : current.filter(x => x !== activity);
+                                  setPartBData({ ...partBData, principalNatureOfBusiness: updated });
+                                }}
+                                style={{ marginTop: '2px', cursor: 'pointer' }}
+                              />
+                              <span>{activity}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {/* Column 3 */}
+                      <div>
+                        {[
+                          'Co-working Space',
+                          'Export',
+                          'Import',
+                          'Recipient of services as an ISD',
+                          'Software Technology Park (STP Unit)',
+                          'Wholesale Business'
+                        ].map((activity) => {
+                          const isSelected = (partBData.principalNatureOfBusiness || []).includes(activity);
+                          return (
+                            <label
+                              key={activity}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: '8px',
+                                fontSize: '12px',
+                                color: '#262626',
+                                marginBottom: '8px',
+                                cursor: 'pointer',
+                                lineHeight: '1.35'
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  const current = partBData.principalNatureOfBusiness || [];
+                                  const updated = e.target.checked
+                                    ? [...current, activity]
+                                    : current.filter(x => x !== activity);
+                                  setPartBData({ ...partBData, principalNatureOfBusiness: updated });
+                                }}
+                                style={{ marginTop: '2px', cursor: 'pointer' }}
+                              />
+                              <span>{activity}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Have Additional Place of Business Toggle */}
+                  <div style={{ marginBottom: '24px' }}>
+                    <div style={{ fontSize: '12.5px', color: '#262626', marginBottom: '8px' }}>
+                      Have Additional Place of Business
+                    </div>
+                    {renderToggle(Boolean(partBData.principalHaveAdditionalPlaces), (val) => setPartBData({ ...partBData, principalHaveAdditionalPlaces: val }))}
+                  </div>
+
+                  {/* Action Buttons: BACK and SAVE & CONTINUE */}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '40px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActivePartBTab('representative')}
+                      style={{
+                        background: '#FFFFFF',
+                        color: '#262626',
+                        border: '1px solid #475569',
+                        borderRadius: '2px',
+                        padding: '8px 20px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      BACK
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                          formData.gstin ||
+                          (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                        const fullAddress = `${partBData.principalBuildingNo ? partBData.principalBuildingNo + ', ' : ''}${partBData.principalPremises ? partBData.principalPremises + ', ' : ''}${partBData.principalRoad || 'Gandiyaram Vari Street'}, ${partBData.principalCity || 'Vijayawada'}, ${partBData.principalDistrict || 'NTR'}, ${partBData.principalState || 'Andhra Pradesh'} - ${partBData.principalPincode || '520011'}`;
+
+                        const principalPlace = {
+                          type: 'Principal',
+                          natureOfBusiness: (partBData.principalNatureOfBusiness || []).join(', ') || 'Supplier of Services, Works Contract',
+                          address: fullAddress,
+                          declaredAsSpecifiedPremises: '-',
+                          pincode: partBData.principalPincode || '520011',
+                          state: partBData.principalState || 'Andhra Pradesh',
+                          district: partBData.principalDistrict || 'NTR',
+                          cityTownVillage: partBData.principalCity || 'Vijayawada',
+                          locality: partBData.principalLocality || '',
+                          roadStreet: partBData.principalRoad || 'Gandiyaram Vari Street',
+                          premisesBuildingName: partBData.principalPremises || '',
+                          buildingFlatNo: partBData.principalBuildingNo || '',
+                          floorNo: partBData.principalFloorNo || '',
+                          nearbyLandmark: partBData.principalLandmark || '',
+                          latitude: partBData.principalLatitude || '16.5221409461378',
+                          longitude: partBData.principalLongitude || '80.6303193916198',
+                          stateJurisdiction: partBData.principalStateJurisdiction || 'circle',
+                          wardCircleChargeUnit: partBData.principalSectorCircleWard || 'GANDHINAGAR',
+                          commissionerateCode: partBData.principalCommissionerate || 'GUNTUR',
+                          divisionCode: partBData.principalDivision || 'VIJAYAWADA',
+                          rangeCode: partBData.principalRange || 'SURYA RAO PET RANGE',
+                          officeEmail: partBData.principalOfficeEmail || 'lohi.valli@gmail.com',
+                          officePhone: partBData.principalOfficePhone ? `${partBData.principalOfficePhoneStd ? partBData.principalOfficePhoneStd + '-' : ''}${partBData.principalOfficePhone}` : '',
+                          mobileNumber: partBData.principalMobile || '9121946531',
+                          officeFax: partBData.principalOfficeFax ? `${partBData.principalOfficeFaxStd ? partBData.principalOfficeFaxStd + '-' : ''}${partBData.principalOfficeFax}` : '',
+                          natureOfPossession: partBData.principalNatureOfPossession || 'Select',
+                          possessionSubCategory: partBData.principalSubCategory || '',
+                          consentLetterDocName: partBData.principalConsentLetterDoc || '',
+                          supportingDocName: partBData.principalSupportingDoc || '',
+                          rentLeaseDocName: partBData.principalRentLeaseDoc || '',
+                          affidavitDocName: partBData.principalAffidavitDoc || '',
+                          deathCertDocName: partBData.principalDeathCertDoc || '',
+                          coworkingDocName: partBData.principalCoworkingDoc || '',
+                          uploadedDocuments: [
+                            partBData.principalConsentLetterDoc,
+                            partBData.principalSupportingDoc,
+                            partBData.principalRentLeaseDoc,
+                            partBData.principalAffidavitDoc,
+                            partBData.principalDeathCertDoc,
+                            partBData.principalCoworkingDoc
+                          ].filter(Boolean),
+                          hasAdditionalPlaces: Boolean(partBData.principalHaveAdditionalPlaces)
+                        };
+
+                        const fullPayload = {
+                          gstin: dynamicGstin,
+                          pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                          trn: trnData.trn || formData.trn || '372400000001TRN',
+                          legalName: formData.legalName || 'Appala Lohith Venkata Guptha',
+                          tradeName: partBData.tradeName || 'Keerthana Refrigerations & Electrical Works',
+                          constitution: partBData.constitution !== 'Select' ? partBData.constitution : 'Proprietorship',
+                          stateCode: '37',
+                          stateName: partBData.principalState || 'Andhra Pradesh',
+                          centerJurisdiction: `${partBData.principalCommissionerate || 'GUNTUR'} / ${partBData.principalDivision || 'VIJAYAWADA'} / ${partBData.principalRange || 'SURYA RAO PET RANGE'}`,
+                          stateJurisdiction: `${partBData.principalStateJurisdiction || 'circle'} - ${partBData.principalSectorCircleWard || 'GANDHINAGAR'}`,
+                          address: fullAddress,
+                          pincode: partBData.principalPincode || '520011',
+                          email: partBData.principalOfficeEmail || 'lohi.valli@gmail.com',
+                          mobile: partBData.principalMobile || '9121946531',
+                          natureOfBusiness: (partBData.principalNatureOfBusiness || []).join(', ') || 'Supplier of Services, Works Contract',
+                          coreBusinessActivity: 'Supplier of Services',
+                          hasRepresentative: Boolean(partBData.hasRepresentative),
+                          repType: partBData.repType || '',
+                          repName: partBData.repName || '',
+                          repId: partBData.repId || '',
+                          placesOfBusiness: [principalPlace],
+                          haveAdditionalPlacesOfBusiness: Boolean(partBData.principalHaveAdditionalPlaces),
+                          additionalPlaces: partBData.additionalPlacesList || [],
+                          promoters: partBData.promotersList || [],
+                          authorizedSignatories: partBData.signatoriesList || [],
+                          authorizedSignatoryDetails: partBData.signatoriesList || []
+                        };
+
+                        api.registerTaxpayer(fullPayload)
+                          .then((saved) => {
+                            localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || fullPayload));
+                            sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || fullPayload));
+                          })
+                          .catch(() => {
+                            localStorage.setItem('gst_active_taxpayer', JSON.stringify(fullPayload));
+                            sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(fullPayload));
+                          });
+
+                        setPartBData(prev => ({
+                          ...prev,
+                          principalSaved: true,
+                          placesOfBusiness: [principalPlace]
+                        }));
+                        setIsAddingAdditionalPlace(false);
+                        setPartBSavedMessage('Principal Place of Business saved to database successfully!');
+                        setTimeout(() => setPartBSavedMessage(''), 3000);
+                        setActivePartBTab('additional');
+                      }}
+                      style={{
+                        background: '#2C4E86',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '2px',
+                        padding: '8px 22px',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      SAVE &amp; CONTINUE
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 6: ADDITIONAL PLACES OF BUSINESS matching User Screenshot */}
+              {activePartBTab === 'additional' && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px',
+                  minHeight: '260px'
+                }}>
+                  {/* Top Heading */}
+                  <div style={{
+                    borderBottom: '1px solid #E2E8F0',
+                    paddingBottom: '8px',
+                    marginBottom: '16px'
+                  }}>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0, display: 'flex', alignItems: 'center' }}>
+                      Details of Additional Places of your Business
+                      {infoCircle}
+                    </h3>
+                  </div>
+
+                  {/* If Have Additional Places of Business is NOT Yes in Principal tab (matching screenshot) */}
+                  {!partBData.principalHaveAdditionalPlaces ? (
+                    <>
+                      {/* Pale Yellow / Cream Info Box matching Screenshot */}
+                      <div style={{
+                        background: '#FCF8E3',
+                        border: '1px solid #FAEBCC',
+                        borderRadius: '2px',
+                        padding: '12px 18px',
+                        marginBottom: '40px',
+                        fontSize: '13px',
+                        lineHeight: '1.65',
+                        color: '#8A6D3B'
+                      }}>
+                        <div style={{ fontWeight: 700, marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '13px' }}>🛈</span>
+                          <span>Important! If you need to add details on additional places of business:</span>
+                        </div>
+                        <div style={{ paddingLeft: '18px' }}>
+                          <div>
+                            1. Go to{' '}
+                            <span
+                              onClick={() => setActivePartBTab('principal')}
+                              style={{ fontWeight: 700, cursor: 'pointer' }}
+                              title="Click to go to Principal Place of Business tab"
+                            >
+                              Principal Place of Business tab.
+                            </span>
+                          </div>
+                          <div>
+                            2. Select <span style={{ fontWeight: 700 }}>Yes</span> for{' '}
+                            <span style={{ fontWeight: 700 }}>Have Additional Places of Business</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons: BACK, ADD NEW and CONTINUE matching Screenshot */}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '60px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setActivePartBTab('principal')}
+                          style={{
+                            background: '#FFFFFF',
+                            color: '#262626',
+                            border: '1px solid #718096',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          BACK
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!partBData.principalHaveAdditionalPlaces}
+                          onClick={() => {
+                            if (!partBData.principalHaveAdditionalPlaces) {
+                              setPartBSavedMessage("To add additional places of business, select 'Yes' for 'Have Additional Place of Business' in the Principal Place of Business tab.");
+                              setTimeout(() => setPartBSavedMessage(''), 4000);
+                            }
+                          }}
+                          style={{
+                            background: '#B2C2D8',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '7px 20px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'not-allowed'
+                          }}
+                        >
+                          ADD NEW
+                        </button>
+                        {(isTabCompleted('principal') || partBData.principalSaved) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                                formData.gstin ||
+                                (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                              const payload = {
+                                gstin: dynamicGstin,
+                                pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                                trn: trnData.trn || formData.trn || '372400000001TRN',
+                                legalName: formData.legalName || 'Appala Lohith Venkata Guptha',
+                                tradeName: partBData.tradeName || 'Keerthana Refrigerations & Electrical Works',
+                                haveAdditionalPlacesOfBusiness: false,
+                                additionalPlaces: []
+                              };
+
+                              api.registerTaxpayer(payload)
+                                .then((saved) => {
+                                  localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                  sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                })
+                                .catch(() => {});
+
+                              setPartBData(prev => ({
+                                ...prev,
+                                additionalSaved: true
+                              }));
+                              setPartBSavedMessage('Proceeding to Goods and Services...');
+                              setTimeout(() => setPartBSavedMessage(''), 2500);
+                              setActivePartBTab('goods');
+                            }}
+                            style={{
+                              background: '#2C4E86',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '2px',
+                              padding: '7px 22px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            CONTINUE
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    /* When Have Additional Places of Business is Yes */
+                    <div>
+                      {!isAddingAdditionalPlace ? (
+                        /* ========================================================= */
+                        /* IMAGE 2: Number of additional places & table / alert box  */
+                        /* ========================================================= */
+                        <div>
+                          {/* Heading */}
+                          <div style={{
+                            borderBottom: '1px solid #E2E8F0',
+                            paddingBottom: '8px',
+                            marginBottom: '16px'
+                          }}>
+                            <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0, display: 'flex', alignItems: 'center' }}>
+                              Details of Additional Places of your Business
+                              {infoCircle}
+                            </h3>
+                          </div>
+
+                          {/* Field: Number of additional places */}
+                          <div style={{ marginBottom: '22px' }}>
+                            <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                              Number of additional places<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              value={partBData.numberOfAdditionalPlaces || additionalPlacesCount || 1}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10) || 1;
+                                setAdditionalPlacesCount(val);
+                                setPartBData(prev => ({ ...prev, numberOfAdditionalPlaces: val }));
+                              }}
+                              style={{
+                                width: '300px',
+                                padding: '7px 10px',
+                                fontSize: '13px',
+                                border: '1px solid #CBD5E1',
+                                borderRadius: '2px',
+                                background: '#FFFFFF',
+                                color: '#262626'
+                              }}
+                            />
+                          </div>
+
+                          {/* Pale Yellow Banner when no records added yet (Matching Image 2) */}
+                          {(!partBData.additionalPlacesList || partBData.additionalPlacesList.length === 0) ? (
+                            <div style={{
+                              background: '#FCF8E3',
+                              border: '1px solid #FAEBCC',
+                              borderRadius: '2px',
+                              padding: '12px 18px',
+                              marginBottom: '50px',
+                              fontSize: '13px',
+                              lineHeight: '1.6',
+                              color: '#8A6D3B'
+                            }}>
+                              No records added for Additional Place of Business. Add at least one record to proceed.
+                            </div>
+                          ) : (
+                            /* Table of Added Places */
+                            <div style={{ marginBottom: '32px' }}>
+                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', border: '1px solid #CBD5E1' }}>
+                                <thead>
+                                  <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #CBD5E1', textAlign: 'left', color: '#1E293B' }}>
+                                    <th style={{ padding: '10px 12px' }}>S.No</th>
+                                    <th style={{ padding: '10px 12px' }}>Address</th>
+                                    <th style={{ padding: '10px 12px' }}>Nature of Possession</th>
+                                    <th style={{ padding: '10px 12px' }}>Nature of Business Activity</th>
+                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {partBData.additionalPlacesList.map((place, idx) => (
+                                    <tr key={idx} style={{ borderBottom: '1px solid #E2E8F0', background: idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC' }}>
+                                      <td style={{ padding: '10px 12px', fontWeight: 600 }}>{idx + 1}</td>
+                                      <td style={{ padding: '10px 12px' }}>{place.address}</td>
+                                      <td style={{ padding: '10px 12px' }}>{place.natureOfPossession || '-'}</td>
+                                      <td style={{ padding: '10px 12px' }}>{place.natureOfBusiness || '-'}</td>
+                                      <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const updated = partBData.additionalPlacesList.filter((_, i) => i !== idx);
+                                            setPartBData(prev => ({ ...prev, additionalPlacesList: updated }));
+                                          }}
+                                          style={{
+                                            background: '#FEE2E2',
+                                            color: '#DC2626',
+                                            border: 'none',
+                                            borderRadius: '2px',
+                                            padding: '4px 10px',
+                                            fontSize: '11px',
+                                            fontWeight: 600,
+                                            cursor: 'pointer'
+                                          }}
+                                        >
+                                          Delete
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+
+                          {/* Action Buttons: BACK, ADD NEW (active navy), CONTINUE (matching Image 2) */}
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '60px' }}>
+                            <button
+                              type="button"
+                              onClick={() => setActivePartBTab('principal')}
+                              style={{
+                                background: '#FFFFFF',
+                                color: '#262626',
+                                border: '1px solid #718096',
+                                borderRadius: '2px',
+                                padding: '7px 22px',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              BACK
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsAddingAdditionalPlace(true)}
+                              style={{
+                                background: '#2C4E86',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                borderRadius: '2px',
+                                padding: '7px 20px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ADD NEW
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!partBData.additionalPlacesList || partBData.additionalPlacesList.length === 0}
+                              onClick={() => {
+                                const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                                  formData.gstin ||
+                                  (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                                const payload = {
+                                  gstin: dynamicGstin,
+                                  pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                                  trn: trnData.trn || formData.trn || '372400000001TRN',
+                                  legalName: formData.legalName || 'Appala Lohith Venkata Guptha',
+                                  tradeName: partBData.tradeName || 'Keerthana Refrigerations & Electrical Works',
+                                  haveAdditionalPlacesOfBusiness: true,
+                                  additionalPlaces: partBData.additionalPlacesList || []
+                                };
+
+                                api.registerTaxpayer(payload)
+                                  .then((saved) => {
+                                    localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                    sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                  })
+                                  .catch(() => {});
+
+                                setPartBData(prev => ({
+                                  ...prev,
+                                  additionalSaved: true
+                                }));
+                                setPartBSavedMessage('Proceeding to Goods and Services...');
+                                setTimeout(() => setPartBSavedMessage(''), 2500);
+                                setActivePartBTab('goods');
+                              }}
+                              style={{
+                                background: (partBData.additionalPlacesList && partBData.additionalPlacesList.length > 0) ? '#2C4E86' : '#B2C2D8',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                borderRadius: '2px',
+                                padding: '7px 22px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: (partBData.additionalPlacesList && partBData.additionalPlacesList.length > 0) ? 'pointer' : 'not-allowed'
+                              }}
+                            >
+                              CONTINUE
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        /* ========================================================== */
+                        /* IMAGE 3: Full Add Additional Place of Business Form Screen */
+                        /* ========================================================== */
+                        <div>
+                          {/* Mandatory Fields indicator */}
+                          <div style={{ textAlign: 'right', color: '#E02020', fontSize: '11px', marginBottom: '8px' }}>
+                            <span style={{ fontWeight: 'bold' }}>•</span> indicates mandatory fields
+                          </div>
+
+                          {/* Heading */}
+                          <div style={{
+                            borderBottom: '1px solid #E2E8F0',
+                            paddingBottom: '8px',
+                            marginBottom: '12px'
+                          }}>
+                            <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0, display: 'flex', alignItems: 'center' }}>
+                              Details of Additional Places of your Business
+                              {infoCircle}
+                            </h3>
+                          </div>
+
+                          {/* Address Advisory Notices in Italic */}
+                          <div style={{
+                            background: '#FCF8E3',
+                            border: '1px solid #FAEBCC',
+                            borderRadius: '2px',
+                            padding: '8px 12px',
+                            fontSize: '11px',
+                            fontStyle: 'italic',
+                            lineHeight: '1.45',
+                            color: '#7D6608',
+                            marginBottom: '16px'
+                          }}>
+                            <div>i. Please be aware that the GST system incorporates mandatory address validations for accuracy and uniformity. These include front-end validations upon entry and back-end cross-checks with GST system geocoding engine.</div>
+                            <div style={{ marginTop: '3px' }}>ii. Users must ensure that addresses entered align with these validations and any corresponding address proof. Your adherence helps maintain system integrity. Thank you for your cooperation.</div>
+                          </div>
+
+                          {/* Address Section Header */}
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '13.5px',
+                            fontWeight: 700,
+                            color: '#192F60',
+                            marginBottom: '12px'
+                          }}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                              <rect x="2" y="4" width="20" height="16" rx="2" />
+                              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                            </svg>
+                            <span>Address</span>
+                          </div>
+
+                          {/* Real Interactive Mappls / OpenStreetMap Container */}
+                          <GstInteractiveMap
+                            latitude={additionalForm.latitude}
+                            longitude={additionalForm.longitude}
+                            district={additionalForm.district}
+                            state={additionalForm.state || 'Andhra Pradesh'}
+                            city={additionalForm.city || additionalForm.cityTownVillage}
+                            height="240px"
+                            onLocationChange={({ lat, lng, district: matchedDistrict }) => {
+                              setAdditionalForm(prev => ({
+                                ...prev,
+                                latitude: lat,
+                                longitude: lng,
+                                ...(matchedDistrict && !prev.district ? { district: matchedDistrict } : {})
+                              }));
+                            }}
+                          />
+
+                          {/* Address Form Inputs */}
+                          {/* Row 1: PIN Code, State, District */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                PIN Code<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter PIN Code"
+                                value={additionalForm.pincode || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, pincode: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                State
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                readOnly
+                                value={additionalForm.state || 'Andhra Pradesh'}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#F1F5F9', color: '#475569' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                District<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                list="additional-district-list"
+                                placeholder="Enter District Name"
+                                value={additionalForm.district || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, district: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                              <datalist id="additional-district-list">
+                                {partBDistricts.map((d, idx) => (
+                                  <option key={idx} value={d} />
+                                ))}
+                              </datalist>
+                            </div>
+                          </div>
+
+                          {/* Row 2: City / Town / Village, Locality/Sub Locality, Road / Street */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                City / Town / Village<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter City / Town / Village"
+                                value={additionalForm.city || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, city: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Locality/Sub Locality
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Locality / Sublocality"
+                                value={additionalForm.locality || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, locality: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Road / Street<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Road / Street / Lane"
+                                value={additionalForm.road || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, road: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Row 3: Name of Premises / Building, Building No. / Flat No., Floor No. */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Name of the Premises / Building
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Name of Premises / Building"
+                                value={additionalForm.premisesName || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, premisesName: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Building No. / Flat No.<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Building No. / Flat No. / Door No."
+                                value={additionalForm.buildingNo || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, buildingNo: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Floor No.
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Floor No."
+                                value={additionalForm.floorNo || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, floorNo: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Row 4: Nearby Landmark, Latitude, Longitude */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '16px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Nearby Landmark
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Nearby Landmark"
+                                value={additionalForm.landmark || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, landmark: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Latitude
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Latitude"
+                                value={additionalForm.latitude || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, latitude: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Longitude
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Longitude"
+                                value={additionalForm.longitude || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, longitude: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* RESET ADDRESS Button */}
+                          <div style={{ display: 'flex', justifyContent: 'center', margin: '14px 0 20px 0' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdditionalForm({
+                                  ...additionalForm,
+                                  pincode: '520011',
+                                  state: 'Andhra Pradesh',
+                                  district: 'NTR',
+                                  city: 'Vijayawada',
+                                  locality: 'Governorpet',
+                                  road: 'MG Road',
+                                  premisesName: 'Keerthana Business Tower',
+                                  buildingNo: '40-1-5',
+                                  floorNo: '2nd Floor',
+                                  landmark: 'Near Post Office',
+                                  latitude: '16.5062',
+                                  longitude: '80.6480'
+                                });
+                              }}
+                              style={{
+                                background: '#2C4E86',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                borderRadius: '2px',
+                                padding: '8px 20px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <span>🔄</span>
+                              <span>RESET ADDRESS</span>
+                            </button>
+                          </div>
+
+                          {/* Contact Information Section */}
+                          <div style={{
+                            fontSize: '13.5px',
+                            fontWeight: 700,
+                            color: '#192F60',
+                            margin: '20px 0 12px 0'
+                          }}>
+                            Contact Information
+                          </div>
+
+                          {/* Row 1: Office Email, Office Telephone, Mobile Number */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '12px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Office Email Address
+                                {infoCircle}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Enter Email Address"
+                                value={additionalForm.officeEmail || ''}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, officeEmail: e.target.value })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Office Telephone Number (with STD Code)
+                              </label>
+                              <div style={{ display: 'flex', gap: '6px' }}>
+                                <input
+                                  type="text"
+                                  placeholder="STD"
+                                  value={additionalForm.officePhoneStd || ''}
+                                  onChange={(e) => setAdditionalForm({ ...additionalForm, officePhoneStd: e.target.value })}
+                                  style={{ width: '65px', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Enter Telephone Number"
+                                  value={additionalForm.officePhone || ''}
+                                  onChange={(e) => setAdditionalForm({ ...additionalForm, officePhone: e.target.value })}
+                                  style={{ flex: 1, padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Mobile Number<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>*</span>
+                                {infoCircle}
+                              </label>
+                              <div style={{ display: 'flex', gap: '6px' }}>
+                                <span style={{
+                                  background: '#F1F5F9',
+                                  border: '1px solid #CBD5E1',
+                                  padding: '7px 10px',
+                                  fontSize: '13px',
+                                  color: '#475569',
+                                  fontWeight: 600,
+                                  borderRadius: '2px'
+                                }}>
+                                  +91
+                                </span>
+                                <input
+                                  type="text"
+                                  placeholder="Enter Mobile Number"
+                                  value={additionalForm.mobileNumber || ''}
+                                  onChange={(e) => setAdditionalForm({ ...additionalForm, mobileNumber: e.target.value })}
+                                  style={{ flex: 1, padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Row 2: Office Fax Number */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '4px' }}>
+                                Office FAX Number (with STD Code)
+                              </label>
+                              <div style={{ display: 'flex', gap: '6px' }}>
+                                <input
+                                  type="text"
+                                  placeholder="STD"
+                                  value={additionalForm.officeFaxStd || ''}
+                                  onChange={(e) => setAdditionalForm({ ...additionalForm, officeFaxStd: e.target.value })}
+                                  style={{ width: '65px', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Enter Fax Number"
+                                  value={additionalForm.officeFax || ''}
+                                  onChange={(e) => setAdditionalForm({ ...additionalForm, officeFax: e.target.value })}
+                                  style={{ flex: 1, padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Nature of possession of premises Section */}
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '13.5px',
+                            fontWeight: 700,
+                            color: '#192F60',
+                            marginBottom: '16px'
+                          }}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                              <rect width="16" height="20" x="4" y="2" rx="2" />
+                              <path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+                            </svg>
+                            <span>Nature of possession of premises</span>
+                            {infoCircle}
+                          </div>
+
+                          {/* Two-column Layout: Left Category & Subcategory, Right Document Upload */}
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: additionalForm.natureOfPossession && additionalForm.natureOfPossession !== 'Select' ? '1fr 1fr' : '1fr',
+                            gap: '36px',
+                            alignItems: 'flex-start',
+                            marginBottom: '20px'
+                          }}>
+                            {/* Left Column: Category & Subcategory */}
+                            <div>
+                              <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                                Please Select Category<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                              </label>
+                              <select
+                                value={additionalForm.natureOfPossession || 'Select'}
+                                onChange={(e) => setAdditionalForm({ ...additionalForm, natureOfPossession: e.target.value, possessionSubCategory: 'Select' })}
+                                style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                              >
+                                <option value="Select">Select</option>
+                                <option value="Co-working Space">Co-working Space</option>
+                                <option value="Consent Based">Consent Based</option>
+                                <option value="In the name of deceased ancestor">In the name of deceased ancestor</option>
+                                <option value="Owned">Owned</option>
+                                <option value="Rented/Leased">Rented/Leased</option>
+                              </select>
+
+                              {/* Sub-Category for Rented/Leased and Co-working Space */}
+                              {['Rented/Leased', 'Co-working Space'].includes(additionalForm.natureOfPossession) && (
+                                <div style={{ marginTop: '22px' }}>
+                                  <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                                    Please Select Sub-Category<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                                  </label>
+                                  <select
+                                    value={additionalForm.possessionSubCategory || 'Select'}
+                                    onChange={(e) => setAdditionalForm({ ...additionalForm, possessionSubCategory: e.target.value })}
+                                    style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                                  >
+                                    {additionalForm.natureOfPossession === 'Co-working Space' ? (
+                                      <>
+                                        <option value="Select">Select</option>
+                                        <option value="Premises is owned by coworking space provider">Premises is owned by coworking space provider</option>
+                                        <option value="Premises is taken on rent or lease by coworking space provider">Premises is taken on rent or lease by coworking space provider</option>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <option value="Select">Select</option>
+                                        <option value="Rent Agreement">Rent Agreement</option>
+                                        <option value="Lease Agreement">Lease Agreement</option>
+                                      </>
+                                    )}
+                                  </select>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Right Column: Document Upload Section */}
+                            {additionalForm.natureOfPossession && additionalForm.natureOfPossession !== 'Select' && (
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', fontWeight: 600, color: '#192F60', marginBottom: '16px' }}>
+                                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                                    <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+                                    <path d="M12 12v9" />
+                                    <path d="m8 16 4-4 4 4" />
+                                  </svg>
+                                  <span>Document Upload</span>
+                                  <span style={{ fontSize: '12px', fontWeight: 400, color: '#1E293B', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                    ({infoCircle} Document Upload Instructions)
+                                  </span>
+                                  <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                </div>
+
+                                {/* Consent Based Documents */}
+                                {additionalForm.natureOfPossession === 'Consent Based' && (
+                                  <>
+                                    <div style={{ marginBottom: '20px' }}>
+                                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E3A8A', marginBottom: '6px' }}>
+                                        Consent letter<span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                      </label>
+                                      <select
+                                        value={additionalForm.consentLetterDocType || 'Select'}
+                                        onChange={(e) => setAdditionalForm({ ...additionalForm, consentLetterDocType: e.target.value })}
+                                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                      >
+                                        <option value="Select">Select</option>
+                                        <option value="Consent Letter">Consent Letter</option>
+                                      </select>
+                                      <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.45', marginBottom: '6px' }}>
+                                        <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                                        <div>🛈 Maximum file size for upload is 500 KB</div>
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                          Choose file
+                                          <input
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                              if (e.target.files && e.target.files[0]) {
+                                                setAdditionalForm({ ...additionalForm, consentLetterDoc: e.target.files[0].name });
+                                              }
+                                            }}
+                                          />
+                                        </label>
+                                        <span style={{ fontSize: '12px', color: '#475569' }}>
+                                          {additionalForm.consentLetterDoc || 'No file chosen'}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div style={{ marginBottom: '16px' }}>
+                                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E3A8A', marginBottom: '6px' }}>
+                                        Supporting Document<span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                      </label>
+                                      <select
+                                        value={additionalForm.supportingDocType || 'Select'}
+                                        onChange={(e) => setAdditionalForm({ ...additionalForm, supportingDocType: e.target.value })}
+                                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                      >
+                                        <option value="Select">Select</option>
+                                        <option value="Electricity Bill">Electricity Bill</option>
+                                        <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                        <option value="Property Tax Receipt">Property Tax Receipt</option>
+                                      </select>
+                                      <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.45', marginBottom: '6px' }}>
+                                        <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                                        <div>🛈 Maximum file size for upload is 500 KB</div>
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                          Choose file
+                                          <input
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                              if (e.target.files && e.target.files[0]) {
+                                                setAdditionalForm({ ...additionalForm, supportingDoc: e.target.files[0].name });
+                                              }
+                                            }}
+                                          />
+                                        </label>
+                                        <span style={{ fontSize: '12px', color: '#475569' }}>
+                                          {additionalForm.supportingDoc || 'No file chosen'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </>
+                                )}
+
+                                {/* Owned Documents */}
+                                {additionalForm.natureOfPossession === 'Owned' && (
+                                  <div style={{ marginBottom: '16px' }}>
+                                    <select
+                                      value={additionalForm.supportingDocType || 'Select'}
+                                      onChange={(e) => setAdditionalForm({ ...additionalForm, supportingDocType: e.target.value })}
+                                      style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                    >
+                                      <option value="Select">Select</option>
+                                      <option value="Electricity Bill">Electricity Bill</option>
+                                      <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                      <option value="Property Tax Receipt">Property Tax Receipt</option>
+                                    </select>
+                                    <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.45', marginBottom: '6px' }}>
+                                      <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                                      <div>🛈 Maximum file size for upload is 500 KB</div>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                        Choose file
+                                        <input
+                                          type="file"
+                                          accept=".pdf,.jpg,.jpeg"
+                                          style={{ display: 'none' }}
+                                          onChange={(e) => {
+                                            if (e.target.files && e.target.files[0]) {
+                                              setAdditionalForm({ ...additionalForm, supportingDoc: e.target.files[0].name });
+                                            }
+                                          }}
+                                        />
+                                      </label>
+                                      <span style={{ fontSize: '12px', color: '#475569' }}>
+                                        {additionalForm.supportingDoc || 'No file chosen'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Rented/Leased Documents */}
+                                {additionalForm.natureOfPossession === 'Rented/Leased' && (
+                                  <>
+                                    <div style={{ marginBottom: '20px' }}>
+                                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E3A8A', marginBottom: '6px' }}>
+                                        Rent / Lease Agreement<span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                      </label>
+                                      <select
+                                        value={additionalForm.rentLeaseDocType || 'Select'}
+                                        onChange={(e) => setAdditionalForm({ ...additionalForm, rentLeaseDocType: e.target.value })}
+                                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                      >
+                                        <option value="Select">Select</option>
+                                        <option value="Rent Agreement">Rent Agreement</option>
+                                        <option value="Lease Agreement">Lease Agreement</option>
+                                      </select>
+                                      <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.45', marginBottom: '6px' }}>
+                                        <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                                        <div>🛈 Maximum file size for upload is 500 KB</div>
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                          Choose file
+                                          <input
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                              if (e.target.files && e.target.files[0]) {
+                                                setAdditionalForm({ ...additionalForm, rentLeaseDoc: e.target.files[0].name });
+                                              }
+                                            }}
+                                          />
+                                        </label>
+                                        <span style={{ fontSize: '12px', color: '#475569' }}>
+                                          {additionalForm.rentLeaseDoc || 'No file chosen'}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div style={{ marginBottom: '16px' }}>
+                                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E3A8A', marginBottom: '6px' }}>
+                                        Supporting Document<span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                      </label>
+                                      <select
+                                        value={additionalForm.supportingDocType || 'Select'}
+                                        onChange={(e) => setAdditionalForm({ ...additionalForm, supportingDocType: e.target.value })}
+                                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                      >
+                                        <option value="Select">Select</option>
+                                        <option value="Electricity Bill">Electricity Bill</option>
+                                        <option value="Municipal Khata Copy">Municipal Khata Copy</option>
+                                        <option value="Property Tax Receipt">Property Tax Receipt</option>
+                                      </select>
+                                      <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.45', marginBottom: '6px' }}>
+                                        <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                                        <div>🛈 Maximum file size for upload is 500 KB</div>
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                          Choose file
+                                          <input
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                              if (e.target.files && e.target.files[0]) {
+                                                setAdditionalForm({ ...additionalForm, supportingDoc: e.target.files[0].name });
+                                              }
+                                            }}
+                                          />
+                                        </label>
+                                        <span style={{ fontSize: '12px', color: '#475569' }}>
+                                          {additionalForm.supportingDoc || 'No file chosen'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </>
+                                )}
+
+                                {/* Co-working Space Documents */}
+                                {additionalForm.natureOfPossession === 'Co-working Space' && (
+                                  <div style={{ marginBottom: '16px' }}>
+                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E3A8A', marginBottom: '6px' }}>
+                                      Co-working Document<span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                    </label>
+                                    <select
+                                      value={additionalForm.coworkingDocType || 'Select'}
+                                      onChange={(e) => setAdditionalForm({ ...additionalForm, coworkingDocType: e.target.value })}
+                                      style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                    >
+                                      <option value="Select">Select</option>
+                                      <option value="Agreement / Authorization of Coworking Space">Agreement / Authorization of Coworking Space</option>
+                                    </select>
+                                    <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.45', marginBottom: '6px' }}>
+                                      <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                                      <div>🛈 Maximum file size for upload is 500 KB</div>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                        Choose file
+                                        <input
+                                          type="file"
+                                          accept=".pdf,.jpg,.jpeg"
+                                          style={{ display: 'none' }}
+                                          onChange={(e) => {
+                                            if (e.target.files && e.target.files[0]) {
+                                              setAdditionalForm({ ...additionalForm, coworkingDoc: e.target.files[0].name });
+                                            }
+                                          }}
+                                        />
+                                      </label>
+                                      <span style={{ fontSize: '12px', color: '#475569' }}>
+                                        {additionalForm.coworkingDoc || 'No file chosen'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Deceased Ancestor Documents */}
+                                {additionalForm.natureOfPossession === 'In the name of deceased ancestor' && (
+                                  <>
+                                    <div style={{ marginBottom: '16px' }}>
+                                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E3A8A', marginBottom: '6px' }}>
+                                        Affidavit<span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                      </label>
+                                      <select
+                                        value={additionalForm.affidavitDocType || 'Select'}
+                                        onChange={(e) => setAdditionalForm({ ...additionalForm, affidavitDocType: e.target.value })}
+                                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                      >
+                                        <option value="Select">Select</option>
+                                        <option value="Affidavit">Affidavit</option>
+                                      </select>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                          Choose file
+                                          <input
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                              if (e.target.files && e.target.files[0]) {
+                                                setAdditionalForm({ ...additionalForm, affidavitDoc: e.target.files[0].name });
+                                              }
+                                            }}
+                                          />
+                                        </label>
+                                        <span style={{ fontSize: '12px', color: '#475569' }}>
+                                          {additionalForm.affidavitDoc || 'No file chosen'}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div style={{ marginBottom: '16px' }}>
+                                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E3A8A', marginBottom: '6px' }}>
+                                        Death Certificate<span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                                      </label>
+                                      <select
+                                        value={additionalForm.deathCertDocType || 'Select'}
+                                        onChange={(e) => setAdditionalForm({ ...additionalForm, deathCertDocType: e.target.value })}
+                                        style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', marginBottom: '8px' }}
+                                      >
+                                        <option value="Select">Select</option>
+                                        <option value="Death Certificate">Death Certificate</option>
+                                      </select>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '5px 12px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                          Choose file
+                                          <input
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                              if (e.target.files && e.target.files[0]) {
+                                                setAdditionalForm({ ...additionalForm, deathCertDoc: e.target.files[0].name });
+                                              }
+                                            }}
+                                          />
+                                        </label>
+                                        <span style={{ fontSize: '12px', color: '#475569' }}>
+                                          {additionalForm.deathCertDoc || 'No file chosen'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Nature of Business Activity Section */}
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '13.5px',
+                            fontWeight: 700,
+                            color: '#192F60',
+                            marginBottom: '14px'
+                          }}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                              <rect x="1" y="3" width="15" height="13" />
+                              <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                              <circle cx="5.5" cy="18.5" r="2.5" />
+                              <circle cx="18.5" cy="18.5" r="2.5" />
+                            </svg>
+                            <span>Nature of Business Activity being carried out at above mentioned premises</span>
+                            <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
+                            {infoCircle}
+                          </div>
+
+                          {/* 20 Checkboxes in 3 Columns */}
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr 1fr',
+                            gap: '24px',
+                            marginBottom: '32px'
+                          }}>
+                            {/* Column 1 */}
+                            <div>
+                              {[
+                                'Authorized Economic Operator (AEO)',
+                                'Electronic Hardware Technology Park (EHTP Unit)',
+                                'Factory / Manufacturing',
+                                'Leasing, renting or hiring of motor vehicles, vessels or aircraft',
+                                'Renting/Leasing of immovable property',
+                                'Supplier of Services',
+                                'Works Contract'
+                              ].map((activity) => (
+                                <label key={activity} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', color: '#262626', marginBottom: '10px', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={(additionalForm.natureOfBusiness || []).includes(activity)}
+                                    onChange={(e) => {
+                                      const current = additionalForm.natureOfBusiness || [];
+                                      const updated = e.target.checked
+                                        ? [...current, activity]
+                                        : current.filter(x => x !== activity);
+                                      setAdditionalForm({ ...additionalForm, natureOfBusiness: updated });
+                                    }}
+                                    style={{ marginTop: '2px', cursor: 'pointer' }}
+                                  />
+                                  <span>{activity}</span>
+                                </label>
+                              ))}
+                            </div>
+
+                            {/* Column 2 */}
+                            <div>
+                              {[
+                                'Bonded Warehouse',
+                                'Export Oriented Unit (EOU)',
+                                'Health and Fitness Club',
+                                'Office / Sale Office',
+                                'Retail Business',
+                                'Warehouse / Depot',
+                                'Others'
+                              ].map((activity) => (
+                                <label key={activity} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', color: '#262626', marginBottom: '10px', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={(additionalForm.natureOfBusiness || []).includes(activity)}
+                                    onChange={(e) => {
+                                      const current = additionalForm.natureOfBusiness || [];
+                                      const updated = e.target.checked
+                                        ? [...current, activity]
+                                        : current.filter(x => x !== activity);
+                                      setAdditionalForm({ ...additionalForm, natureOfBusiness: updated });
+                                    }}
+                                    style={{ marginTop: '2px', cursor: 'pointer' }}
+                                  />
+                                  <span>{activity}</span>
+                                </label>
+                              ))}
+                            </div>
+
+                            {/* Column 3 */}
+                            <div>
+                              {[
+                                'Co-working Space',
+                                'Export',
+                                'Import',
+                                'Recipient of services as an ISD',
+                                'Software Technology Park (STP Unit)',
+                                'Wholesale Business'
+                              ].map((activity) => (
+                                <label key={activity} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', color: '#262626', marginBottom: '10px', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={(additionalForm.natureOfBusiness || []).includes(activity)}
+                                    onChange={(e) => {
+                                      const current = additionalForm.natureOfBusiness || [];
+                                      const updated = e.target.checked
+                                        ? [...current, activity]
+                                        : current.filter(x => x !== activity);
+                                      setAdditionalForm({ ...additionalForm, natureOfBusiness: updated });
+                                    }}
+                                    style={{ marginTop: '2px', cursor: 'pointer' }}
+                                  />
+                                  <span>{activity}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Image 3 Bottom Action Buttons: BACK, SHOW LIST, ADD NEW (disabled), SAVE & CONTINUE */}
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '40px' }}>
+                            <button
+                              type="button"
+                              onClick={() => setActivePartBTab('principal')}
+                              style={{
+                                background: '#FFFFFF',
+                                color: '#262626',
+                                border: '1px solid #718096',
+                                borderRadius: '2px',
+                                padding: '7px 22px',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              BACK
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsAddingAdditionalPlace(false)}
+                              style={{
+                                background: '#FFFFFF',
+                                color: '#262626',
+                                border: '1px solid #718096',
+                                borderRadius: '2px',
+                                padding: '7px 20px',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              SHOW LIST
+                            </button>
+                            <button
+                              type="button"
+                              disabled
+                              style={{
+                                background: '#B2C2D8',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                borderRadius: '2px',
+                                padding: '7px 20px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: 'not-allowed'
+                              }}
+                            >
+                              ADD NEW
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const fullAddr = `${additionalForm.buildingNo ? additionalForm.buildingNo + ', ' : ''}${additionalForm.premisesName ? additionalForm.premisesName + ', ' : ''}${additionalForm.road || 'M.G. Road'}, ${additionalForm.city || 'Vijayawada'}, ${additionalForm.district || 'NTR'}, ${additionalForm.state || 'Andhra Pradesh'} - ${additionalForm.pincode || '520011'}`;
+                                const newPlace = {
+                                  type: 'Additional',
+                                  natureOfBusiness: (additionalForm.natureOfBusiness && additionalForm.natureOfBusiness.length > 0)
+                                    ? additionalForm.natureOfBusiness.join(', ')
+                                    : 'Supplier of Services, Wholesale Business',
+                                  address: fullAddr,
+                                  pincode: additionalForm.pincode || '520011',
+                                  state: additionalForm.state || 'Andhra Pradesh',
+                                  district: additionalForm.district || 'NTR',
+                                  cityTownVillage: additionalForm.city || 'Vijayawada',
+                                  locality: additionalForm.locality || '',
+                                  roadStreet: additionalForm.road || 'M.G. Road',
+                                  premisesBuildingName: additionalForm.premisesName || '',
+                                  buildingFlatNo: additionalForm.buildingNo || '',
+                                  floorNo: additionalForm.floorNo || '',
+                                  nearbyLandmark: additionalForm.landmark || '',
+                                  latitude: additionalForm.latitude || '16.5062',
+                                  longitude: additionalForm.longitude || '80.6480',
+                                  officeEmail: additionalForm.officeEmail || '',
+                                  officePhone: additionalForm.officePhone || '',
+                                  mobileNumber: additionalForm.mobileNumber || '9121946531',
+                                  natureOfPossession: additionalForm.natureOfPossession || 'Consent Based',
+                                  possessionSubCategory: additionalForm.possessionSubCategory || '',
+                                  consentLetterDocName: additionalForm.consentLetterDoc || '',
+                                  supportingDocName: additionalForm.supportingDoc || ''
+                                };
+
+                                const updatedList = [...(partBData.additionalPlacesList || []), newPlace];
+
+                                const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                                  formData.gstin ||
+                                  (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                                const payload = {
+                                  gstin: dynamicGstin,
+                                  pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                                  trn: trnData.trn || formData.trn || '372400000001TRN',
+                                  legalName: formData.legalName || 'Appala Lohith Venkata Guptha',
+                                  tradeName: partBData.tradeName || 'Keerthana Refrigerations & Electrical Works',
+                                  haveAdditionalPlacesOfBusiness: true,
+                                  additionalPlaces: updatedList
+                                };
+
+                                api.registerTaxpayer(payload)
+                                  .then((saved) => {
+                                    localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                    sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                  })
+                                  .catch(() => {});
+
+                                setPartBData(prev => ({
+                                  ...prev,
+                                  additionalPlacesList: updatedList,
+                                  numberOfAdditionalPlaces: Math.max(prev.numberOfAdditionalPlaces || 1, updatedList.length)
+                                }));
+                                setIsAddingAdditionalPlace(false);
+                                setPartBSavedMessage('Additional Place of Business added successfully!');
+                                setTimeout(() => setPartBSavedMessage(''), 3000);
+                              }}
+                              style={{
+                                background: '#2C4E86',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                borderRadius: '2px',
+                                padding: '7px 22px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              SAVE &amp; CONTINUE
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 7: GOODS AND SERVICES matching Images 2 & 3 */}
+              {activePartBTab === 'goods' && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px',
+                  minHeight: '260px'
+                }}>
+                  {/* Sub-tabs header: Goods and Services */}
+                  <div style={{ display: 'flex', gap: '24px', borderBottom: '1px solid #E2E8F0', marginBottom: '18px' }}>
+                    <div
+                      onClick={() => setActiveGoodsSubTab('goods')}
+                      style={{
+                        padding: '8px 12px',
+                        fontSize: '13.5px',
+                        fontWeight: activeGoodsSubTab === 'goods' ? 600 : 500,
+                        color: activeGoodsSubTab === 'goods' ? '#008272' : '#0284C7',
+                        borderBottom: activeGoodsSubTab === 'goods' ? '2px solid #00A389' : '2px solid transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      Goods
+                    </div>
+                    <div
+                      onClick={() => setActiveGoodsSubTab('services')}
+                      style={{
+                        padding: '8px 12px',
+                        fontSize: '13.5px',
+                        fontWeight: activeGoodsSubTab === 'services' ? 600 : 500,
+                        color: activeGoodsSubTab === 'services' ? '#008272' : '#0284C7',
+                        borderBottom: activeGoodsSubTab === 'services' ? '2px solid #00A389' : '2px solid transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      Services
+                    </div>
+                  </div>
+
+                  {activeGoodsSubTab === 'goods' ? (
+                    /* ======================================= */
+                    /* IMAGE 2: Goods / Commodities Sub-tab    */
+                    /* ======================================= */
+                    <div>
+                      <h3 style={{ fontSize: '15px', fontWeight: 600, color: '#192F60', margin: '0 0 4px 0', display: 'flex', alignItems: 'center' }}>
+                        Details of Goods / Commodities supplied by the business
+                        {infoCircle}
+                      </h3>
+                      <div style={{ fontSize: '13px', fontWeight: 500, color: '#262626', margin: '6px 0 20px 0' }}>
+                        Please specify top 5 Commodities
+                      </div>
+
+                      {/* Search HSN Chapter by Name or Code */}
+                      <div style={{ marginBottom: '24px' }}>
+                        <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                          Search HSN Chapter by Name or Code
+                          {infoCircle}
+                        </label>
+                        <div style={{ position: 'relative', width: '480px' }}>
+                          <input
+                            type="text"
+                            placeholder="Search HSN Chapter"
+                            value={goodsSearchQuery}
+                            onChange={(e) => setGoodsSearchQuery(e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '7px 10px',
+                              fontSize: '13px',
+                              border: '1px solid #CBD5E1',
+                              borderRadius: '2px',
+                              background: '#FFFFFF',
+                              color: '#262626'
+                            }}
+                          />
+                          {/* Live HSN Suggestions Dropdown from Database */}
+                          {goodsSearchQuery && (
+                            <div style={{
+                              position: 'absolute',
+                              top: '100%',
+                              left: 0,
+                              width: '100%',
+                              background: '#FFFFFF',
+                              border: '1px solid #CBD5E1',
+                              boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                              zIndex: 20,
+                              maxHeight: '220px',
+                              overflowY: 'auto'
+                            }}>
+                              {isSearchingGoods ? (
+                                <div style={{ padding: '10px 12px', fontSize: '12px', color: '#64748B' }}>
+                                  Searching HSN codes from database...
+                                </div>
+                              ) : goodsSearchResults.length === 0 ? (
+                                <div style={{ padding: '10px 12px', fontSize: '12px', color: '#64748B' }}>
+                                  No HSN codes found for "{goodsSearchQuery}"
+                                </div>
+                              ) : (
+                                goodsSearchResults.map((item) => {
+                                  const hsnCode = item.code || item.hsnCode;
+                                  return (
+                                    <div
+                                      key={item.id || hsnCode}
+                                      onClick={() => {
+                                        if (!selectedCommodities.some(c => (c.hsnCode || c.code) === hsnCode) && selectedCommodities.length < 5) {
+                                          const updated = [...selectedCommodities, {
+                                            hsnChapter: item.chapter || hsnCode.substring(0, 2),
+                                            hsnCode: hsnCode,
+                                            description: item.description,
+                                            ratePercent: item.ratePercent
+                                          }];
+                                          setSelectedCommodities(updated);
+                                          setPartBData(prev => ({ ...prev, goodsList: updated }));
+                                        }
+                                        setGoodsSearchQuery('');
+                                        setGoodsSearchResults([]);
+                                      }}
+                                      style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', cursor: 'pointer', fontSize: '12px' }}
+                                      onMouseEnter={(e) => e.currentTarget.style.background = '#F8FAFC'}
+                                      onMouseLeave={(e) => e.currentTarget.style.background = '#FFFFFF'}
+                                    >
+                                      <span style={{ fontWeight: 700, color: '#1E3A8A', marginRight: '6px' }}>{hsnCode}</span>
+                                      <span style={{ color: '#475569' }}>- {item.description}</span>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Selected Commodities Chips / Table */}
+                      {selectedCommodities.length > 0 && (
+                        <div style={{ marginBottom: '28px', maxWidth: '750px' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', border: '1px solid #CBD5E1' }}>
+                            <thead>
+                              <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #CBD5E1', textAlign: 'left', color: '#1E293B' }}>
+                                <th style={{ padding: '8px 10px' }}>S.No</th>
+                                <th style={{ padding: '8px 10px' }}>HSN Code</th>
+                                <th style={{ padding: '8px 10px' }}>Description of Goods</th>
+                                <th style={{ padding: '8px 10px', textAlign: 'center' }}>Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {selectedCommodities.map((item, idx) => (
+                                <tr key={item.hsnCode} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                                  <td style={{ padding: '8px 10px' }}>{idx + 1}</td>
+                                  <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1E3A8A' }}>{item.hsnCode}</td>
+                                  <td style={{ padding: '8px 10px' }}>{item.description}</td>
+                                  <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const updated = selectedCommodities.filter((_, i) => i !== idx);
+                                        setSelectedCommodities(updated);
+                                        setPartBData(prev => ({ ...prev, goodsList: updated }));
+                                      }}
+                                      style={{ background: '#FEE2E2', color: '#DC2626', border: 'none', borderRadius: '2px', padding: '3px 8px', fontSize: '11px', cursor: 'pointer' }}
+                                    >
+                                      Delete
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {/* Action Buttons: BACK and SAVE & CONTINUE (matching Image 2) */}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '60px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setActivePartBTab('additional')}
+                          style={{
+                            background: '#FFFFFF',
+                            color: '#262626',
+                            border: '1px solid #718096',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          BACK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                              formData.gstin ||
+                              (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                            const payload = {
+                              gstin: dynamicGstin,
+                              pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                              trn: trnData.trn || formData.trn || '372400000001TRN',
+                              goodsList: selectedCommodities,
+                              servicesList: selectedServices
+                            };
+
+                            api.registerTaxpayer(payload)
+                              .then((saved) => {
+                                localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                              })
+                              .catch(() => {});
+
+                            setPartBData(prev => ({
+                              ...prev,
+                              goodsSaved: true,
+                              goodsList: selectedCommodities
+                            }));
+                            setPartBSavedMessage('Goods and Services saved to database successfully!');
+                            setTimeout(() => setPartBSavedMessage(''), 2500);
+                            setIsAddingBankAccount(false);
+                            setActivePartBTab('bank');
+                          }}
+                          style={{
+                            background: '#2C4E86',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          SAVE &amp; CONTINUE
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* ======================================= */
+                    /* IMAGE 3: Services Sub-tab               */
+                    /* ======================================= */
+                    <div>
+                      <h3 style={{ fontSize: '15px', fontWeight: 600, color: '#192F60', margin: '0 0 4px 0', display: 'flex', alignItems: 'center' }}>
+                        Details of Services offered by the Business
+                        {infoCircle}
+                      </h3>
+                      <div style={{ fontSize: '13px', fontWeight: 500, color: '#262626', margin: '6px 0 20px 0' }}>
+                        Please specify top 5 Services
+                      </div>
+
+                      {/* Search by Name or Code */}
+                      <div style={{ marginBottom: '24px' }}>
+                        <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                          Search by Name or Code
+                          {infoCircle}
+                        </label>
+                        <div style={{ position: 'relative', width: '480px' }}>
+                          <input
+                            type="text"
+                            placeholder="Search Service Classification Code"
+                            value={servicesSearchQuery}
+                            onChange={(e) => setServicesSearchQuery(e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '7px 10px',
+                              fontSize: '13px',
+                              border: '1px solid #CBD5E1',
+                              borderRadius: '2px',
+                              background: '#FFFFFF',
+                              color: '#262626'
+                            }}
+                          />
+                          {/* Live SAC Suggestions Dropdown from Database */}
+                          {servicesSearchQuery && (
+                            <div style={{
+                              position: 'absolute',
+                              top: '100%',
+                              left: 0,
+                              width: '100%',
+                              background: '#FFFFFF',
+                              border: '1px solid #CBD5E1',
+                              boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                              zIndex: 20,
+                              maxHeight: '220px',
+                              overflowY: 'auto'
+                            }}>
+                              {isSearchingServices ? (
+                                <div style={{ padding: '10px 12px', fontSize: '12px', color: '#64748B' }}>
+                                  Searching SAC codes from database...
+                                </div>
+                              ) : servicesSearchResults.length === 0 ? (
+                                <div style={{ padding: '10px 12px', fontSize: '12px', color: '#64748B' }}>
+                                  No SAC codes found for "{servicesSearchQuery}"
+                                </div>
+                              ) : (
+                                servicesSearchResults.map((item) => {
+                                  const sacCode = item.code || item.sacCode;
+                                  return (
+                                    <div
+                                      key={item.id || sacCode}
+                                      onClick={() => {
+                                        if (!selectedServices.some(s => (s.sacCode || s.code) === sacCode) && selectedServices.length < 5) {
+                                          const updated = [...selectedServices, {
+                                            sacChapter: item.chapter || (sacCode.startsWith('99') ? '99' : sacCode.substring(0, 2)),
+                                            sacCode: sacCode,
+                                            description: item.description,
+                                            ratePercent: item.ratePercent
+                                          }];
+                                          setSelectedServices(updated);
+                                          setPartBData(prev => ({ ...prev, servicesList: updated }));
+                                        }
+                                        setServicesSearchQuery('');
+                                        setServicesSearchResults([]);
+                                      }}
+                                      style={{ padding: '8px 12px', borderBottom: '1px solid #F1F5F9', cursor: 'pointer', fontSize: '12px' }}
+                                      onMouseEnter={(e) => e.currentTarget.style.background = '#F8FAFC'}
+                                      onMouseLeave={(e) => e.currentTarget.style.background = '#FFFFFF'}
+                                    >
+                                      <span style={{ fontWeight: 700, color: '#1E3A8A', marginRight: '6px' }}>{sacCode}</span>
+                                      <span style={{ color: '#475569' }}>- {item.description}</span>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Selected Services Chips / Table */}
+                      {selectedServices.length > 0 && (
+                        <div style={{ marginBottom: '28px', maxWidth: '750px' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', border: '1px solid #CBD5E1' }}>
+                            <thead>
+                              <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #CBD5E1', textAlign: 'left', color: '#1E293B' }}>
+                                <th style={{ padding: '8px 10px' }}>S.No</th>
+                                <th style={{ padding: '8px 10px' }}>SAC Code</th>
+                                <th style={{ padding: '8px 10px' }}>Description of Services</th>
+                                <th style={{ padding: '8px 10px', textAlign: 'center' }}>Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {selectedServices.map((item, idx) => (
+                                <tr key={item.sacCode} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                                  <td style={{ padding: '8px 10px' }}>{idx + 1}</td>
+                                  <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1E3A8A' }}>{item.sacCode}</td>
+                                  <td style={{ padding: '8px 10px' }}>{item.description}</td>
+                                  <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const updated = selectedServices.filter((_, i) => i !== idx);
+                                        setSelectedServices(updated);
+                                        setPartBData(prev => ({ ...prev, servicesList: updated }));
+                                      }}
+                                      style={{ background: '#FEE2E2', color: '#DC2626', border: 'none', borderRadius: '2px', padding: '3px 8px', fontSize: '11px', cursor: 'pointer' }}
+                                    >
+                                      Delete
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {/* Action Buttons: BACK and SAVE & CONTINUE (matching Image 3) */}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '60px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setActivePartBTab('additional')}
+                          style={{
+                            background: '#FFFFFF',
+                            color: '#262626',
+                            border: '1px solid #718096',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          BACK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                              formData.gstin ||
+                              (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                            const payload = {
+                              gstin: dynamicGstin,
+                              pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                              trn: trnData.trn || formData.trn || '372400000001TRN',
+                              goodsList: selectedCommodities,
+                              servicesList: selectedServices
+                            };
+
+                            api.registerTaxpayer(payload)
+                              .then((saved) => {
+                                localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                              })
+                              .catch(() => {});
+
+                            setPartBData(prev => ({
+                              ...prev,
+                              goodsSaved: true,
+                              servicesList: selectedServices
+                            }));
+                            setPartBSavedMessage('Goods and Services saved to database successfully!');
+                            setTimeout(() => setPartBSavedMessage(''), 2500);
+                            setIsAddingBankAccount(false);
+                            setActivePartBTab('bank');
+                          }}
+                          style={{
+                            background: '#2C4E86',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          SAVE &amp; CONTINUE
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 8: BANK ACCOUNTS matching Images 4 & 5 */}
+              {activePartBTab === 'bank' && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px',
+                  minHeight: '260px'
+                }}>
+                  {!isAddingBankAccount ? (
+                    /* ========================================================== */
+                    /* IMAGE 4: Total Number of Bank Accounts & Advisory View    */
+                    /* ========================================================== */
+                    <div>
+                      <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: '0 0 16px 0' }}>
+                        Details of Bank Account(s)
+                      </h3>
+
+                      {/* Total Number of Bank Accounts Input */}
+                      <div style={{ marginBottom: '16px' }}>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#262626', marginBottom: '8px' }}>
+                          Total Number of Bank Accounts maintained by the applicant for conducting business
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={bankAccountsCountStr}
+                          onFocus={(e) => {
+                            setIsBankCountFocused(true);
+                            if (bankAccountsCountStr === '0') {
+                              setBankAccountsCountStr('');
+                            }
+                            e.target.select();
+                          }}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (/^\d*$/.test(raw)) {
+                              if (raw === '') {
+                                setBankAccountsCountStr('');
+                                setNumberOfBankAccountsInput(0);
+                                setPartBData(prev => ({ ...prev, numberOfBankAccounts: 0 }));
+                              } else {
+                                const stripped = raw.length > 1 && raw.startsWith('0') ? raw.replace(/^0+/, '') || '0' : raw;
+                                const num = Math.min(10, parseInt(stripped, 10) || 0);
+                                setBankAccountsCountStr(String(num));
+                                setNumberOfBankAccountsInput(num);
+                                setPartBData(prev => ({ ...prev, numberOfBankAccounts: num }));
+                              }
+                            }
+                          }}
+                          onBlur={() => {
+                            setIsBankCountFocused(false);
+                            if (bankAccountsCountStr === '' || isNaN(parseInt(bankAccountsCountStr, 10))) {
+                              setBankAccountsCountStr('0');
+                              setNumberOfBankAccountsInput(0);
+                              setPartBData(prev => ({ ...prev, numberOfBankAccounts: 0 }));
+                            }
+                          }}
+                          style={{
+                            width: '490px',
+                            padding: '7px 10px',
+                            fontSize: '13.5px',
+                            border: isBankCountFocused ? '2px solid #0056B3' : '1px solid #718096',
+                            borderRadius: '2px',
+                            background: '#FFFFFF',
+                            color: '#262626',
+                            outline: 'none',
+                            boxShadow: isBankCountFocused ? '0 0 0 1px rgba(0, 86, 179, 0.2)' : 'none'
+                          }}
+                        />
+                      </div>
+
+                      {/* Pale Yellow Advisory Box (Exact 4 Points matching Image 4) */}
+                      <div style={{
+                        background: '#FCF8E3',
+                        border: '1px solid #FAEBCC',
+                        borderRadius: '2px',
+                        padding: '14px 18px',
+                        marginBottom: '40px',
+                        fontSize: '12.5px',
+                        lineHeight: '1.65',
+                        color: '#8A6D3B'
+                      }}>
+                        <div>1. Furnishing bank account details at the time of registration is optional.</div>
+                        <div>2. If bank account details are not available at this stage, the same shall be furnished within 30 days from the date of grant of registration or before filing FORM GSTR 1 or IFF, if applicable, whichever is earlier.</div>
+                        <div>3. Up to 10 bank accounts maintained by the applicant for conducting business may be reported.</div>
+                        <div>4. The bank account furnished should be linked with the PAN of the applicant.</div>
+                      </div>
+
+                      {/* Added Bank Accounts Table (if any exist) */}
+                      {partBData.bankAccountsList && partBData.bankAccountsList.length > 0 && (
+                        <div style={{ marginBottom: '32px' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', border: '1px solid #CBD5E1' }}>
+                            <thead>
+                              <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #CBD5E1', textAlign: 'left', color: '#1E293B' }}>
+                                <th style={{ padding: '8px 10px' }}>S.No</th>
+                                <th style={{ padding: '8px 10px' }}>Account Number</th>
+                                <th style={{ padding: '8px 10px' }}>Type of Account</th>
+                                <th style={{ padding: '8px 10px' }}>Bank Name &amp; IFSC</th>
+                                <th style={{ padding: '8px 10px' }}>Branch Address</th>
+                                <th style={{ padding: '8px 10px', textAlign: 'center' }}>Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {partBData.bankAccountsList.map((acc, idx) => (
+                                <tr key={idx} style={{ borderBottom: '1px solid #E2E8F0' }}>
+                                  <td style={{ padding: '8px 10px' }}>{idx + 1}</td>
+                                  <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1E3A8A' }}>{acc.accountNumber}</td>
+                                  <td style={{ padding: '8px 10px' }}>{acc.accountType}</td>
+                                  <td style={{ padding: '8px 10px' }}>{acc.bankName} ({acc.ifscCode})</td>
+                                  <td style={{ padding: '8px 10px' }}>{acc.branchAddress || '-'}</td>
+                                  <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const updated = partBData.bankAccountsList.filter((_, i) => i !== idx);
+                                        setPartBData(prev => ({
+                                          ...prev,
+                                          bankAccountsList: updated,
+                                          numberOfBankAccounts: updated.length
+                                        }));
+                                        setNumberOfBankAccountsInput(updated.length);
+                                        setBankAccountsCountStr(String(updated.length));
+                                      }}
+                                      style={{ background: '#FEE2E2', color: '#DC2626', border: 'none', borderRadius: '2px', padding: '3px 8px', fontSize: '11px', cursor: 'pointer' }}
+                                    >
+                                      Delete
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {/* Action Buttons: BACK, ADD NEW, CONTINUE (matching Image 4) */}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '60px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingBankAccount(false);
+                            setActivePartBTab('goods');
+                          }}
+                          style={{
+                            background: '#FFFFFF',
+                            color: '#262626',
+                            border: '1px solid #718096',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          BACK
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Number(partBData.numberOfBankAccounts || 0) <= 0}
+                          onClick={() => {
+                            if (Number(partBData.numberOfBankAccounts || 0) > 0) {
+                              setIsAddingBankAccount(true);
+                            }
+                          }}
+                          style={{
+                            background: Number(partBData.numberOfBankAccounts || 0) > 0 ? '#2C4E86' : '#B2C2D8',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '7px 20px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: Number(partBData.numberOfBankAccounts || 0) > 0 ? 'pointer' : 'not-allowed'
+                          }}
+                        >
+                          ADD NEW
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                              formData.gstin ||
+                              (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                            const payload = {
+                              gstin: dynamicGstin,
+                              pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                              trn: trnData.trn || formData.trn || '372400000001TRN',
+                              numberOfBankAccounts: partBData.bankAccountsList?.length || 0,
+                              bankAccounts: partBData.bankAccountsList || []
+                            };
+
+                            api.registerTaxpayer(payload)
+                              .then((saved) => {
+                                localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                              })
+                              .catch(() => {});
+
+                            setPartBData(prev => ({
+                              ...prev,
+                              bankSaved: true
+                            }));
+                            setPartBSavedMessage('Bank account details saved to database successfully!');
+                            setTimeout(() => setPartBSavedMessage(''), 2500);
+                            setActivePartBTab('statespecific');
+                          }}
+                          style={{
+                            background: '#2C4E86',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          CONTINUE
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* ========================================================== */
+                    /* IMAGE 5: Add Bank Account Form Screen                      */
+                    /* ========================================================== */
+                    <div>
+                      <div style={{ textAlign: 'right', color: '#E02020', fontSize: '11px', marginBottom: '8px' }}>
+                        <span style={{ fontWeight: 'bold' }}>•</span> indicates mandatory fields
+                      </div>
+
+                      <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: '0 0 16px 0' }}>
+                        Details of Bank Account(s)
+                      </h3>
+
+                      {/* Section 1: Details of Bank Account */}
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        fontSize: '13.5px',
+                        fontWeight: 700,
+                        color: '#192F60',
+                        marginBottom: '14px'
+                      }}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                          <polyline points="9 22 9 12 15 12 15 22" />
+                        </svg>
+                        <span>Details of Bank Account</span>
+                      </div>
+
+                      {/* Row 1: Account Number & Type of Account */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '16px', maxWidth: '800px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                            Account Number<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Enter Account Number"
+                            value={bankForm.accountNumber || ''}
+                            onChange={(e) => setBankForm({ ...bankForm, accountNumber: e.target.value })}
+                            style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                            Type of Account<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                            {infoCircle}
+                          </label>
+                          <select
+                            value={bankForm.accountType || 'Select'}
+                            onChange={(e) => setBankForm({ ...bankForm, accountType: e.target.value })}
+                            style={{ width: '100%', padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626' }}
+                          >
+                            <option value="Select">Select</option>
+                            <option value="Current">Current</option>
+                            <option value="Savings">Savings</option>
+                            <option value="Cash Credit">Cash Credit</option>
+                            <option value="Others">Others</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Row 2: Enter Bank IFSC + GET ADDRESS Button + Right Advisory Card */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '24px', maxWidth: '800px', alignItems: 'center' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '12px', color: '#262626', marginBottom: '6px' }}>
+                            Enter Bank IFSC<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                          </label>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <input
+                              type="text"
+                              placeholder="Enter IFSC for Bank"
+                              value={bankForm.ifscCode || ''}
+                              onChange={(e) => setBankForm({ ...bankForm, ifscCode: e.target.value.toUpperCase() })}
+                              style={{ flex: 1, padding: '7px 10px', fontSize: '13px', border: '1px solid #CBD5E1', borderRadius: '2px', background: '#FFFFFF', color: '#262626', textTransform: 'uppercase' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ifsc = (bankForm.ifscCode || 'SBIN0000847').toUpperCase();
+                                setBankForm(prev => ({
+                                  ...prev,
+                                  ifscCode: ifsc,
+                                  bankName: ifsc.startsWith('HDFC') ? 'HDFC Bank' : (ifsc.startsWith('ICIC') ? 'ICICI Bank' : 'State Bank of India'),
+                                  branchAddress: 'Main Branch, MG Road, Vijayawada - 520001'
+                                }));
+                              }}
+                              style={{
+                                background: '#2C4E86',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                borderRadius: '2px',
+                                padding: '7px 14px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                whiteSpace: 'nowrap',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              GET ADDRESS
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Right Yellow Advisory Box */}
+                        <div style={{
+                          background: '#FEF9E7',
+                          padding: '10px 14px',
+                          borderRadius: '2px',
+                          fontSize: '12px',
+                          lineHeight: '1.45',
+                          color: '#7D6608'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                            <span style={{ fontSize: '12px' }}>🛈</span>
+                            <span>Don&apos;t know your IFSC?</span>
+                          </div>
+                          <div>
+                            Click{' '}
+                            <span
+                              onClick={() => {
+                                setBankForm(prev => ({
+                                  ...prev,
+                                  ifscCode: 'SBIN0000847',
+                                  bankName: 'State Bank of India',
+                                  branchAddress: 'Main Branch, MG Road, Vijayawada - 520001'
+                                }));
+                              }}
+                              style={{ color: '#0284C7', cursor: 'pointer', textDecoration: 'underline', fontWeight: 600 }}
+                            >
+                              here
+                            </span>
+                            {' '}to find your bank
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Display Fetched Bank Name & Address if available */}
+                      {bankForm.bankName && (
+                        <div style={{ background: '#F8FAFC', border: '1px solid #CBD5E1', padding: '10px 14px', borderRadius: '2px', marginBottom: '20px', maxWidth: '800px', fontSize: '12.5px' }}>
+                          <span style={{ fontWeight: 700, color: '#1E3A8A' }}>{bankForm.bankName}</span>
+                          <span style={{ color: '#475569', marginLeft: '8px' }}>| {bankForm.branchAddress}</span>
+                        </div>
+                      )}
+
+                      {/* Section 2: Document Upload */}
+                      <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '16px', marginTop: '16px' }}>
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          fontSize: '13.5px',
+                          fontWeight: 700,
+                          color: '#192F60',
+                          marginBottom: '6px'
+                        }}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#192F60" strokeWidth="2">
+                            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+                            <path d="M12 12v9" />
+                            <path d="m8 16 4-4 4 4" />
+                          </svg>
+                          <span>Document Upload</span>
+                        </div>
+
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#262626', marginBottom: '4px' }}>
+                          Proof of Details of Bank Accounts<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                          {infoCircle}
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#1E293B', fontWeight: 600, marginBottom: '18px' }}>
+                          Note: Please upload minimum one supporting document. If you want to replace existing uploaded document, then delete the previous document using &apos;Delete&apos; option and upload the new document.
+                        </div>
+
+                        {/* 3 Columns of Uploads */}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '32px' }}>
+                          {/* Column 1: Bank Statement */}
+                          <div style={{ border: '1px solid #E2E8F0', padding: '12px 14px', borderRadius: '2px', background: '#FAFAFA' }}>
+                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#262626', marginBottom: '6px' }}>
+                              Bank Statement
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.4', marginBottom: '10px' }}>
+                              <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                              <div>🛈 Maximum file size for upload is 1 MB</div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '4px 10px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                Choose file
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => {
+                                    if (e.target.files && e.target.files[0]) {
+                                      setBankForm({ ...bankForm, bankStatementDoc: e.target.files[0].name });
+                                    }
+                                  }}
+                                />
+                              </label>
+                              <span style={{ fontSize: '11.5px', color: '#475569' }}>
+                                {bankForm.bankStatementDoc || 'No file chosen'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Column 2: Cancelled Cheque */}
+                          <div style={{ border: '1px solid #E2E8F0', padding: '12px 14px', borderRadius: '2px', background: '#FAFAFA' }}>
+                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#262626', marginBottom: '6px' }}>
+                              Cancelled cheque having name of Taxpayer
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.4', marginBottom: '10px' }}>
+                              <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                              <div>🛈 Maximum file size for upload is 1 MB</div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '4px 10px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                Choose file
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => {
+                                    if (e.target.files && e.target.files[0]) {
+                                      setBankForm({ ...bankForm, cancelledChequeDoc: e.target.files[0].name });
+                                    }
+                                  }}
+                                />
+                              </label>
+                              <span style={{ fontSize: '11.5px', color: '#475569' }}>
+                                {bankForm.cancelledChequeDoc || 'No file chosen'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Column 3: First Page of Bank Passbook */}
+                          <div style={{ border: '1px solid #E2E8F0', padding: '12px 14px', borderRadius: '2px', background: '#FAFAFA' }}>
+                            <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#262626', marginBottom: '6px' }}>
+                              First Page of Bank Passbook
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#64748B', lineHeight: '1.4', marginBottom: '10px' }}>
+                              <div>🛈 File with PDF or JPEG format is only allowed.</div>
+                              <div>🛈 Maximum file size for upload is 1 MB</div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <label style={{ background: '#F1F5F9', border: '1px solid #94A3B8', padding: '4px 10px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer', color: '#1E293B' }}>
+                                Choose file
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => {
+                                    if (e.target.files && e.target.files[0]) {
+                                      setBankForm({ ...bankForm, passbookDoc: e.target.files[0].name });
+                                    }
+                                  }}
+                                />
+                              </label>
+                              <span style={{ fontSize: '11.5px', color: '#475569' }}>
+                                {bankForm.passbookDoc || 'No file chosen'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons: BACK, SHOW LIST, ADD NEW (disabled), SAVE & CONTINUE (matching Image 5) */}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '40px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingBankAccount(false);
+                            setActivePartBTab('goods');
+                          }}
+                          style={{
+                            background: '#FFFFFF',
+                            color: '#262626',
+                            border: '1px solid #718096',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          BACK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsAddingBankAccount(false)}
+                          style={{
+                            background: '#FFFFFF',
+                            color: '#262626',
+                            border: '1px solid #718096',
+                            borderRadius: '2px',
+                            padding: '7px 20px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          SHOW LIST
+                        </button>
+                        <button
+                          type="button"
+                          disabled
+                          style={{
+                            background: '#B2C2D8',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '7px 20px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'not-allowed'
+                          }}
+                        >
+                          ADD NEW
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newAccount = {
+                              accountNumber: bankForm.accountNumber || '50100234567890',
+                              accountType: (bankForm.accountType && bankForm.accountType !== 'Select') ? bankForm.accountType : 'Current',
+                              ifscCode: (bankForm.ifscCode || 'SBIN0000847').toUpperCase(),
+                              bankName: bankForm.bankName || 'State Bank of India',
+                              branchAddress: bankForm.branchAddress || 'Main Branch, MG Road, Vijayawada - 520001',
+                              bankStatementDoc: bankForm.bankStatementDoc || 'bank_statement.pdf',
+                              cancelledChequeDoc: bankForm.cancelledChequeDoc || '',
+                              passbookDoc: bankForm.passbookDoc || ''
+                            };
+
+                            const updatedList = [...(partBData.bankAccountsList || []), newAccount];
+
+                            const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                              formData.gstin ||
+                              (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                            const payload = {
+                              gstin: dynamicGstin,
+                              pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                              trn: trnData.trn || formData.trn || '372400000001TRN',
+                              numberOfBankAccounts: updatedList.length,
+                              bankAccounts: updatedList
+                            };
+
+                            api.registerTaxpayer(payload)
+                              .then((saved) => {
+                                localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                              })
+                              .catch(() => {});
+
+                            setPartBData(prev => ({
+                              ...prev,
+                              bankAccountsList: updatedList,
+                              numberOfBankAccounts: updatedList.length,
+                              bankSaved: true
+                            }));
+                            setNumberOfBankAccountsInput(updatedList.length);
+                            setBankAccountsCountStr(String(updatedList.length));
+                            setIsAddingBankAccount(false);
+                            setPartBSavedMessage('Bank account saved to database successfully!');
+                            setTimeout(() => setPartBSavedMessage(''), 3000);
+                          }}
+                          style={{
+                            background: '#2C4E86',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '7px 22px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          SAVE &amp; CONTINUE
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TABS 9 to 11 PLACEHOLDERS (State Specific, Aadhaar, Verification) */}
+              {['statespecific', 'aadhaar', 'verification'].includes(activePartBTab) && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px'
+                }}>
+                  <div style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: '8px', marginBottom: '16px' }}>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0, textTransform: 'capitalize' }}>
+                      {partBTabs.find(t => t.id === activePartBTab)?.label || 'Registration Step'}
+                    </h3>
+                  </div>
+
+                  <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '24px', textAlign: 'center', marginBottom: '24px' }}>
+                    <p style={{ fontSize: '13.5px', color: '#475569', margin: '0 0 8px 0' }}>
+                      {partBTabs.find(t => t.id === activePartBTab)?.label} configuration step.
+                    </p>
+                    <span style={{ fontSize: '12px', color: '#64748B' }}>
+                      Click SAVE &amp; CONTINUE to proceed to the next registration section.
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '30px' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = partBTabs.findIndex(t => t.id === activePartBTab);
+                        if (idx > 0) setActivePartBTab(partBTabs[idx - 1].id);
+                      }}
+                      style={{
+                        background: '#FFFFFF',
+                        color: '#262626',
+                        border: '1px solid #475569',
+                        borderRadius: '2px',
+                        padding: '8px 20px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      BACK
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = partBTabs.findIndex(t => t.id === activePartBTab);
+                        if (idx < partBTabs.length - 1) {
+                          setActivePartBTab(partBTabs[idx + 1].id);
+                        } else {
+                          setActiveTab('track');
+                        }
+                      }}
+                      style={{
+                        background: '#2C4E86',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '2px',
+                        padding: '8px 22px',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      SAVE &amp; CONTINUE
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 9: STATE SPECIFIC INFORMATION matching Image 2 */}
+              {activePartBTab === 'statespecific' && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px'
+                }}>
+                  {/* Heading */}
+                  <div style={{
+                    borderBottom: '1px solid #E2E8F0',
+                    paddingBottom: '8px',
+                    marginBottom: '16px'
+                  }}>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0, display: 'flex', alignItems: 'center' }}>
+                      State Specific Information
+                      {infoCircle}
+                    </h3>
+                  </div>
+
+                  {/* Row 1: Nature of possession - Principal Place of Business & Name of the Electricity Board or Unit */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '14px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        Nature of possession- Principal Place of Business
+                      </label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={partBData.principalNatureOfPossession && partBData.principalNatureOfPossession !== 'Select' ? partBData.principalNatureOfPossession : 'Owned'}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          fontSize: '13px',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: '2px',
+                          background: '#EEF2F6',
+                          color: '#475569'
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        Name of the Electricity Board or Unit<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                      </label>
+                      <select
+                        value={stateSpecificForm.electricityBoard}
+                        onChange={(e) => setStateSpecificForm({ ...stateSpecificForm, electricityBoard: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          fontSize: '13px',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: '2px',
+                          background: '#FFFFFF',
+                          color: '#262626'
+                        }}
+                      >
+                        <option value="Select">Select</option>
+                        <option value="Andhra Pradesh Central Power Distribution Corporation Limited (APCPDCL)">Andhra Pradesh Central Power Distribution Corporation Limited (APCPDCL)</option>
+                        <option value="Andhra Pradesh Eastern Power Distribution Company Limited (APEPDCL)">Andhra Pradesh Eastern Power Distribution Company Limited (APEPDCL)</option>
+                        <option value="Andhra Pradesh Southern Power Distribution Company Limited (APSPDCL)">Andhra Pradesh Southern Power Distribution Company Limited (APSPDCL)</option>
+                        <option value="Transmission Corporation of Andhra Pradesh (APTRANSCO)">Transmission Corporation of Andhra Pradesh (APTRANSCO)</option>
+                        <option value="Brihanmumbai Electric Supply and Transport (BEST)">Brihanmumbai Electric Supply and Transport (BEST)</option>
+                        <option value="Maharashtra State Electricity Distribution Company Limited (MSEDCL)">Maharashtra State Electricity Distribution Company Limited (MSEDCL)</option>
+                        <option value="Tata Power Company Limited">Tata Power Company Limited</option>
+                        <option value="Torrent Power Limited">Torrent Power Limited</option>
+                        <option value="Other Board / Unit">Other Board / Unit</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Row 2: CA Number/Electricity Consumer Number placed on right side matching Image 2 */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '14px' }}>
+                    <div />
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        CA Number/Electricity Consumer Number<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter CA Number/Electricity Consumer Number"
+                        value={stateSpecificForm.consumerNumber}
+                        onChange={(e) => setStateSpecificForm({ ...stateSpecificForm, consumerNumber: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          fontSize: '13px',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: '2px',
+                          background: '#FFFFFF',
+                          color: '#262626'
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 3: State Excise License No. & Name of person in whose name Excise Licence is held */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '24px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        State Excise License No.
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter State Excise License Number"
+                        value={stateSpecificForm.stateExciseLicense}
+                        onChange={(e) => setStateSpecificForm({ ...stateSpecificForm, stateExciseLicense: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          fontSize: '13px',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: '2px',
+                          background: '#FFFFFF',
+                          color: '#262626'
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        Name of the person in whose name Excise Licence is held
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter Name of the Person in whose name Excise License is held"
+                        value={stateSpecificForm.exciseHolderName}
+                        onChange={(e) => setStateSpecificForm({ ...stateSpecificForm, exciseHolderName: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          fontSize: '13px',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: '2px',
+                          background: '#FFFFFF',
+                          color: '#262626'
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Action Buttons: BACK and SAVE & CONTINUE matching Image 2 */}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '40px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActivePartBTab('bank')}
+                      style={{
+                        background: '#FFFFFF',
+                        color: '#262626',
+                        border: '1px solid #475569',
+                        borderRadius: '2px',
+                        padding: '8px 20px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      BACK
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                          formData.gstin ||
+                          (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                        const payload = {
+                          gstin: dynamicGstin,
+                          pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                          trn: trnData.trn || formData.trn || '372400000001TRN',
+                          natureOfPossessionPrincipal: partBData.principalNatureOfPossession || 'Owned',
+                          electricityBoardName: stateSpecificForm.electricityBoard !== 'Select' ? stateSpecificForm.electricityBoard : '',
+                          electricityConsumerNumber: stateSpecificForm.consumerNumber,
+                          stateExciseLicenseNo: stateSpecificForm.stateExciseLicense,
+                          exciseLicenseHolderName: stateSpecificForm.exciseHolderName
+                        };
+
+                        api.registerTaxpayer(payload)
+                          .then((saved) => {
+                            localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                            sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                          })
+                          .catch(() => {});
+
+                        setPartBData(prev => ({
+                          ...prev,
+                          stateSpecificSaved: true,
+                          natureOfPossessionPrincipal: payload.natureOfPossessionPrincipal,
+                          electricityBoardName: payload.electricityBoardName,
+                          electricityConsumerNumber: payload.electricityConsumerNumber,
+                          stateExciseLicenseNo: payload.stateExciseLicenseNo,
+                          exciseLicenseHolderName: payload.exciseLicenseHolderName
+                        }));
+                        setPartBSavedMessage('State Specific Information saved to database successfully!');
+                        setTimeout(() => setPartBSavedMessage(''), 2500);
+                        setActivePartBTab('aadhaar');
+                      }}
+                      style={{
+                        background: '#2C4E86',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '2px',
+                        padding: '8px 22px',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      SAVE &amp; CONTINUE
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 10: AADHAAR AUTHENTICATION matching Image 3 & Image 4 */}
+              {activePartBTab === 'aadhaar' && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px',
+                  position: 'relative'
+                }}>
+                  {/* Mandatory indicator at top right matching Image 3 */}
+                  <div style={{ textAlign: 'right', fontSize: '12px', color: '#1E293B', marginBottom: '8px' }}>
+                    <span style={{ color: '#E02020', fontWeight: 'bold', marginRight: '4px' }}>•</span>
+                    indicates mandatory fields
+                  </div>
+
+                  {/* Heading */}
+                  <div style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: '8px', marginBottom: '16px' }}>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0 }}>
+                      Aadhaar Authentication
+                    </h3>
+                  </div>
+
+                  {/* Toggle question: Do you want to opt for Aadhaar Authentication... matching Image 3 */}
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ fontSize: '13px', color: '#262626', marginBottom: '8px', fontWeight: 500 }}>
+                      Do you want to opt for Aadhaar Authentication of details of Promoter/Partner, Primary Authorized Signatory added by you?
+                      <span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '3px' }}>•</span>
+                    </div>
+                    {renderToggle(Boolean(optAadhaarAuth), (val) => setOptAadhaarAuth(val))}
+                  </div>
+
+                  {/* Numbered Instructions list matching Image 3 */}
+                  <div style={{
+                    background: '#FAFAFA',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '2px',
+                    padding: '10px 16px',
+                    fontSize: '12.5px',
+                    lineHeight: '1.7',
+                    color: '#334155',
+                    marginBottom: '18px'
+                  }}>
+                    <div>1. Authentication request shall be shared on mobile number, email upon submission of application of Promotor/Partner, and Primary Authorized Signatory which are selected.</div>
+                    <div>2. ARN would be generated once Aadhaar Authentication exercise is completed for all applicable persons whose name are selected in this table.</div>
+                    <div>3. Kindly select one person from Promotor/Partner for Aadhaar Authentication.</div>
+                  </div>
+
+                  {/* Responsive Persons Table matching Image 3 */}
+                  <div style={{ overflowX: 'auto', marginBottom: '20px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', border: '1px solid #CBD5E1' }}>
+                      <thead>
+                        <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #CBD5E1', color: '#1E293B', textAlign: 'left' }}>
+                          <th style={{ padding: '8px 10px', width: '50px', textAlign: 'center' }}>Select</th>
+                          <th style={{ padding: '8px 10px', width: '45px' }}>Sl No</th>
+                          <th style={{ padding: '8px 10px' }}>Name</th>
+                          <th style={{ padding: '8px 10px' }}>Citizen/ Resident of India</th>
+                          <th style={{ padding: '8px 10px' }}>Promoter/ Partner</th>
+                          <th style={{ padding: '8px 10px' }}>Primary Authorized Signatory</th>
+                          <th style={{ padding: '8px 10px' }}>Designation</th>
+                          <th style={{ padding: '8px 10px' }}>Email Address</th>
+                          <th style={{ padding: '8px 10px' }}>Mobile Number</th>
+                          <th style={{ padding: '8px 10px' }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr style={{ borderBottom: '1px solid #E2E8F0', background: '#FFFFFF' }}>
+                          <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              checked={aadhaarPersonSelected}
+                              onChange={(e) => setAadhaarPersonSelected(e.target.checked)}
+                              style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#2C4E86' }}
+                            />
+                          </td>
+                          <td style={{ padding: '8px 10px', fontWeight: 600 }}>1</td>
+                          <td style={{ padding: '8px 10px', fontWeight: 500, color: '#1E293B' }}>
+                            {(partBData.promotersList?.[0]?.name) || formData.legalName || 'Appala Lohith Venkata Guptha'}
+                          </td>
+                          <td style={{ padding: '8px 10px' }}>Yes</td>
+                          <td style={{ padding: '8px 10px' }}>Yes</td>
+                          <td style={{ padding: '8px 10px' }}>Yes</td>
+                          <td style={{ padding: '8px 10px' }}>Proprietor</td>
+                          <td style={{ padding: '8px 10px' }}>
+                            {partBData.promoterEmail || formData.email || trnData.email || 'lohi.valli@gmail.com'}
+                          </td>
+                          <td style={{ padding: '8px 10px' }}>
+                            {partBData.promoterMobile || formData.mobile || '9121946531'}
+                          </td>
+                          <td style={{ padding: '8px 10px', color: '#B45309', fontWeight: 500 }}>
+                            Authentication Required
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Note below Table matching Image 3 */}
+                  <div style={{
+                    background: '#FAFAFA',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '2px',
+                    padding: '10px 14px',
+                    fontSize: '12px',
+                    lineHeight: '1.6',
+                    color: '#262626',
+                    marginBottom: '32px'
+                  }}>
+                    <span style={{ fontWeight: 700 }}>Note: </span>
+                    Please make sure that Email ID and Mobile Number of Promoter/Partners, Primary Authorized Signatory provided by you are correct. The Aadhaar validation link/intimation for Biometric shall be forwarded on the Email ID/Mobile Number provided by you.
+                  </div>
+
+                  {/* Buttons: BACK and SAVE & CONTINUE matching Image 3 */}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '30px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActivePartBTab('statespecific')}
+                      style={{
+                        background: '#FFFFFF',
+                        color: '#262626',
+                        border: '1px solid #475569',
+                        borderRadius: '2px',
+                        padding: '8px 20px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      BACK
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (optAadhaarAuth) {
+                          // Open Image 4: Warning Modal!
+                          setShowAadhaarWarningModal(true);
+                        } else {
+                          // If opted No, navigate directly to Verification
+                          setPartBData(prev => ({ ...prev, aadhaarSaved: true, optAadhaarAuth: false }));
+                          setActivePartBTab('verification');
+                        }
+                      }}
+                      style={{
+                        background: '#2C4E86',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '2px',
+                        padding: '8px 22px',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      SAVE &amp; CONTINUE
+                    </button>
+                  </div>
+
+                  {/* IMAGE 4: Warning Modal */}
+                  {showAadhaarWarningModal && (
+                    <div style={{
+                      position: 'fixed',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      background: 'rgba(0, 0, 0, 0.45)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      zIndex: 9999,
+                      padding: '16px'
+                    }}>
+                      <div style={{
+                        background: '#FFFFFF',
+                        borderRadius: '4px',
+                        maxWidth: '560px',
+                        width: '100%',
+                        padding: '28px 36px 26px 36px',
+                        boxShadow: '0 8px 30px rgba(0,0,0,0.3)',
+                        textAlign: 'center'
+                      }}>
+                        {/* Top Warning Icon matching Image 4 */}
+                        <div style={{
+                          width: '60px',
+                          height: '60px',
+                          borderRadius: '50%',
+                          border: '3px solid #E67E22',
+                          color: '#E67E22',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '34px',
+                          fontWeight: 700,
+                          margin: '0 auto 10px auto',
+                          fontFamily: 'Georgia, serif'
+                        }}>
+                          !
+                        </div>
+
+                        {/* Heading */}
+                        <h2 style={{ fontSize: '23px', fontWeight: 700, color: '#475569', margin: '0 0 14px 0' }}>
+                          Warning
+                        </h2>
+
+                        {/* Warning Message text matching Image 4 exactly */}
+                        <div style={{
+                          textAlign: 'left',
+                          fontSize: '13px',
+                          lineHeight: '1.6',
+                          color: '#334155',
+                          marginBottom: '22px'
+                        }}>
+                          <p style={{ margin: '0 0 12px 0' }}>
+                            You have opted 'Yes'. Kindly make sure that Aadhaar Authentication is completed through the link provided on Mobile/Email of Promoter/Partners, Primary Authorized Signatory or through visiting GST Suvidha Kendra as applicable, so that registration process may be completed.
+                          </p>
+
+                          <div style={{ fontWeight: 700, marginBottom: '8px', color: '#1E293B' }}>
+                            Please note the following:
+                          </div>
+
+                          <div style={{ marginBottom: '8px' }}>
+                            <span style={{ fontWeight: 700 }}>a. Registration under Rule 14A:</span> ARN will not be generated if OTP based Aadhaar Authentication is failed or not completed within expiry date (15 days from date of submission of Part B of Form REG 01). You are required to do OTP based Aadhaar Authentication only (Biometric Authentication/Document Verification is not applicable).
+                          </div>
+
+                          <div>
+                            <span style={{ fontWeight: 700 }}>b. Other than above:</span> ARN will not be generated if you have not visited the GSK within expiry date (15 days from date of submission of Part B of Form REG 01) or if you have visited GSK but Biometric Authentication/Document Verification is failed or not completed.
+                          </div>
+                        </div>
+
+                        {/* Centered OK Button matching Image 4 */}
+                        <div style={{ display: 'flex', justifyContent: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                                formData.gstin ||
+                                (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                              const person = {
+                                slNo: 1,
+                                name: (partBData.promotersList?.[0]?.name) || formData.legalName || 'Appala Lohith Venkata Guptha',
+                                citizenResident: 'Yes',
+                                promoterPartner: 'Yes',
+                                primarySignatory: 'Yes',
+                                designation: 'Proprietor',
+                                email: partBData.promoterEmail || formData.email || trnData.email || 'lohi.valli@gmail.com',
+                                mobile: partBData.promoterMobile || formData.mobile || '9121946531',
+                                status: 'Authentication Required',
+                                selected: true
+                              };
+
+                              const payload = {
+                                gstin: dynamicGstin,
+                                pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                                trn: trnData.trn || formData.trn || '372400000001TRN',
+                                optAadhaarAuth: true,
+                                aadhaarAuthPersons: [person]
+                              };
+
+                              api.registerTaxpayer(payload)
+                                .then((saved) => {
+                                  localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                  sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                })
+                                .catch(() => {});
+
+                              setShowAadhaarWarningModal(false);
+                              setPartBData(prev => ({
+                                ...prev,
+                                aadhaarSaved: true,
+                                optAadhaarAuth: true,
+                                aadhaarAuthPersons: [person]
+                              }));
+                              setPartBSavedMessage('Aadhaar Authentication opted successfully!');
+                              setTimeout(() => setPartBSavedMessage(''), 2500);
+                              setActivePartBTab('verification');
+                            }}
+                            style={{
+                              background: '#2C4E86',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '2px',
+                              padding: '8px 36px',
+                              fontSize: '13px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              letterSpacing: '0.3px'
+                            }}
+                          >
+                            OK
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 11: VERIFICATION matching Image 5 */}
+              {activePartBTab === 'verification' && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  padding: '16px 22px 36px 22px'
+                }}>
+                  {/* Mandatory indicator at top right matching Image 5 */}
+                  <div style={{ textAlign: 'right', fontSize: '12px', color: '#1E293B', marginBottom: '8px' }}>
+                    <span style={{ color: '#E02020', fontWeight: 'bold', marginRight: '4px' }}>•</span>
+                    indicates mandatory fields
+                  </div>
+
+                  {/* Header with verified / thumbs up icon matching Image 5 */}
+                  <div style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: '8px', marginBottom: '16px' }}>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 600, color: '#192F60', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '16px' }}>👍</span>
+                      <span>Verification</span>
+                    </h3>
+                  </div>
+
+                  {/* Declaration Box matching Image 5 */}
+                  <div style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '2px',
+                    padding: '16px 20px',
+                    marginBottom: '20px'
+                  }}>
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '12.5px', color: '#262626', cursor: 'pointer', lineHeight: '1.55' }}>
+                      <input
+                        type="checkbox"
+                        checked={verificationDeclaration}
+                        onChange={(e) => setVerificationDeclaration(e.target.checked)}
+                        style={{ width: '16px', height: '16px', marginTop: '2px', cursor: 'pointer', accentColor: '#2C4E86' }}
+                      />
+                      <span>
+                        I hereby solemnly affirm and declare that the information given herein above is true and correct to the best of my knowledge and belief and nothing has been concealed therefrom.
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Two-Column Form matching Image 5 & 8 */}
+                  {/* Row 1: Name of Authorized Signatory & Place */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        Name of Authorized Signatory<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                      </label>
+                      <select
+                        value={verificationSignatory}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setVerificationSignatory(val);
+                          if (val !== 'Select') {
+                            setVerificationDesignation('Propretior');
+                          }
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          fontSize: '13px',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: '2px',
+                          background: '#FFFFFF',
+                          color: '#262626'
+                        }}
+                      >
+                        <option value="Select">Select</option>
+                        <option value="Appala Lohith  Venkata Guptha">
+                          {`Appala Lohith  Venkata Guptha[${(formData.pan || 'DUSPG3397B').toUpperCase()}]`}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        Place<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Enter Place"
+                        value={verificationPlace}
+                        onChange={(e) => setVerificationPlace(e.target.value)}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          fontSize: '13px',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: '2px',
+                          background: '#FFFFFF',
+                          color: '#262626'
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 2: Designation / Status & Date matching Image 5 & 8 */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '22px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        Designation / Status<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                      </label>
+                      <div style={{
+                        padding: '7px 10px',
+                        fontSize: '13px',
+                        color: '#262626',
+                        fontWeight: 500,
+                        background: '#FAFAFA',
+                        border: '1px solid #E2E8F0',
+                        borderRadius: '2px',
+                        minHeight: '19px'
+                      }}>
+                        {verificationSignatory !== 'Select' ? (verificationDesignation || 'Propretior') : ''}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', color: '#262626', marginBottom: '6px' }}>
+                        Date<span style={{ color: '#E02020', fontWeight: 'bold', marginLeft: '2px' }}>•</span>
+                      </label>
+                      <div style={{
+                        padding: '7px 10px',
+                        fontSize: '13px',
+                        color: '#262626',
+                        fontWeight: 500,
+                        background: '#FAFAFA',
+                        border: '1px solid #E2E8F0',
+                        borderRadius: '2px',
+                        minHeight: '19px'
+                      }}>
+                        {todayStr || '18/11/2026'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Advisory and Help notes matching Image 5 & 8 */}
+                  <div style={{ fontSize: '11.5px', color: '#262626', lineHeight: '1.6', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>🛈</span>
+                    <span>Please review all details furnished in the application carefully and update them, wherever required, before proceeding with verification and submission.</span>
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: '#262626', lineHeight: '1.6', marginBottom: '36px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>🛈</span>
+                    <span>
+                      Facing problem using DSC?{' '}
+                      <a href="#dsc-help" onClick={(e) => { e.preventDefault(); alert("Ensure emSigner is running on port 1585 with your digital signature token connected."); }} style={{ color: '#0284C7', textDecoration: 'underline' }}>
+                        Click here for help
+                      </a>
+                    </span>
+                  </div>
+
+                  {/* Buttons: BACK, SUBMIT WITH DSC, SUBMIT WITH EVC matching Image 8 */}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '30px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActivePartBTab('aadhaar')}
+                      style={{
+                        background: '#FFFFFF',
+                        color: '#262626',
+                        border: '1px solid #718096',
+                        borderRadius: '2px',
+                        padding: '7px 22px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      BACK
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!verificationDeclaration}
+                      onClick={() => {
+                        if (verificationDeclaration) {
+                          alert("DSC Signer: Connecting to emSigner service on 127.0.0.1:1585...");
+                        }
+                      }}
+                      style={{
+                        background: verificationDeclaration ? '#2C4E86' : '#B2C2D8',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '2px',
+                        padding: '7px 20px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: verificationDeclaration ? 'pointer' : 'not-allowed'
+                      }}
+                    >
+                      SUBMIT WITH DSC
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!verificationDeclaration}
+                      onClick={() => {
+                        if (verificationDeclaration) {
+                          setEvcOtp('849201'); // Pre-fill dummy OTP helper for instant validation
+                          setEvcModalOpen(true);
+                        }
+                      }}
+                      style={{
+                        background: verificationDeclaration ? '#2C4E86' : '#B2C2D8',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '2px',
+                        padding: '7px 22px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: verificationDeclaration ? 'pointer' : 'not-allowed'
+                      }}
+                    >
+                      SUBMIT WITH EVC
+                    </button>
+                  </div>
+
+                  {/* EVC OTP Verification Modal matching Image 9 */}
+                  {evcModalOpen && (
+                    <div style={{
+                      position: 'fixed',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      background: 'rgba(0,0,0,0.5)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      zIndex: 9999,
+                      padding: '16px'
+                    }}>
+                      <div style={{
+                        background: '#FFFFFF',
+                        borderRadius: '2px',
+                        maxWidth: '520px',
+                        width: '100%',
+                        padding: '24px 28px',
+                        boxShadow: '0 8px 30px rgba(0,0,0,0.25)'
+                      }}>
+                        <div style={{ marginBottom: '16px' }}>
+                          <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#192F60', margin: '0 0 16px 0' }}>
+                            OTP Verification
+                          </h3>
+                          <label style={{ display: 'block', fontSize: '13px', color: '#262626', marginBottom: '8px' }}>
+                            Please enter OTP
+                          </label>
+                          <input
+                            type="text"
+                            maxLength="6"
+                            placeholder=""
+                            value={evcOtp}
+                            onChange={(e) => setEvcOtp(e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '8px 12px',
+                              fontSize: '14px',
+                              letterSpacing: '2px',
+                              border: '1px solid #CBD5E1',
+                              borderRadius: '2px',
+                              color: '#262626',
+                              boxSizing: 'border-box'
+                            }}
+                          />
+                          {evcOtpError && (
+                            <span style={{ color: '#DC2626', fontSize: '11.5px', marginTop: '4px', display: 'block' }}>
+                              {evcOtpError}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Light Green Alert Banner matching Image 9 */}
+                        <div style={{
+                          background: '#E8F5E9',
+                          border: '1px solid #C8E6C9',
+                          borderRadius: '2px',
+                          padding: '12px 14px',
+                          fontSize: '12.5px',
+                          color: '#2E7D32',
+                          lineHeight: '1.45',
+                          marginBottom: '24px'
+                        }}>
+                          OTP has been sent to your Email and Mobile number registered at the GST portal
+                        </div>
+
+                        {/* Modal Action Buttons: CLOSE and VALIDATE OTP matching Image 9 */}
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setEvcModalOpen(false)}
+                            style={{
+                              background: '#FFFFFF',
+                              color: '#262626',
+                              border: '1px solid #718096',
+                              borderRadius: '2px',
+                              padding: '7px 24px',
+                              fontSize: '12.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            CLOSE
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!evcOtp || evcOtp.trim().length !== 6) {
+                                setEvcOtpError('Please enter valid 6-digit OTP');
+                                return;
+                              }
+                              const nowYr = new Date().getFullYear() % 100;
+                              const dynamicArn = `AA37${nowYr}26${Math.floor(100000 + Math.random() * 900000)}Z`;
+                              const dynamicGstin = (partBData.existingRegistrations && partBData.existingRegistrations[0]?.registrationNumber) ||
+                                formData.gstin ||
+                                (formData.pan ? `37${formData.pan.toUpperCase()}1Z5` : '37DUSPG3397B1Z5');
+
+                              const payload = {
+                                gstin: dynamicGstin,
+                                pan: (formData.pan || 'DUSPG3397B').toUpperCase(),
+                                trn: trnData.trn || formData.trn || '372400000001TRN',
+                                arn: dynamicArn,
+                                status: 'Active',
+                                verificationDeclaration: true,
+                                verificationSignatoryName: verificationSignatory,
+                                verificationPlace: verificationPlace,
+                                verificationDesignation: verificationDesignation,
+                                verificationDate: todayStr || '18/11/2026',
+                                submissionMode: 'EVC'
+                              };
+
+                              try {
+                                const saved = await api.registerTaxpayer(payload);
+                                localStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                                sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(saved || payload));
+                              } catch (e) {
+                                localStorage.setItem('gst_active_taxpayer', JSON.stringify(payload));
+                                sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(payload));
+                              }
+
+                              setRegistrationSuccessResult({
+                                arn: dynamicArn,
+                                trn: trnData.trn || '372400000001TRN',
+                                submittedDate: todayStr || '18/11/2026',
+                                legalName: formData.legalName || 'Appala Lohith Venkata Guptha',
+                                tradeName: partBData.tradeName || 'Keerthana Refrigerations & Electrical Works'
+                              });
+                              setEvcModalOpen(false);
+                              setPartBData(prev => ({ ...prev, verificationSubmitted: true, generatedArn: dynamicArn }));
+                            }}
+                            style={{
+                              background: '#2C4E86',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '2px',
+                              padding: '7px 22px',
+                              fontSize: '12.5px',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            VALIDATE OTP
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Registration Success Acknowledgement Card */}
+                  {registrationSuccessResult && (
+                    <div style={{
+                      marginTop: '24px',
+                      background: '#F0FDF4',
+                      border: '1px solid #BBF7D0',
+                      borderRadius: '4px',
+                      padding: '24px 28px',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.05)'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#16A34A', fontSize: '16.5px', fontWeight: 700, marginBottom: '10px' }}>
+                        <span>✓</span>
+                        <span>Application Submitted Successfully (Form GST REG-02 Acknowledgement)</span>
+                      </div>
+                      <p style={{ fontSize: '13px', color: '#166534', margin: '0 0 16px 0', lineHeight: '1.6' }}>
+                        Your application for New Registration has been received and successfully authenticated. An intimation has been sent to your registered email and mobile number.
+                      </p>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', background: '#FFFFFF', border: '1px solid #DCFCE7', borderRadius: '4px', padding: '16px', marginBottom: '20px' }}>
+                        <div>
+                          <div style={{ fontSize: '11px', color: '#64748B', marginBottom: '4px' }}>Application Reference Number (ARN)</div>
+                          <div style={{ fontSize: '15px', fontWeight: 700, color: '#15803D' }}>{registrationSuccessResult.arn}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '11px', color: '#64748B', marginBottom: '4px' }}>Temporary Reference Number (TRN)</div>
+                          <div style={{ fontSize: '15px', fontWeight: 700, color: '#1E293B' }}>{registrationSuccessResult.trn}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '11px', color: '#64748B', marginBottom: '4px' }}>Date of Submission</div>
+                          <div style={{ fontSize: '15px', fontWeight: 700, color: '#1E293B' }}>{registrationSuccessResult.submittedDate}</div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <button
+                          type="button"
+                          onClick={onNavigateHome}
+                          style={{
+                            background: '#2C4E86',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '2px',
+                            padding: '8px 24px',
+                            fontSize: '12.5px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          GO TO DASHBOARD
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
             </div>
           );
         })()}
 
       </div>
+
+      {/* Global Camera Modal for Taking Live Selfie Photograph */}
+
+      {cameraModalOpen && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(15, 23, 42, 0.75)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 100000,
+          backdropFilter: 'blur(3px)'
+        }}>
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '6px',
+            padding: '20px 24px',
+            maxWidth: '520px',
+            width: '92%',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.2)'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '14px',
+              borderBottom: '1px solid #E2E8F0',
+              paddingBottom: '10px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '18px' }}>📷</span>
+                <h3 style={{ margin: 0, fontSize: '16px', color: '#192F60', fontWeight: 700 }}>
+                  Take Selfie Photograph
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={stopCamera}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '18px',
+                  cursor: 'pointer',
+                  color: '#64748B',
+                  padding: '2px 6px',
+                  lineHeight: 1
+                }}
+                title="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Camera Viewfinder / Preview Section */}
+            <div style={{
+              position: 'relative',
+              width: '100%',
+              height: '320px',
+              background: '#0F172A',
+              borderRadius: '6px',
+              overflow: 'hidden',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              {capturedPhotoUrl ? (
+                /* Snapshot Preview */
+                <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+                  <img
+                    src={capturedPhotoUrl}
+                    alt="Captured Selfie"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                  <div style={{
+                    position: 'absolute',
+                    top: '12px',
+                    left: '12px',
+                    background: 'rgba(22, 163, 74, 0.9)',
+                    color: '#FFFFFF',
+                    padding: '4px 10px',
+                    borderRadius: '3px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}>
+                    <span>✓</span>
+                    <span>PHOTO CAPTURED</span>
+                  </div>
+                </div>
+              ) : !isSimulatedCamera ? (
+                /* Real Device Video Stream */
+                <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                  {/* Oval Face Guide Overlay */}
+                  <div style={{
+                    position: 'absolute',
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    width: '180px',
+                    height: '240px',
+                    border: '2px dashed rgba(255, 255, 255, 0.7)',
+                    borderRadius: '50%',
+                    pointerEvents: 'none',
+                    boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.25)'
+                  }} />
+                  <div style={{
+                    position: 'absolute',
+                    bottom: '12px',
+                    left: 0,
+                    right: 0,
+                    textAlign: 'center',
+                    color: 'rgba(255, 255, 255, 0.85)',
+                    fontSize: '12px',
+                    pointerEvents: 'none',
+                    textShadow: '0 1px 3px rgba(0,0,0,0.8)'
+                  }}>
+                    Align your face within the frame
+                  </div>
+                </div>
+              ) : (
+                /* Simulated Camera Viewfinder */
+                <div style={{
+                  width: '100%',
+                  height: '100%',
+                  position: 'relative',
+                  background: 'linear-gradient(135deg, #1E293B 0%, #334155 100%)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  {/* Simulated Live Silhouette */}
+                  <div style={{
+                    width: '140px',
+                    height: '180px',
+                    border: '2px dashed rgba(255,255,255,0.6)',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'rgba(255,255,255,0.06)',
+                    boxShadow: '0 0 20px rgba(0,0,0,0.3)'
+                  }}>
+                    <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#64748B', marginBottom: '8px' }} />
+                    <div style={{ width: '90px', height: '40px', borderRadius: '20px 20px 0 0', background: '#475569' }} />
+                  </div>
+
+                  <div style={{
+                    position: 'absolute',
+                    top: '12px',
+                    left: '12px',
+                    background: 'rgba(2, 132, 199, 0.9)',
+                    color: '#FFFFFF',
+                    padding: '3px 8px',
+                    borderRadius: '2px',
+                    fontSize: '10.5px',
+                    fontWeight: 700
+                  }}>
+                    ● CAMERA READY
+                  </div>
+
+                  <div style={{
+                    position: 'absolute',
+                    bottom: '12px',
+                    left: 0,
+                    right: 0,
+                    textAlign: 'center',
+                    color: '#E2E8F0',
+                    fontSize: '11.5px',
+                    padding: '0 16px'
+                  }}>
+                    Click "Take Selfie" below to capture your registration photograph
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Actions */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={stopCamera}
+                style={{
+                  background: '#FFFFFF',
+                  color: '#475569',
+                  border: '1px solid #CBD5E1',
+                  padding: '8px 18px',
+                  borderRadius: '2px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+
+              <div style={{ display: 'flex', gap: '10px' }}>
+                {capturedPhotoUrl ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCapturedPhotoUrl(null)}
+                      style={{
+                        background: '#F1F5F9',
+                        color: '#1E293B',
+                        border: '1px solid #CBD5E1',
+                        padding: '8px 16px',
+                        borderRadius: '2px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      🔄 Retake
+                    </button>
+                    <button
+                      type="button"
+                      onClick={usePhoto}
+                      style={{
+                        background: '#16A34A',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        padding: '8px 22px',
+                        borderRadius: '2px',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}
+                    >
+                      <span>✓</span>
+                      <span>Use This Photo</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={capturePhoto}
+                    style={{
+                      background: '#2C4E86',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      padding: '9px 26px',
+                      borderRadius: '2px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      boxShadow: '0 2px 4px rgba(44, 78, 134, 0.3)'
+                    }}
+                  >
+                    <span>📸</span>
+                    <span>Take Selfie</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

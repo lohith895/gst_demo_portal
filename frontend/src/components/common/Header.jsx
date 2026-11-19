@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getSessionLoginTimestamp } from '../../utils/dateTimeUtils';
 import { 
   Building2, 
   LogOut, 
@@ -196,7 +197,7 @@ export default function Header({
                         Last Logged In at
                       </div>
                       <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#000000', marginBottom: '16px', letterSpacing: '0.2px' }}>
-                        {currentTaxpayer.lastLogin ? (currentTaxpayer.lastLogin.includes('IST') ? currentTaxpayer.lastLogin : `${currentTaxpayer.lastLogin} IST`) : '07/10/2026 17:19 IST'}
+                        {getSessionLoginTimestamp(currentTaxpayer?.lastLogin, true)}
                       </div>
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>

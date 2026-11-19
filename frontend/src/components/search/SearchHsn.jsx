@@ -1,23 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Tag, Package, HelpCircle } from 'lucide-react';
+import { Search, Tag, Package, HelpCircle, Layers } from 'lucide-react';
 import { api } from '../../services/api';
 
 export default function SearchHsn() {
   const [query, setQuery] = useState('');
+  const [selectedType, setSelectedType] = useState('ALL');
   const [hsnList, setHsnList] = useState([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    loadHsn('');
-  }, []);
+    loadHsn(query.trim(), selectedType);
+  }, [selectedType]);
 
-  const loadHsn = async (q) => {
+  const loadHsn = async (q, type = selectedType) => {
     setLoading(true);
     try {
-      const data = await api.searchHsn(q);
-      setHsnList(data);
+      const typeParam = type === 'ALL' ? '' : type;
+      const data = await api.searchHsn(q, typeParam);
+      setHsnList(Array.isArray(data) ? data : []);
     } catch (e) {
       console.error(e);
+      setHsnList([]);
     } finally {
       setLoading(false);
     }
@@ -25,7 +28,7 @@ export default function SearchHsn() {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    loadHsn(query.trim());
+    loadHsn(query.trim(), selectedType);
   };
 
   return (
@@ -35,8 +38,36 @@ export default function SearchHsn() {
           <Tag size={24} /> Search HSN / SAC Code
         </h2>
         <p style={{ color: '#64748B', fontSize: '0.9rem', margin: '4px 0 0 0' }}>
-          Directory of Harmonized System of Nomenclature (HSN) for Goods and Services Accounting Code (SAC).
+          Official Master Directory of 22,600+ Harmonized System of Nomenclature (HSN) for Goods and Services Accounting Code (SAC).
         </p>
+      </div>
+
+      {/* Filter Tabs: ALL / GOODS / SERVICES */}
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+        {[
+          { key: 'ALL', label: 'All Codes' },
+          { key: 'GOODS', label: 'Goods (HSN - 21,900+)' },
+          { key: 'SERVICES', label: 'Services (SAC - 680+)' }
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setSelectedType(tab.key)}
+            style={{
+              padding: '7px 16px',
+              fontSize: '13px',
+              fontWeight: 600,
+              borderRadius: '4px',
+              border: selectedType === tab.key ? '1px solid #1E3A8A' : '1px solid #CBD5E1',
+              background: selectedType === tab.key ? '#1E3A8A' : '#FFFFFF',
+              color: selectedType === tab.key ? '#FFFFFF' : '#475569',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       <div className="card" style={{ maxWidth: '750px', marginBottom: '25px', padding: '20px' }}>
@@ -44,13 +75,12 @@ export default function SearchHsn() {
           <div style={{ flex: 1 }}>
             <input 
               type="text"
-              placeholder="Search by 4-digit code (e.g. 8471, 998313) or description keyword (computer, consulting)..."
+              placeholder="Search by code (e.g. 8471, 0801, 9983) or description keyword (e.g. machine, software, cashew)..."
               value={query}
               onChange={(e) => {
-                setQuery(e.target.value);
-                if (e.target.value.length >= 2 || e.target.value === '') {
-                  loadHsn(e.target.value);
-                }
+                const val = e.target.value;
+                setQuery(val);
+                loadHsn(val.trim(), selectedType);
               }}
               className="form-input"
             />
@@ -78,7 +108,7 @@ export default function SearchHsn() {
             <tbody>
               {hsnList.length > 0 ? (
                 hsnList.map((item) => (
-                  <tr key={item.code}>
+                  <tr key={item.id || item.code}>
                     <td style={{ fontFamily: 'monospace', fontWeight: 700, color: '#18436B', fontSize: '0.95rem' }}>
                       {item.code}
                     </td>
@@ -90,14 +120,14 @@ export default function SearchHsn() {
                     <td style={{ maxWidth: '380px' }}>{item.description}</td>
                     <td>Ch. {item.chapter || item.code.substring(0, 2)}</td>
                     <td><strong style={{ color: '#059669', fontSize: '1rem' }}>{item.ratePercent}%</strong></td>
-                    <td style={{ color: '#64748B' }}>{item.ratePercent / 2}% + {item.ratePercent / 2}%</td>
+                    <td style={{ color: '#64748B' }}>{(item.ratePercent || 18) / 2}% + {(item.ratePercent || 18) / 2}%</td>
                     <td><strong style={{ color: '#18436B' }}>{item.ratePercent}%</strong></td>
                   </tr>
                 ))
               ) : (
                 <tr>
                   <td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: '#64748B' }}>
-                    {loading ? 'Searching HSN directory...' : 'No HSN/SAC codes found matching criteria.'}
+                    {loading ? 'Searching live HSN database...' : 'No HSN/SAC codes found matching criteria.'}
                   </td>
                 </tr>
               )}

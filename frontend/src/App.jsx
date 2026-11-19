@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { getSessionLoginTimestamp } from './utils/dateTimeUtils';
 import Header from './components/common/Header';
 import Footer from './components/common/Footer';
 import LoginModal from './components/common/LoginModal';
 import LoginPage from './components/common/LoginPage';
+import SessionTimeoutModal from './components/common/SessionTimeoutModal';
 import LandingPage from './components/home/LandingPage';
 import WelcomeDashboard from './components/dashboard/WelcomeDashboard';
 import Dashboard from './components/dashboard/Dashboard';
@@ -38,9 +41,32 @@ const StepwayBankCallback = React.lazy(() => import('./components/demo-bank/Step
 import DottedSpinner from './components/common/DottedSpinner';
 import { api } from './services/api';
 
+// Check if current page load was triggered by a browser refresh/reload
+const isBrowserReloaded = () => {
+  try {
+    const navEntries = performance.getEntriesByType('navigation');
+    if (navEntries && navEntries.length > 0) {
+      return navEntries[0].type === 'reload';
+    }
+    return window.performance?.navigation?.type === 1;
+  } catch {
+    return false;
+  }
+};
+
 export default function App() {
   const [taxpayers, setTaxpayers] = useState([]);
+  
+  // If the browser was refreshed, automatically log out by clearing session storage
   const [currentTaxpayer, setCurrentTaxpayer] = useState(() => {
+    if (isBrowserReloaded()) {
+      try {
+        sessionStorage.removeItem('gst_active_taxpayer');
+        sessionStorage.removeItem('gst_last_login_time');
+        sessionStorage.removeItem('gst_last_activity_time');
+      } catch {}
+      return null;
+    }
     try {
       const saved = sessionStorage.getItem('gst_active_taxpayer');
       return saved ? JSON.parse(saved) : null;
@@ -48,7 +74,11 @@ export default function App() {
       return null;
     }
   });
+
   const getInitialTab = () => {
+    if (isBrowserReloaded()) {
+      return 'home';
+    }
     const rawHash = window.location.hash.replace(/^#\/?/, '');
     const cleanTab = rawHash.split('?')[0].replace(/\/$/, '');
     if (cleanTab === 'demo-bank/callback' || cleanTab === 'demo-bank-callback') {
@@ -65,6 +95,15 @@ export default function App() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [accessibility, setAccessibility] = useState({ highContrast: false, fontSize: 'normal' });
   const [isPageLoading, setIsPageLoading] = useState(false);
+
+  // Inactivity timeout: 5 minutes (300,000ms) warning, 7 minutes 30 seconds (450,000ms) auto-logout
+  const INACTIVITY_WARNING_MS = 5 * 60 * 1000; // 300,000 ms (5 minutes)
+  const TOTAL_TIMEOUT_MS = 7.5 * 60 * 1000;    // 450,000 ms (7 minutes 30 seconds)
+
+  const [lastActivityTime, setLastActivityTime] = useState(() => Date.now());
+  const [showTimeoutWarning, setShowTimeoutWarning] = useState(false);
+  const [remainingTimeoutSeconds, setRemainingTimeoutSeconds] = useState(150); // 2m 30s
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState('');
 
   useEffect(() => {
     loadTaxpayers();
@@ -103,7 +142,7 @@ export default function App() {
     mobile: '9848011223',
     annualAggregateTurnover: 42500000.0,
     natureOfBusiness: 'Software Development & IT Consultancy Services',
-    lastLogin: '09/10/2026 14:01',
+    lastLogin: getSessionLoginTimestamp(null, true),
     loginIp: '49.205.100.8'
   };
 
@@ -119,9 +158,14 @@ export default function App() {
       // If no session taxpayer is currently selected, restore from sessionStorage if available
       setCurrentTaxpayer(prev => {
         if (prev) return prev;
+        if (isBrowserReloaded()) return null;
         try {
           const saved = sessionStorage.getItem('gst_active_taxpayer');
-          if (saved) return JSON.parse(saved);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            parsed.lastLogin = getSessionLoginTimestamp(parsed.lastLogin, true);
+            return parsed;
+          }
         } catch {}
         return null;
       });
@@ -151,21 +195,91 @@ export default function App() {
     if (tp) {
       const sessionTp = {
         ...tp,
-        lastLogin: tp.lastLogin || '09/10/2026 14:01',
+        lastLogin: getSessionLoginTimestamp(tp.lastLogin, true),
         loginIp: tp.loginIp || '49.205.100.8'
       };
       try {
         sessionStorage.setItem('gst_active_taxpayer', JSON.stringify(sessionTp));
+        sessionStorage.setItem('gst_last_login_time', sessionTp.lastLogin);
       } catch {}
       setCurrentTaxpayer(sessionTp);
+      setLastActivityTime(Date.now());
+      setShowTimeoutWarning(false);
+      setRemainingTimeoutSeconds(150);
+      setSessionExpiredNotice('');
       setActiveTab('welcome');
     } else {
       try {
         sessionStorage.removeItem('gst_active_taxpayer');
+        sessionStorage.removeItem('gst_last_login_time');
+        sessionStorage.removeItem('gst_last_activity_time');
       } catch {}
       setCurrentTaxpayer(null);
+      setShowTimeoutWarning(false);
       setActiveTab('home');
     }
+  };
+
+  // Inactivity tracking: 5 mins warning -> 2m 30s countdown -> 7m 30s auto-logout
+  useEffect(() => {
+    if (!currentTaxpayer) {
+      setShowTimeoutWarning(false);
+      return;
+    }
+
+    const updateActivity = () => {
+      // If the warning dialog is currently active, user must explicitly click CONTINUE
+      if (!showTimeoutWarning) {
+        setLastActivityTime(Date.now());
+      }
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+    let lastThrottled = 0;
+    const throttledHandler = () => {
+      const now = Date.now();
+      if (now - lastThrottled > 1000) {
+        lastThrottled = now;
+        updateActivity();
+      }
+    };
+
+    events.forEach(evt => window.addEventListener(evt, throttledHandler, { passive: true }));
+
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const elapsed = now - lastActivityTime;
+
+      if (elapsed >= TOTAL_TIMEOUT_MS) {
+        // Automatically log out after inactivity
+        setShowTimeoutWarning(false);
+        handleSelectTaxpayer(null);
+        setSessionExpiredNotice('Your session has expired due to inactivity. Please log in again.');
+      } else if (elapsed >= INACTIVITY_WARNING_MS) {
+        // Show warning modal with countdown from 2m 30s (150s)
+        const secondsRemaining = Math.max(0, Math.ceil((TOTAL_TIMEOUT_MS - elapsed) / 1000));
+        setShowTimeoutWarning(true);
+        setRemainingTimeoutSeconds(secondsRemaining);
+      } else {
+        setShowTimeoutWarning(false);
+      }
+    }, 1000);
+
+    return () => {
+      events.forEach(evt => window.removeEventListener(evt, throttledHandler));
+      clearInterval(timer);
+    };
+  }, [currentTaxpayer, lastActivityTime, showTimeoutWarning]);
+
+  const handleContinueSession = () => {
+    setLastActivityTime(Date.now());
+    setShowTimeoutWarning(false);
+    setRemainingTimeoutSeconds(150);
+  };
+
+  const handleLogoutFromModal = () => {
+    setShowTimeoutWarning(false);
+    handleSelectTaxpayer(null);
   };
 
   const handleRegistrationComplete = (newTp) => {
@@ -494,6 +608,56 @@ export default function App() {
         }}
         taxpayers={taxpayers}
       />
+
+      {/* Session Inactivity Timeout Warning Modal (5 mins -> 2m 30s countdown -> 7m 30s complete logout) */}
+      <SessionTimeoutModal 
+        isOpen={showTimeoutWarning}
+        remainingSeconds={remainingTimeoutSeconds}
+        onContinue={handleContinueSession}
+        onLogout={handleLogoutFromModal}
+      />
+
+      {/* Floating Alert Toast when Auto-Logged Out */}
+      {sessionExpiredNotice && (
+        <div style={{
+          position: 'fixed',
+          top: '20px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 99999999,
+          background: '#FEF2F2',
+          border: '1.5px solid #EF4444',
+          borderRadius: '5px',
+          boxShadow: '0 10px 25px rgba(0, 0, 0, 0.2)',
+          padding: '12px 20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          maxWidth: '580px',
+          fontFamily: 'Helvetica, Arial, sans-serif'
+        }}>
+          <AlertTriangle size={22} color="#DC2626" />
+          <div style={{ fontSize: '13px', color: '#991B1B', fontWeight: 600, lineHeight: '1.4' }}>
+            {sessionExpiredNotice}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSessionExpiredNotice('')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#991B1B',
+              fontSize: '18px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              padding: '0 4px',
+              lineHeight: 1
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
     </div>
   );

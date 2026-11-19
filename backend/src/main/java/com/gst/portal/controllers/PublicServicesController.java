@@ -74,14 +74,40 @@ public class PublicServicesController {
     }
 
     @GetMapping("/hsn")
-    public List<HsnCode> searchHsn(@RequestParam(required = false, defaultValue = "") String q) {
-        if (q.isBlank()) {
-            return hsnCodeRepository.findAll();
+    public List<HsnCode> searchHsn(
+            @RequestParam(required = false, defaultValue = "") String q,
+            @RequestParam(required = false) String type
+    ) {
+        String cleanQ = q == null ? "" : q.trim();
+        String cleanType = (type == null || type.isBlank() || "ALL".equalsIgnoreCase(type)) ? null : type.trim().toUpperCase();
+
+        if (cleanQ.isEmpty()) {
+            if (cleanType != null) {
+                return hsnCodeRepository.findTop50ByType(cleanType);
+            }
+            return hsnCodeRepository.findAll(org.springframework.data.domain.PageRequest.of(0, 50)).getContent();
         }
-        if (q.matches("^\\d+.*")) {
-            return hsnCodeRepository.findByCodeStartingWith(q);
+
+        if (cleanQ.matches("^\\d+.*")) {
+            List<HsnCode> list;
+            if (cleanType != null) {
+                list = hsnCodeRepository.findTop50ByCodeStartingWithAndType(cleanQ, cleanType);
+                if (list.isEmpty()) {
+                    list = hsnCodeRepository.findTop50ByDescriptionContainingIgnoreCaseAndType(cleanQ, cleanType);
+                }
+            } else {
+                list = hsnCodeRepository.findTop50ByCodeStartingWith(cleanQ);
+                if (list.isEmpty()) {
+                    list = hsnCodeRepository.findTop50ByDescriptionContainingIgnoreCase(cleanQ);
+                }
+            }
+            return list;
+        } else {
+            if (cleanType != null) {
+                return hsnCodeRepository.findTop50ByDescriptionContainingIgnoreCaseAndType(cleanQ, cleanType);
+            }
+            return hsnCodeRepository.findTop50ByDescriptionContainingIgnoreCase(cleanQ);
         }
-        return hsnCodeRepository.findByDescriptionContainingIgnoreCase(q);
     }
 
     @GetMapping("/rfn/verify/{rfn}")

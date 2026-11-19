@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { getSessionLoginTimestamp } from '../../utils/dateTimeUtils';
+import { getReturnsCalendarGrid } from '../../utils/returnsCalendarUtils';
 import { 
   Info, 
   ChevronRight, 
@@ -27,19 +29,36 @@ export default function WelcomeDashboard({
   const [loginTime, setLoginTime] = useState('');
   const [loginIp, setLoginIp] = useState('');
 
+  // Dynamic real-time Returns Calendar data
+  const [returnsCalendarData, setReturnsCalendarData] = useState(() => getReturnsCalendarGrid(currentTaxpayer));
+
   useEffect(() => {
     // Generate dynamic formatted timestamp: DD/MM/YYYY HH:mm
-    if (currentTaxpayer?.lastLogin) {
-      setLoginTime(currentTaxpayer.lastLogin);
-    } else {
-      setLoginTime('09/10/2026 14:01');
-    }
+    const dynamicTime = getSessionLoginTimestamp(currentTaxpayer?.lastLogin, false);
+    setLoginTime(dynamicTime);
 
     if (currentTaxpayer?.loginIp) {
       setLoginIp(currentTaxpayer.loginIp);
     } else {
       setLoginIp('49.205.100.8');
     }
+
+    // Refresh Returns Calendar
+    setReturnsCalendarData(getReturnsCalendarGrid(currentTaxpayer));
+
+    const handleFilingChange = () => {
+      setReturnsCalendarData(getReturnsCalendarGrid(currentTaxpayer));
+    };
+
+    window.addEventListener('gst_filing_status_changed', handleFilingChange);
+    window.addEventListener('gst_gstr3b_status_changed', handleFilingChange);
+    window.addEventListener('gst_3b_payment_completed', handleFilingChange);
+
+    return () => {
+      window.removeEventListener('gst_filing_status_changed', handleFilingChange);
+      window.removeEventListener('gst_gstr3b_status_changed', handleFilingChange);
+      window.removeEventListener('gst_3b_payment_completed', handleFilingChange);
+    };
   }, [currentTaxpayer]);
 
   if (!currentTaxpayer) {
@@ -196,17 +215,11 @@ export default function WelcomeDashboard({
                   GSTR-1 / IFF
                 </div>
 
-                {/* Row 1 Cells: GSTR-1 Months matching exact screenshot */}
-                {[
-                  { line1: 'May - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { line1: 'Jun - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { line1: 'Jul - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { line1: 'Aug - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF' },
-                  { line1: 'Filed on :', line2: '01/10/2026', bg: '#C5E1D4', text: '#1E3A2B', fontSmall: true }
-                ].map((item, idx) => (
+                {/* Row 1 Cells: GSTR-1 Months dynamically rendered in real time */}
+                {returnsCalendarData.gstr1Cells.map((item, idx) => (
                   <div
                     key={idx}
-                    onClick={() => onNavigate && onNavigate('returns', { subTab: 'filed' })}
+                    onClick={() => onNavigate && onNavigate('returns', { subTab: item.action })}
                     style={{
                       backgroundColor: item.bg,
                       color: item.text,
@@ -222,7 +235,7 @@ export default function WelcomeDashboard({
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.filter = 'brightness(1.05)'}
                     onMouseLeave={(e) => e.currentTarget.style.filter = 'brightness(1)'}
-                    title={`View Filed Return`}
+                    title={`${item.line1} ${item.line2}`}
                   >
                     <span style={{ fontWeight: 700, fontSize: item.fontSmall ? '11px' : '12px', lineHeight: 1.25 }}>{item.line1}</span>
                     <span style={{ fontSize: item.fontSmall ? '11px' : '11px', marginTop: '2px', fontWeight: item.fontSmall ? 700 : 500 }}>{item.line2}</span>
@@ -249,14 +262,8 @@ export default function WelcomeDashboard({
                   GSTR-3B
                 </div>
 
-                {/* Row 2 Cells: GSTR-3B Months matching exact screenshot */}
-                {[
-                  { line1: 'May - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
-                  { line1: 'Jun - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
-                  { line1: 'Jul - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
-                  { line1: 'Aug - 2026', line2: 'Filed', bg: '#2BB673', text: '#FFFFFF', action: 'filed' },
-                  { line1: 'Sep - 2026', line2: 'To be Filed', bg: '#F39200', text: '#FFFFFF', action: 'gstr3b' }
-                ].map((item, idx) => (
+                {/* Row 2 Cells: GSTR-3B Months dynamically rendered in real time */}
+                {returnsCalendarData.gstr3bCells.map((item, idx) => (
                   <div
                     key={idx}
                     onClick={() => onNavigate && onNavigate('returns', { subTab: item.action })}
@@ -276,8 +283,8 @@ export default function WelcomeDashboard({
                     onMouseLeave={(e) => e.currentTarget.style.filter = 'brightness(1)'}
                     title={`${item.line1} - ${item.line2}`}
                   >
-                    <span style={{ fontWeight: 700, fontSize: '12px', lineHeight: 1.25 }}>{item.line1}</span>
-                    <span style={{ fontSize: '11px', marginTop: '2px', fontWeight: 500 }}>{item.line2}</span>
+                    <span style={{ fontWeight: 700, fontSize: item.fontSmall ? '11px' : '12px', lineHeight: 1.25 }}>{item.line1}</span>
+                    <span style={{ fontSize: item.fontSmall ? '11px' : '11px', marginTop: '2px', fontWeight: item.fontSmall ? 700 : 500 }}>{item.line2}</span>
                   </div>
                 ))}
               </div>

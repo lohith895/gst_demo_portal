@@ -26,6 +26,18 @@ export const api = {
     return res.json();
   },
 
+  getTaxpayerByTrn: async (trn) => {
+    const res = await fetch(`${API_BASE}/taxpayers/trn/${encodeURIComponent(trn)}`);
+    if (!res.ok) return null;
+    return res.json();
+  },
+
+  getTaxpayerByArn: async (arn) => {
+    const res = await fetch(`${API_BASE}/taxpayers/arn/${encodeURIComponent(arn)}`);
+    if (!res.ok) return null;
+    return res.json();
+  },
+
   registerTaxpayer: async (data) => {
     const res = await fetch(`${API_BASE}/taxpayers`, {
       method: 'POST',
@@ -312,8 +324,10 @@ export const api = {
     return res.ok;
   },
 
-  searchHsn: async (q = '') => {
-    const res = await fetch(`${API_BASE}/services/hsn?q=${encodeURIComponent(q)}`);
+  searchHsn: async (q = '', type = '') => {
+    let url = `${API_BASE}/services/hsn?q=${encodeURIComponent(q)}`;
+    if (type) url += `&type=${encodeURIComponent(type)}`;
+    const res = await fetch(url);
     return res.json();
   },
 
@@ -611,8 +625,10 @@ export const api = {
   },
 
   // Services
-  searchHsn: async (q = '') => {
-    const res = await fetch(`${API_BASE}/services/hsn?q=${encodeURIComponent(q)}`);
+  searchHsn: async (q = '', type = '') => {
+    let url = `${API_BASE}/services/hsn?q=${encodeURIComponent(q)}`;
+    if (type) url += `&type=${encodeURIComponent(type)}`;
+    const res = await fetch(url);
     return res.json();
   },
 

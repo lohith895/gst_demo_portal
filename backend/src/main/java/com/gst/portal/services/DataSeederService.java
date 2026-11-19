@@ -33,11 +33,13 @@ public class DataSeederService implements CommandLineRunner {
         @Override
         public void run(String... args) {
                 seedStateDistricts();
+                if (hsnCodeRepository.count() == 0) {
+                        seedHsnCodes();
+                }
                 if (taxpayerRepository.count() == 0) {
                         log.info("Seeding initial GST Portal demo data into MongoDB...");
                         seedTaxpayers();
                         seedLedgers();
-                        seedHsnCodes();
                         seedInvoices();
                         seedNotices();
                         seedFilings();
@@ -805,6 +807,22 @@ public class DataSeederService implements CommandLineRunner {
         }
 
         private void seedHsnCodes() {
+                try {
+                        org.springframework.core.io.Resource resource = new org.springframework.core.io.ClassPathResource("data/hsn_sac_master.json");
+                        if (resource.exists()) {
+                                log.info("Seeding complete master HSN/SAC dataset from hsn_sac_master.json into MongoDB...");
+                                tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
+                                List<HsnCode> hsnList = mapper.readValue(
+                                                resource.getInputStream(),
+                                                mapper.getTypeFactory().constructCollectionType(List.class, HsnCode.class));
+                                hsnCodeRepository.saveAll(hsnList);
+                                log.info("Successfully seeded {} HSN/SAC codes from JSON master file into MongoDB", hsnList.size());
+                                return;
+                        }
+                } catch (Exception e) {
+                        log.error("Failed to seed HSN/SAC codes from hsn_sac_master.json: {}", e.getMessage(), e);
+                }
+
                 List<HsnCode> hsnList = List.of(
                                 HsnCode.builder().code("8471").description(
                                                 "Automatic data processing machines, computers and optical readers")

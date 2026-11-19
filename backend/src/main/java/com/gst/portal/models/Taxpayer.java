@@ -78,6 +78,95 @@ public class Taxpayer {
     private List<ExistingRegistration> existingRegistrations;
     private List<SignatoryDetail> authorizedSignatoryDetails;
 
+    // Authorized Representative fields
+    private Boolean hasRepresentative;
+    private String repType;
+    private String repName;
+    private String repId;
+
+    // Additional Places of Business fields
+    private Boolean haveAdditionalPlacesOfBusiness;
+    private List<PlaceOfBusiness> additionalPlaces;
+
+    // Goods and Services
+    private List<CommodityItem> goodsList;
+    private List<ServiceItem> servicesList;
+
+    // Bank Accounts
+    private Integer numberOfBankAccounts;
+    private List<BankAccount> bankAccounts;
+
+    // State Specific Information
+    private String natureOfPossessionPrincipal;
+    private String electricityBoardName;
+    private String electricityConsumerNumber;
+    private String stateExciseLicenseNo;
+    private String exciseLicenseHolderName;
+
+    // Aadhaar Authentication
+    private Boolean optAadhaarAuth;
+    private List<AadhaarAuthPerson> aadhaarAuthPersons;
+
+    // Verification
+    private Boolean verificationDeclaration;
+    private String verificationSignatoryName;
+    private String verificationPlace;
+    private String verificationDesignation;
+    private String verificationDate;
+    private String arn;
+    private String submissionMode;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AadhaarAuthPerson {
+        private Integer slNo;
+        private String name;
+        private String citizenResident;
+        private String promoterPartner;
+        private String primarySignatory;
+        private String designation;
+        private String email;
+        private String mobile;
+        private String status;
+        private Boolean selected;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CommodityItem {
+        private String hsnChapter;
+        private String hsnCode;
+        private String description;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ServiceItem {
+        private String sacCode;
+        private String description;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class BankAccount {
+        private String accountNumber;
+        private String accountType; // Current, Savings, Cash Credit, Others
+        private String ifscCode;
+        private String bankName;
+        private String branchAddress;
+        private String bankStatementDoc;
+        private String cancelledChequeDoc;
+        private String passbookDoc;
+    }
+
     @Data
     @Builder
     @NoArgsConstructor
@@ -123,6 +212,13 @@ public class Taxpayer {
         private String officeFax;
         
         private String natureOfPossession;
+        private String possessionSubCategory;
+        private String consentLetterDocName;
+        private String supportingDocName;
+        private String rentLeaseDocName;
+        private String affidavitDocName;
+        private String deathCertDocName;
+        private String coworkingDocName;
         private List<String> uploadedDocuments;
         private Boolean hasAdditionalPlaces;
     }

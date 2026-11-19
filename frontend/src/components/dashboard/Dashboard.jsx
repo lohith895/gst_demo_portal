@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getLast5ReturnPeriods } from '../../utils/returnsCalendarUtils';
 import { 
   Download, 
   ExternalLink, 
@@ -683,21 +684,21 @@ export default function Dashboard({ currentTaxpayer, onNavigate }) {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>May - 2026</td>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>GSTR-1 (Filed)</td>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1', textAlign: 'right', fontWeight: 600 }}>12,40,000.00</td>
-                  </tr>
-                  <tr>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>Jun - 2026</td>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>GSTR-1 (Filed)</td>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1', textAlign: 'right', fontWeight: 600 }}>8,10,781.29</td>
-                  </tr>
-                  <tr>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>Jul - 2026</td>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>GSTR-1 (Filed)</td>
-                    <td style={{ padding: '8px', border: '1px solid #CBD5E1', textAlign: 'right', fontWeight: 600 }}>8,00,000.00</td>
-                  </tr>
+                  {(() => {
+                    const dynamicPeriods = getLast5ReturnPeriods();
+                    const turnoverRows = [
+                      { label: dynamicPeriods[1]?.label || 'Aug - 2026', amount: '12,40,000.00' },
+                      { label: dynamicPeriods[2]?.label || 'Sep - 2026', amount: '8,10,781.29' },
+                      { label: dynamicPeriods[3]?.label || 'Oct - 2026', amount: '8,00,000.00' }
+                    ];
+                    return turnoverRows.map((row, rIdx) => (
+                      <tr key={rIdx}>
+                        <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>{row.label}</td>
+                        <td style={{ padding: '8px', border: '1px solid #CBD5E1' }}>GSTR-1 (Filed)</td>
+                        <td style={{ padding: '8px', border: '1px solid #CBD5E1', textAlign: 'right', fontWeight: 600 }}>{row.amount}</td>
+                      </tr>
+                    ));
+                  })()}
                   <tr style={{ backgroundColor: '#F8FAFC', fontWeight: 700 }}>
                     <td colSpan="2" style={{ padding: '8px', border: '1px solid #CBD5E1' }}>Total Calculated Turnover</td>
                     <td style={{ padding: '8px', border: '1px solid #CBD5E1', textAlign: 'right', color: '#1E3A8A' }}>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Info, Volume2, RotateCw, Key } from 'lucide-react';
 import NumericCaptchaBox, { generateNumericCaptchaCode } from './NumericCaptchaBox';
+import { getRealtimeISTTimestamp } from '../../utils/dateTimeUtils';
 
 export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHome, onNavigateRegister }) {
   const [username, setUsername] = useState('');
@@ -268,10 +269,11 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
         }
       }
 
-      // Dynamic login timestamp and IP
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const dynamicTimestamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      // Dynamic real-time login timestamp in IST and IP
+      const dynamicTimestamp = getRealtimeISTTimestamp(true);
+      try {
+        sessionStorage.setItem('gst_last_login_time', dynamicTimestamp);
+      } catch {}
 
       const sessionTaxpayer = {
         ...matched,
