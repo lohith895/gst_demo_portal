@@ -73,7 +73,7 @@ export default function StepwayBankCallback({ onNavigate }) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(16);
       doc.setTextColor(32, 73, 130);
-      doc.text('GOVERNMENT OF INDIA - GOODS AND SERVICES TAX', 14, 20);
+      doc.text('STEPWAY TRAININGS - GOODS AND SERVICES TAX', 14, 20);
       doc.setFontSize(13);
       doc.text('PAYMENT RECEIPT (FORM GST PMT-06)', 14, 28);
 

@@ -4,6 +4,10 @@ import { ChevronDown, ChevronUp, ExternalLink, X } from 'lucide-react';
 export default function Footer({ onNavigate: _onNavigate }) {
   const [collapsed, setCollapsed] = useState(false);
   const [termsModalOpen, setTermsModalOpen] = useState(false);
+  const lastUpdated = (() => {
+    const d = new Date();
+    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+  })();
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -183,7 +187,7 @@ export default function Footer({ onNavigate: _onNavigate }) {
                   <div style={{ color: '#F8FAFC', fontSize: '12px', lineHeight: '1.5' }}>
                     if found any issues in the website click on the form and fill it here{' '}
                     <a 
-                      href="https://docs.google.com/spreadsheets/d/1dp5fuLYX6pCKxdeRF0SnGJOyb3O5kFUXyX4C3Zfc_qs/edit?gid=0#gid=0"
+                      href="https://forms.gle/WYmBoehZS9mZDJsv6"
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{ color: '#38BDF8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}
@@ -275,7 +279,7 @@ export default function Footer({ onNavigate: _onNavigate }) {
           <div style={{ color: '#E2E8F0', fontSize: '12px' }}>
             if found any issues in the website click on the form and fill it here{' '}
             <a 
-              href="https://docs.google.com/spreadsheets/d/1dp5fuLYX6pCKxdeRF0SnGJOyb3O5kFUXyX4C3Zfc_qs/edit?gid=0#gid=0"
+              href="https://forms.gle/WYmBoehZS9mZDJsv6"
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: '#38BDF8', fontWeight: 700, textDecoration: 'underline' }}
@@ -284,7 +288,7 @@ export default function Footer({ onNavigate: _onNavigate }) {
             </a>
           </div>
           <div>
-            Stepway Trainings &bull; Site Last Updated on 31-10-2026
+            Stepway Trainings &bull; Site Last Updated on {lastUpdated}
           </div>
         </div>
       </div>

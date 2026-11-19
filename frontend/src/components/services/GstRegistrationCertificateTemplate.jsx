@@ -261,10 +261,10 @@ export default function GstRegistrationCertificatePages({ taxpayer, idPrefix = '
             />
           </div>
 
-          {/* Main Titles matching Government of India Certificate */}
+          {/* Main Titles matching Stepway Trainings Certificate */}
           <div style={{ textAlign: 'center', marginBottom: '14px' }}>
             <div style={{ fontSize: '15px', fontWeight: 700, color: '#002D62', lineHeight: 1.25 }}>
-              Government of India
+              Stepway Trainings
             </div>
             <div style={{ fontSize: '14px', fontWeight: 700, color: '#002D62', lineHeight: 1.25, marginTop: '2px' }}>
               Form GST REG-06

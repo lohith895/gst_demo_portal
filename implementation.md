@@ -118,7 +118,7 @@ The Net Banking interface is a standalone, full-screen, bank-branded view tailor
   - **Available Balance**: `₹ 5,42,800.00`
   - **Branch / IFSC**: `SBIN0004021 - Commercial Branch`
 - **Payment Breakdown Card**:
-  - **Biller**: *GST Council - Government of India*
+  - **Biller**: *GST Council - Stepway Trainings*
   - **CPIN**: `2610XXXXXXXXXX`
   - **Challan Amount**: `₹ XX,XXX.00`
   - **Service Charge**: `₹ 0.00 (Zero Surcharge on GST Payments)`

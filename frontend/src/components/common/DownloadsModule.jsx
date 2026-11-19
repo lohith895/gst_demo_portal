@@ -35,7 +35,7 @@ export default function DownloadsModule({ onNavigateHome, onNavigateStatistics }
 
   const handleDownload = (toolName) => {
     const filename = `${toolName.replace(/[^a-zA-Z0-9]/g, '_')}_v3.1.8.zip`;
-    const blob = new Blob(['Simulated GST Offline Tool Package - Government of India'], { type: 'application/zip' });
+    const blob = new Blob(['Simulated GST Offline Tool Package - Stepway Trainings'], { type: 'application/zip' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

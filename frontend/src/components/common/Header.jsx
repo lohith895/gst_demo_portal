@@ -141,7 +141,7 @@ export default function Header({
                 </span>
               </div>
               <p style={{ fontSize: '13px', color: '#E2E8F0', margin: '4px 0 0 0', fontWeight: 400, fontFamily: 'Helvetica, Arial, sans-serif' }}>
-                Government of India, States and Union Territories
+                Stepway Trainings
               </p>
             </div>
           </div>
@@ -2424,7 +2424,7 @@ export default function Header({
                     <button
                       onClick={() => {
                         const filename = `${infoModal.toolName.replace(/[^a-zA-Z0-9]/g, '_')}_v3.1.8.zip`;
-                        const blob = new Blob(['Simulated GST Offline Tool Package - Government of India'], { type: 'application/zip' });
+                        const blob = new Blob(['Simulated GST Offline Tool Package - Stepway Trainings'], { type: 'application/zip' });
                         const url = URL.createObjectURL(blob);
                         const link = document.createElement('a');
                         link.href = url;
