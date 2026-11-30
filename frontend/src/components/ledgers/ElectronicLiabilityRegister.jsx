@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Globe, X, Download, FileText } from 'lucide-react';
+import GstDatePicker from '../common/GstDatePicker';
 
 const FINANCIAL_YEARS = [
   '2026-27',
@@ -37,77 +38,124 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
   // - 'part2_view' (Part-II: Other than return related liabilities)
   const [viewStep, setViewStep] = useState('overview');
 
-  // Form states matching Image 2 & 3
-  const [fromYear, setFromYear] = useState('2024-25');
-  const [fromMonth, setFromMonth] = useState('March');
-  const [toYear, setToYear] = useState('2025-26');
-  const [toMonth, setToMonth] = useState('February');
+  // Date range states for Statement (DD/MM/YYYY)
+  const [fromDate, setFromDate] = useState('01/10/2026');
+  const [toDate, setToDate] = useState('09/10/2026');
+
+  // Form states for financial year and month
+  const [fromYear, setFromYear] = useState('2026-27');
+  const [fromMonth, setFromMonth] = useState('September');
+  const [toYear, setToYear] = useState('2026-27');
+  const [toMonth, setToMonth] = useState('October');
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Drilldown modal state (when clicking blue link e.g. 2,970.00)
+  // Drilldown modal state (when clicking blue link e.g. 24,658.00 / 33,153.00)
   const [drilldownRecord, setDrilldownRecord] = useState(null);
 
   const [toastMessage, setToastMessage] = useState('');
 
-  const displayTradeName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'BHUKYA NAVEEN KUMAR';
-  const displayGstin = currentTaxpayer?.gstin || '36CBLPB4378Q1ZY';
+  const displayTradeName = currentTaxpayer?.legalName || currentTaxpayer?.tradeName || 'GNCS PRIVATE LIMITED';
+  const displayGstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  // Statement records matching Image 3
+  // Statement records matching 4-row statement structure with 18 columns
   const liabilityRecords = [
     {
       srNo: 1,
-      date: '17/04/2025',
-      refNo: 'AA360325493756P',
+      date: '-',
+      time: '-',
+      bankDate: '-',
+      refNo: '-',
+      period: '-',
       ledgerUsed: '-',
-      description: 'Other than reverse charge',
-      txnType: 'Debit',
-      amount: { igst: 2970.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 2970.00 },
-      balance: { igst: 2970.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 2970.00 }
+      description: 'Opening Balance',
+      txnType: '-',
+      igst: '-',
+      cgst: '-',
+      sgst: '-',
+      cess: '-',
+      total: '-',
+      balIgst: '0.00',
+      balCgst: '0.00',
+      balSgst: '0.00',
+      balCess: '0.00',
+      balTotal: '0.00',
+      amount: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 },
+      balance: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 }
     },
     {
       srNo: 2,
-      date: '17/04/2025',
-      refNo: 'AA360325493756P',
+      date: '08/10/2026',
+      time: '16:20:04',
+      bankDate: '08/10/2026',
+      refNo: 'RET3610260084912',
+      period: 'Sep 2026',
       ledgerUsed: '-',
-      description: 'Reverse charge and supplies made u/s 9(5)',
+      description: 'Return liability towards GSTR-3B',
       txnType: 'Debit',
-      amount: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 },
-      balance: { igst: 2970.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 2970.00 }
+      igst: '0.00',
+      cgst: '24,658.00',
+      sgst: '33,153.00',
+      cess: '0.00',
+      total: '57,811.00',
+      balIgst: '0.00',
+      balCgst: '24,658.00',
+      balSgst: '33,153.00',
+      balCess: '0.00',
+      balTotal: '57,811.00',
+      isBlueBalance: true,
+      amount: { igst: 0.00, cgst: 24658.00, sgst: 33153.00, cess: 0.00, total: 57811.00 },
+      balance: { igst: 0.00, cgst: 24658.00, sgst: 33153.00, cess: 0.00, total: 57811.00 }
     },
     {
       srNo: 3,
-      date: '17/04/2025',
-      refNo: 'DI3604250064774',
-      ledgerUsed: 'Credit',
-      description: 'Other than reverse charge',
+      date: '08/10/2026',
+      time: '16:22:18',
+      bankDate: '08/10/2026',
+      refNo: 'DI3610260064774',
+      period: 'Sep 2026',
+      ledgerUsed: 'Cash & Credit',
+      description: 'Discharge of liability via Cash & Credit ledger',
       txnType: 'Credit',
-      amount: { igst: 2970.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 2970.00 },
+      igst: '0.00',
+      cgst: '24,658.00',
+      sgst: '33,153.00',
+      cess: '0.00',
+      total: '57,811.00',
+      balIgst: '0.00',
+      balCgst: '0.00',
+      balSgst: '0.00',
+      balCess: '0.00',
+      balTotal: '0.00',
+      amount: { igst: 0.00, cgst: 24658.00, sgst: 33153.00, cess: 0.00, total: 57811.00 },
       balance: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 }
     },
     {
       srNo: 4,
-      date: '16/05/2025',
-      refNo: 'AA360425397818I',
+      date: '-',
+      time: '-',
+      bankDate: '-',
+      refNo: '-',
+      period: '-',
       ledgerUsed: '-',
-      description: 'Other than reverse charge',
-      txnType: 'Debit',
-      amount: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 },
-      balance: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 }
-    },
-    {
-      srNo: 5,
-      date: '16/05/2025',
-      refNo: 'AA360425397818I',
-      ledgerUsed: '-',
-      description: 'Reverse charge and supplies made u/s 9(5)',
-      txnType: 'Debit',
+      description: 'Closing Balance',
+      txnType: '-',
+      igst: '-',
+      cgst: '-',
+      sgst: '-',
+      cess: '-',
+      total: '-',
+      balIgst: '0.00',
+      balCgst: '0.00',
+      balSgst: '0.00',
+      balCess: '0.00',
+      balTotal: '0.00',
       amount: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 },
       balance: { igst: 0.00, cgst: 0.00, sgst: 0.00, cess: 0.00, total: 0.00 }
     }
@@ -119,11 +167,11 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
     csvContent += `Goods and Services Tax - Electronic Liability Register (Part-I)\n`;
     csvContent += `GSTIN: ${displayGstin}\n`;
     csvContent += `Taxpayer Name: ${displayTradeName}\n`;
-    csvContent += `Period: ${fromMonth.substring(0, 3)}-${fromYear.slice(-2)} to ${toMonth.substring(0, 3)}-${toYear.slice(-2)}\n\n`;
-    csvContent += `Sr. No.,Date,Reference No.,Ledger used for discharging liability,Description,Transaction Type,Amount Integrated tax(₹),Amount Central tax,Amount State Tax,Amount Cess,Amount Total,Balance Integrated tax(₹),Balance Central tax,Balance State Tax,Balance Cess,Balance Total\n`;
+    csvContent += `Period: ${fromDate} to ${toDate}\n\n`;
+    csvContent += `Sr. No.,Date of deposit/Debit,Time of deposit,Reporting date (by bank),Reference No.,Tax Period,Ledger used for discharging liability,Description,Transaction Type,Amount Debited/Credited - Integrated Tax (₹),Amount Debited/Credited - Central Tax (₹),Amount Debited/Credited - State Tax (₹),Amount Debited/Credited - Cess (₹),Amount Debited/Credited - Total (₹),Balance - Integrated Tax (₹),Balance - Central Tax (₹),Balance - State Tax (₹),Balance - Cess (₹),Balance - Total (₹)\n`;
     
     liabilityRecords.forEach(r => {
-      csvContent += `${r.srNo},${r.date},${r.refNo},${r.ledgerUsed},"${r.description}",${r.txnType},${r.amount.igst.toFixed(2)},${r.amount.cgst.toFixed(2)},${r.amount.sgst.toFixed(2)},${r.amount.cess.toFixed(2)},${r.amount.total.toFixed(2)},${r.balance.igst.toFixed(2)},${r.balance.cgst.toFixed(2)},${r.balance.sgst.toFixed(2)},${r.balance.cess.toFixed(2)},${r.balance.total.toFixed(2)}\n`;
+      csvContent += `${r.srNo},"${r.date}","${r.time}","${r.bankDate}","${r.refNo}","${r.period}","${r.ledgerUsed}","${r.description}","${r.txnType}","${r.igst}","${r.cgst}","${r.sgst}","${r.cess}","${r.total}","${r.balIgst}","${r.balCgst}","${r.balSgst}","${r.balCess}","${r.balTotal}"\n`;
     });
 
     const encodedUri = encodeURI(csvContent);
@@ -151,8 +199,8 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
         <title>Electronic Liability Register (Part-I) - ${displayGstin}</title>
         <style>
           body { font-family: Arial, sans-serif; padding: 25px; color: #1E293B; font-size: 11px; }
-          .header { text-align: center; border-bottom: 2px solid #00A3A6; padding-bottom: 12px; margin-bottom: 16px; }
-          .title { font-size: 16px; font-weight: bold; color: #00A3A6; }
+          .header { text-align: center; border-bottom: 2px solid #00A99D; padding-bottom: 12px; margin-bottom: 16px; }
+          .title { font-size: 16px; font-weight: bold; color: #00A99D; }
           .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px; font-size: 12px; }
           table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 10.5px; }
           th, td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: center; }
@@ -168,7 +216,7 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
         <div class="meta-grid">
           <div><strong>GSTIN:</strong> ${displayGstin}</div>
           <div><strong>Legal Name:</strong> ${displayTradeName}</div>
-          <div><strong>Period:</strong> ${fromMonth.substring(0, 3)}-${fromYear.slice(-2)} to ${toMonth.substring(0, 3)}-${toYear.slice(-2)}</div>
+          <div><strong>Period:</strong> ${fromDate} to ${toDate}</div>
           <div><strong>Generated on:</strong> ${new Date().toLocaleDateString('en-GB')}</div>
         </div>
         <table>
@@ -197,16 +245,16 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
                 <td>${r.ledgerUsed}</td>
                 <td style="text-align: left;">${r.description}</td>
                 <td>${r.txnType}</td>
-                <td>${r.amount.igst.toFixed(2)}</td>
-                <td>${r.amount.cgst.toFixed(2)}</td>
-                <td>${r.amount.sgst.toFixed(2)}</td>
-                <td>${r.amount.cess.toFixed(2)}</td>
-                <td>${r.amount.total.toFixed(2)}</td>
-                <td>${r.balance.igst.toFixed(2)}</td>
-                <td>${r.balance.cgst.toFixed(2)}</td>
-                <td>${r.balance.sgst.toFixed(2)}</td>
-                <td>${r.balance.cess.toFixed(2)}</td>
-                <td>${r.balance.total.toFixed(2)}</td>
+                <td>${r.igst}</td>
+                <td>${r.cgst}</td>
+                <td>${r.sgst}</td>
+                <td>${r.cess}</td>
+                <td>${r.total}</td>
+                <td>${r.balIgst}</td>
+                <td>${r.balCgst}</td>
+                <td>${r.balSgst}</td>
+                <td>${r.balCess}</td>
+                <td>${r.balTotal}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -224,6 +272,60 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
     printWindow.document.close();
     showToast('PDF print preview opened');
   };
+
+  const renderTealHeader = (title) => (
+    <div style={{
+      backgroundColor: '#00A99D',
+      color: '#FFFFFF',
+      padding: '10px 24px',
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: '12px'
+    }}>
+      <div style={{ fontSize: '17px', fontWeight: 700 }}>
+        {title}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+        <span style={{ fontSize: '14px', fontWeight: 700, color: '#FFFFFF', letterSpacing: '0.2px' }}>
+          {displayTradeName} {displayGstin}
+        </span>
+
+        <span 
+          onClick={() => showToast('Electronic Liability Register records liabilities towards tax, interest, penalty, fee and other amounts.')}
+          style={{ 
+            color: '#0284C7', 
+            cursor: 'pointer', 
+            textDecoration: 'none', 
+            display: 'inline-flex', 
+            alignItems: 'center', 
+            gap: '4px',
+            fontSize: '13px',
+            fontWeight: 500
+          }}
+          onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
+          onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
+        >
+          <span>Help</span>
+          <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '14px',
+            height: '14px',
+            borderRadius: '50%',
+            backgroundColor: '#0284C7',
+            color: '#FFFFFF',
+            fontSize: '10px',
+            fontWeight: 'bold',
+            lineHeight: 1
+          }}>?</span>
+        </span>
+      </div>
+    </div>
+  );
 
   return (
     <div style={{ backgroundColor: '#F8FAFC', minHeight: '85vh', paddingBottom: '40px' }}>
@@ -363,96 +465,139 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
         {/* ========================================================================= */}
         {viewStep === 'overview' && (
           <div>
-            {/* Breadcrumb matching Image 1 */}
+            {/* Breadcrumb matching Screenshot */}
             <div style={{
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              fontSize: '12.5px',
-              color: '#3B82F6',
-              marginBottom: '10px'
+              marginBottom: '10px',
+              fontSize: '13px'
             }}>
-              <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span 
-                  onClick={() => onNavigate ? onNavigate('dashboard') : null} 
-                  style={{ cursor: 'pointer', color: '#2563EB' }}
+                  onClick={() => onNavigate && onNavigate('dashboard')} 
+                  style={{ color: '#0B5CAB', cursor: 'pointer', textDecoration: 'none' }}
+                  onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
+                  onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
                 >
                   Dashboard
                 </span>
-                <span style={{ color: '#94A3B8', margin: '0 5px' }}>&rsaquo;</span>
-                <span style={{ color: '#1E293B', fontWeight: 600 }}>Electronic Liability Register</span>
+                <span style={{ color: '#64748B' }}>&gt;</span>
+                <span 
+                  onClick={() => onNavigate && onNavigate('services')} 
+                  style={{ color: '#0B5CAB', cursor: 'pointer', textDecoration: 'none' }}
+                  onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
+                  onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
+                >
+                  Services
+                </span>
+                <span style={{ color: '#64748B' }}>&gt;</span>
+                <span 
+                  onClick={() => setViewStep('overview')} 
+                  style={{ color: '#0B5CAB', cursor: 'pointer', textDecoration: 'none' }}
+                  onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
+                  onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
+                >
+                  Ledgers
+                </span>
+                <span style={{ color: '#64748B' }}>&gt;</span>
+                <span style={{ color: '#334155' }}>Electronic Liability Register</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#1E293B' }}>
-                <Globe size={14} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#1E293B', fontSize: '13px' }}>
+                <Globe size={15} color="#475569" />
                 <span>English</span>
               </div>
             </div>
 
-            {/* Cyan Header Banner matching Image 1 */}
-            <div style={{
-              backgroundColor: '#00A3A6',
-              color: '#FFFFFF',
-              padding: '10px 18px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontWeight: 700,
-              fontSize: '14px',
-              letterSpacing: '0.2px'
-            }}>
-              <span style={{ fontSize: '15px' }}>Electronic Liability Register</span>
-              <span>{displayTradeName} {displayGstin}</span>
-            </div>
+            {/* Standard Teal Header Banner */}
+            {renderTealHeader('Electronic Liability Register')}
 
-            {/* White Body Container matching Image 1 */}
+            {/* White Body Container matching Screenshot */}
             <div style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #E2E8F0',
               borderTop: 'none',
-              padding: '28px 32px',
+              padding: '24px 30px 45px 30px',
               minHeight: '440px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
             }}>
               
-              {/* Bullet Links */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '28px' }}>
+              {/* Top Summary Metadata Section matching Screenshot */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(180px, 1.2fr) minmax(180px, 1.2fr) minmax(280px, 2fr)',
+                gap: '20px',
+                paddingBottom: '20px',
+                borderBottom: '1px solid #E2E8F0',
+                marginBottom: '24px'
+              }}>
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
+                    Financial Year
+                  </div>
+                  <div style={{ fontSize: '14px', color: '#1E293B' }}>
+                    2026-2027
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
+                    Month
+                  </div>
+                  <div style={{ fontSize: '14px', color: '#1E293B' }}>
+                    October
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
+                    Liability balance as on date :- 12-10-2026
+                  </div>
+                  <div style={{ fontSize: '14px', color: '#1E293B' }}>
+                    0.00
+                  </div>
+                </div>
+              </div>
+
+              {/* Blue Bullet Navigation Links matching Screenshot */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '28px' }}>
                 
                 {/* Part -1 Return related liabilities */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '14px', color: '#0F172A' }}>•</span>
-                  <span 
-                    onClick={() => setViewStep('part1_select')}
-                    style={{
-                      color: '#1D4ED8',
-                      fontSize: '14px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      textDecoration: 'none'
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.textDecoration = 'underline'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.textDecoration = 'none'; }}
-                  >
-                    Part -1 Return related liabilities
-                  </span>
+                <div 
+                  onClick={() => setViewStep('part1_select')}
+                  style={{
+                    color: '#0284C7',
+                    fontSize: '13.5px',
+                    cursor: 'pointer',
+                    fontWeight: 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.textDecoration = 'underline'}
+                  onMouseLeave={(e) => e.currentTarget.style.textDecoration = 'none'}
+                >
+                  <span style={{ fontSize: '16px', lineHeight: 1 }}>•</span>
+                  <span>Part -1 Return related liabilities</span>
                 </div>
 
                 {/* Part-II: Other than return related liabilities */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '14px', color: '#0F172A' }}>•</span>
-                  <span 
-                    onClick={() => setViewStep('part2_view')}
-                    style={{
-                      color: '#1D4ED8',
-                      fontSize: '14px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      textDecoration: 'none'
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.textDecoration = 'underline'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.textDecoration = 'none'; }}
-                  >
-                    Part-II: Other than return related liabilities
-                  </span>
+                <div 
+                  onClick={() => setViewStep('part2_view')}
+                  style={{
+                    color: '#0284C7',
+                    fontSize: '13.5px',
+                    cursor: 'pointer',
+                    fontWeight: 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.textDecoration = 'underline'}
+                  onMouseLeave={(e) => e.currentTarget.style.textDecoration = 'none'}
+                >
+                  <span style={{ fontSize: '16px', lineHeight: 1 }}>•</span>
+                  <span>Part-II: Other than return related liabilities</span>
                 </div>
 
               </div>
@@ -530,33 +675,20 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
               </div>
             </div>
 
-            {/* Cyan Header Banner matching Image 2 */}
-            <div style={{
-              backgroundColor: '#00A3A6',
-              color: '#FFFFFF',
-              padding: '10px 18px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontWeight: 700,
-              fontSize: '14px',
-              letterSpacing: '0.2px'
-            }}>
-              <span style={{ fontSize: '15px' }}>Electronic Liability Register (Part-I)</span>
-              <span>{displayTradeName} {displayGstin}</span>
-            </div>
+            {/* Standard Teal Header Banner */}
+            {renderTealHeader('Electronic Liability Register (Part-I)')}
 
             {/* White Body Container */}
             <div style={{
               backgroundColor: '#FFFFFF',
               border: '1px solid #E2E8F0',
               borderTop: 'none',
-              padding: '20px 28px',
+              padding: '24px 30px 50px 30px',
               minHeight: '440px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
             }}>
               
-              {/* Notice Bar matching Image 2 */}
+              {/* Notice Bar */}
               <div style={{
                 backgroundColor: '#FEF9C3',
                 border: '1px solid #FEF08A',
@@ -575,176 +707,73 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                marginBottom: '18px'
+                marginBottom: '16px'
               }}>
                 <h3 style={{
-                  fontSize: '15px',
+                  fontSize: '16px',
                   fontWeight: 700,
-                  color: '#1E3A8A',
+                  color: '#18436B',
                   margin: 0
                 }}>
                   Select Period
                 </h3>
-                <div style={{ fontSize: '12px', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div style={{ fontSize: '12.5px', color: '#333333', display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <span style={{ color: '#DC2626', fontSize: '14px' }}>●</span>
-                  <span>Indicates Mandatory Fields</span>
+                  <span>indicates mandatory fields</span>
                 </div>
               </div>
 
-              {/* Form Grid matching Image 2: FROM DATE & TO DATE */}
+              {/* Period Select Row with From Date, To Date with GstDatePicker */}
               <div style={{
                 display: 'flex',
                 alignItems: 'flex-end',
                 gap: '24px',
                 flexWrap: 'wrap',
-                marginBottom: '28px',
-                paddingBottom: '20px',
-                borderBottom: viewStep === 'part1_statement' ? '1px solid #E2E8F0' : 'none'
+                marginBottom: '26px'
               }}>
-                
-                {/* FROM DATE Group */}
                 <div>
-                  <div style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A', marginBottom: '8px', letterSpacing: '0.3px' }}>
-                    FROM DATE
-                  </div>
-                  <div style={{ display: 'flex', gap: '16px' }}>
-                    {/* Financial Year Dropdown */}
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#1E293B', marginBottom: '4px' }}>
-                        Financial Year<span style={{ color: '#DC2626', marginLeft: '2px' }}>●</span>
-                      </label>
-                      <select
-                        value={fromYear}
-                        onChange={(e) => setFromYear(e.target.value)}
-                        style={{
-                          width: '130px',
-                          padding: '7px 10px',
-                          fontSize: '13px',
-                          border: '1px solid #CBD5E1',
-                          borderRadius: '2px',
-                          backgroundColor: '#FFFFFF',
-                          outline: 'none',
-                          color: '#1E293B',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {FINANCIAL_YEARS.map(fy => (
-                          <option key={`from-${fy}`} value={fy}>{fy}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Month Dropdown */}
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#1E293B', marginBottom: '4px' }}>
-                        Month<span style={{ color: '#DC2626', marginLeft: '2px' }}>●</span>
-                      </label>
-                      <select
-                        value={fromMonth}
-                        onChange={(e) => setFromMonth(e.target.value)}
-                        style={{
-                          width: '130px',
-                          padding: '7px 10px',
-                          fontSize: '13px',
-                          border: '1px solid #CBD5E1',
-                          borderRadius: '2px',
-                          backgroundColor: '#FFFFFF',
-                          outline: 'none',
-                          color: '#1E293B',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {MONTHS.map(m => (
-                          <option key={`from-m-${m}`} value={m}>{m}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E293B', marginBottom: '6px' }}>
+                    From: <span style={{ color: '#DC2626' }}>●</span>
+                  </label>
+                  <GstDatePicker
+                    value={fromDate}
+                    onChange={setFromDate}
+                    width="230px"
+                  />
                 </div>
 
-                {/* TO DATE Group */}
                 <div>
-                  <div style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A', marginBottom: '8px', letterSpacing: '0.3px' }}>
-                    TO DATE
-                  </div>
-                  <div style={{ display: 'flex', gap: '16px' }}>
-                    {/* Financial Year Dropdown */}
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#1E293B', marginBottom: '4px' }}>
-                        Financial Year<span style={{ color: '#DC2626', marginLeft: '2px' }}>●</span>
-                      </label>
-                      <select
-                        value={toYear}
-                        onChange={(e) => setToYear(e.target.value)}
-                        style={{
-                          width: '130px',
-                          padding: '7px 10px',
-                          fontSize: '13px',
-                          border: '1px solid #CBD5E1',
-                          borderRadius: '2px',
-                          backgroundColor: '#FFFFFF',
-                          outline: 'none',
-                          color: '#1E293B',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {FINANCIAL_YEARS.map(fy => (
-                          <option key={`to-${fy}`} value={fy}>{fy}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Month Dropdown */}
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#1E293B', marginBottom: '4px' }}>
-                        Month<span style={{ color: '#DC2626', marginLeft: '2px' }}>●</span>
-                      </label>
-                      <select
-                        value={toMonth}
-                        onChange={(e) => setToMonth(e.target.value)}
-                        style={{
-                          width: '130px',
-                          padding: '7px 10px',
-                          fontSize: '13px',
-                          border: '1px solid #CBD5E1',
-                          borderRadius: '2px',
-                          backgroundColor: '#FFFFFF',
-                          outline: 'none',
-                          color: '#1E293B',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {MONTHS.map(m => (
-                          <option key={`to-m-${m}`} value={m}>{m}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1E293B', marginBottom: '6px' }}>
+                    To: <span style={{ color: '#DC2626' }}>●</span>
+                  </label>
+                  <GstDatePicker
+                    value={toDate}
+                    onChange={setToDate}
+                    width="230px"
+                  />
                 </div>
 
-                {/* GO Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setViewStep('part1_statement');
-                    showToast('Retrieved liability register details');
-                  }}
-                  style={{
-                    backgroundColor: '#204982',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    padding: '8px 26px',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    borderRadius: '2px',
-                    cursor: 'pointer',
-                    letterSpacing: '0.4px',
-                    marginBottom: '1px'
-                  }}
-                >
-                  GO
-                </button>
-
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewStep('part1_statement');
+                      showToast('Electronic Liability Register statement updated');
+                    }}
+                    style={{
+                      backgroundColor: '#204982',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '2px',
+                      padding: '8px 26px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    GO
+                  </button>
+                </div>
               </div>
 
               {/* ========================================================================= */}
@@ -755,107 +784,118 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
                   {/* Headline */}
                   <div style={{
                     fontSize: '13px',
-                    color: '#1E293B',
+                    color: '#334155',
                     fontWeight: 500,
                     marginBottom: '16px'
                   }}>
-                    Viewing details of electronic liability register for the tax period - {fromMonth.substring(0, 3)}-{fromYear.slice(-2)} to {toMonth.substring(0, 3)}-{toYear.slice(-2)}
+                    Viewing details of electronic liability register for the tax period - {fromDate} to {toDate}
                   </div>
 
-                  {/* Multi-Header Table matching Image 3 Exactly */}
-                  <div style={{ overflowX: 'auto', border: '1px solid #CBD5E1', marginBottom: '14px' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                  {/* 18-Column Multi-Header Table matching Cash Ledger & Credit Ledger */}
+                  <div 
+                    className="gst-table-scroller" 
+                    style={{ 
+                      overflowX: 'auto', 
+                      border: '1px solid #CBD5E1', 
+                      borderRadius: '3px', 
+                      marginBottom: '24px',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+                    }}
+                  >
+                    <table style={{ 
+                      width: '100%', 
+                      minWidth: '2200px', 
+                      borderCollapse: 'collapse', 
+                      fontSize: '13px',
+                      fontFamily: 'Arial, Roboto, sans-serif'
+                    }}>
                       <thead>
-                        <tr style={{ backgroundColor: '#F8FAFC' }}>
-                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '9px 8px', fontWeight: 700, textAlign: 'center', width: '45px' }}>
-                            Sr. No.
-                          </th>
-                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '9px 10px', fontWeight: 700, textAlign: 'center', width: '85px' }}>
-                            Date
-                          </th>
-                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '9px 10px', fontWeight: 700, textAlign: 'center', width: '130px' }}>
-                            Reference No.
-                          </th>
-                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '9px 10px', fontWeight: 700, textAlign: 'center', width: '110px' }}>
-                            Ledger used for discharging liability
-                          </th>
-                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '9px 10px', fontWeight: 700, textAlign: 'left', minWidth: '150px' }}>
-                            Description
-                          </th>
-                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '9px 8px', fontWeight: 700, textAlign: 'center', width: '95px' }}>
-                            Transaction Type (Debit/Credit)
-                          </th>
-                          <th colSpan={5} style={{ border: '1px solid #CBD5E1', padding: '7px', fontWeight: 700, textAlign: 'center', backgroundColor: '#F1F5F9' }}>
-                            Amount debited / credited (₹)
-                          </th>
-                          <th colSpan={5} style={{ border: '1px solid #CBD5E1', padding: '7px', fontWeight: 700, textAlign: 'center', backgroundColor: '#F1F5F9' }}>
-                            Balance (₹)
-                          </th>
+                        <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #CBD5E1' }}>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '65px', minWidth: '65px', color: '#1E293B' }}>Sr.No</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '150px', minWidth: '150px', color: '#1E293B' }}>Date of deposit/Debit</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '130px', minWidth: '130px', color: '#1E293B' }}>Time of deposit</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '160px', minWidth: '160px', color: '#1E293B' }}>Reporting date (by bank)</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '150px', minWidth: '150px', color: '#1E293B' }}>Reference No.</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>Tax Period</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '140px', minWidth: '140px', color: '#1E293B' }}>Ledger used</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 12px', textAlign: 'left', fontWeight: 700, minWidth: '190px', color: '#1E293B' }}>Description</th>
+                          <th rowSpan={2} style={{ border: '1px solid #CBD5E1', padding: '12px 10px', textAlign: 'center', fontWeight: 700, width: '140px', minWidth: '140px', color: '#1E293B' }}>Transaction Type</th>
+                          <th colSpan={5} style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, color: '#1E293B' }}>Amount debited / credited (₹)</th>
+                          <th colSpan={5} style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, color: '#1E293B' }}>Balance (₹)</th>
                         </tr>
-                        <tr style={{ backgroundColor: '#F8FAFC' }}>
-                          {/* Amount debited / credited */}
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '95px' }}>Integrated tax (₹)</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '75px' }}>Central tax</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '75px' }}>State Tax</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '55px' }}>Cess</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '75px' }}>Total</th>
-
-                          {/* Balance */}
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '95px' }}>Integrated tax (₹)</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '75px' }}>Central tax</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '75px' }}>State Tax</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '55px' }}>Cess</th>
-                          <th style={{ border: '1px solid #CBD5E1', padding: '7px 6px', fontWeight: 700, textAlign: 'center', width: '75px' }}>Total</th>
+                        <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #CBD5E1' }}>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>Integrated Tax</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>Central Tax</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>State Tax</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '100px', minWidth: '100px', color: '#1E293B' }}>Cess</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>Total</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>Integrated Tax</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>Central Tax</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>State Tax</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '100px', minWidth: '100px', color: '#1E293B' }}>Cess</th>
+                          <th style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'center', fontWeight: 700, width: '120px', minWidth: '120px', color: '#1E293B' }}>Total</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {liabilityRecords.map((r, idx) => {
-                          const isDrilldown = r.amount.igst > 0;
-                          return (
-                            <tr key={`row-${r.srNo}`} style={{ backgroundColor: '#FFFFFF', textAlign: 'center' }}>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px' }}>{r.srNo}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px' }}>{r.date}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px' }}>{r.refNo}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px' }}>{r.ledgerUsed}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 10px', textAlign: 'left' }}>{r.description}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px' }}>{r.txnType}</td>
-                              
-                              {/* Amount debited / credited columns */}
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right' }}>
-                                {isDrilldown ? (
-                                  <span 
-                                    onClick={() => setDrilldownRecord(r)}
-                                    style={{ color: '#2563EB', cursor: 'pointer', textDecoration: 'none', fontWeight: 600 }}
-                                    onMouseEnter={(e) => { e.currentTarget.style.textDecoration = 'underline'; }}
-                                    onMouseLeave={(e) => { e.currentTarget.style.textDecoration = 'none'; }}
-                                    title="Click to drilldown component breakdown"
-                                  >
-                                    {r.amount.igst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                  </span>
-                                ) : (
-                                  '0.00'
-                                )}
-                              </td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right' }}>{r.amount.cgst.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right' }}>{r.amount.sgst.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right' }}>{r.amount.cess.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right', fontWeight: 500 }}>
-                                {r.amount.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                              </td>
-
-                              {/* Balance columns */}
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right', color: r.balance.igst > 0 ? '#1E293B' : '#64748B' }}>
-                                {r.balance.igst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                              </td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right' }}>{r.balance.cgst.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right' }}>{r.balance.sgst.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right' }}>{r.balance.cess.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'right', fontWeight: 500 }}>
-                                {r.balance.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {liabilityRecords.map((row) => (
+                          <tr key={`row-${row.srNo}`} style={{ backgroundColor: '#FFFFFF', borderBottom: '1px solid #E2E8F0', height: '44px' }}>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', fontWeight: 600 }}>{row.srNo}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.date}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.time}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.bankDate}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.refNo}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.period}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.ledgerUsed}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#1E293B' }}>{row.description}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.txnType}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.igst}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.cgst}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.sgst}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.cess}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#64748B' }}>{row.total}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#1E293B' }}>{row.balIgst}</td>
+                            <td 
+                              onClick={() => {
+                                if (row.isBlueBalance) {
+                                  setDrilldownRecord(row);
+                                  showToast(`Breakdown: Central Tax ₹${row.balCgst}`);
+                                }
+                              }}
+                              style={{ 
+                                border: '1px solid #CBD5E1', 
+                                padding: '10px 8px', 
+                                textAlign: 'center', 
+                                color: row.isBlueBalance ? '#2563EB' : '#1E293B',
+                                fontWeight: row.isBlueBalance ? 600 : 'normal',
+                                cursor: row.isBlueBalance ? 'pointer' : 'default'
+                              }}
+                              title={row.isBlueBalance ? `Click to view breakdown for ₹${row.balCgst}` : undefined}
+                            >
+                              {row.balCgst}
+                            </td>
+                            <td 
+                              onClick={() => {
+                                if (row.isBlueBalance) {
+                                  setDrilldownRecord(row);
+                                  showToast(`Breakdown: State Tax ₹${row.balSgst}`);
+                                }
+                              }}
+                              style={{ 
+                                border: '1px solid #CBD5E1', 
+                                padding: '10px 8px', 
+                                textAlign: 'center', 
+                                color: row.isBlueBalance ? '#2563EB' : '#1E293B',
+                                fontWeight: row.isBlueBalance ? 600 : 'normal',
+                                cursor: row.isBlueBalance ? 'pointer' : 'default'
+                              }}
+                              title={row.isBlueBalance ? `Click to view breakdown for ₹${row.balSgst}` : undefined}
+                            >
+                              {row.balSgst}
+                            </td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#1E293B' }}>{row.balCess}</td>
+                            <td style={{ border: '1px solid #CBD5E1', padding: '10px 8px', textAlign: 'center', color: '#1E293B', fontWeight: 600 }}>{row.balTotal}</td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
@@ -869,59 +909,6 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
                     lineHeight: 1.5
                   }}>
                     Note : &diams;Interest liability posted in the Electronic liability register represents interest payable on tax liabilities on supplies attracting reverse charge as well as other than reverse charge...
-                  </div>
-
-                  {/* Pagination matching Image 3: « 1 2 3 4 5 6 » */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '24px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                      style={{
-                        border: '1px solid #CBD5E1',
-                        backgroundColor: '#FFFFFF',
-                        color: '#475569',
-                        padding: '4px 10px',
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                        borderRadius: '2px'
-                      }}
-                    >
-                      &laquo;
-                    </button>
-                    {[1, 2, 3, 4, 5, 6].map(pg => (
-                      <button
-                        key={`page-${pg}`}
-                        type="button"
-                        onClick={() => setCurrentPage(pg)}
-                        style={{
-                          border: '1px solid #CBD5E1',
-                          backgroundColor: currentPage === pg ? '#1F4788' : '#FFFFFF',
-                          color: currentPage === pg ? '#FFFFFF' : '#1E293B',
-                          padding: '4px 11px',
-                          fontSize: '12px',
-                          fontWeight: currentPage === pg ? 700 : 500,
-                          cursor: 'pointer',
-                          borderRadius: '2px'
-                        }}
-                      >
-                        {pg}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setCurrentPage(Math.min(6, currentPage + 1))}
-                      style={{
-                        border: '1px solid #CBD5E1',
-                        backgroundColor: '#FFFFFF',
-                        color: '#475569',
-                        padding: '4px 10px',
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                        borderRadius: '2px'
-                      }}
-                    >
-                      &raquo;
-                    </button>
                   </div>
                 </div>
               )}
@@ -946,12 +933,12 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
                   }}
                   style={{
                     backgroundColor: '#FFFFFF',
-                    color: '#1E293B',
-                    border: '1px solid #1E293B',
-                    padding: '7px 24px',
+                    color: '#0F172A',
+                    border: '1px solid #64748B',
+                    borderRadius: '2px',
+                    padding: '7px 22px',
                     fontSize: '12.5px',
                     fontWeight: 600,
-                    borderRadius: '2px',
                     cursor: 'pointer'
                   }}
                 >
@@ -968,7 +955,7 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
                         backgroundColor: '#204982',
                         color: '#FFFFFF',
                         border: 'none',
-                        padding: '7px 22px',
+                        padding: '8px 22px',
                         fontSize: '12.5px',
                         fontWeight: 700,
                         borderRadius: '2px',
@@ -987,7 +974,7 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
                         backgroundColor: '#204982',
                         color: '#FFFFFF',
                         border: 'none',
-                        padding: '7px 22px',
+                        padding: '8px 22px',
                         fontSize: '12.5px',
                         fontWeight: 700,
                         borderRadius: '2px',
@@ -1042,21 +1029,8 @@ export default function ElectronicLiabilityRegister({ currentTaxpayer, onNavigat
               </div>
             </div>
 
-            {/* Cyan Header Banner */}
-            <div style={{
-              backgroundColor: '#00A3A6',
-              color: '#FFFFFF',
-              padding: '10px 18px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontWeight: 700,
-              fontSize: '14px',
-              letterSpacing: '0.2px'
-            }}>
-              <span style={{ fontSize: '15px' }}>Electronic Liability Register (Part-II: Other than return related liabilities)</span>
-              <span>{displayTradeName} {displayGstin}</span>
-            </div>
+            {/* Standard Teal Header Banner */}
+            {renderTealHeader('Electronic Liability Register (Part-II: Other than return related liabilities)')}
 
             {/* White Body Container */}
             <div style={{

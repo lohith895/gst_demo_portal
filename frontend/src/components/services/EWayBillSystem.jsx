@@ -293,7 +293,7 @@ export default function EWayBillSystem({ onNavigateHome }) {
           letterSpacing: '0.5px',
           boxShadow: '0 2px 5px rgba(0,0,0,0.1)'
         }}>
-          Helpdesk : 1800-103-4786
+          Helpdesk : 9010952291
         </div>
 
       </div>

@@ -8,15 +8,14 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 
-@SuppressWarnings("null")
 @RestController
-@RequestMapping("/api/ledgers")
+@RequestMapping("/api/ledgers/{gstin}")
 @RequiredArgsConstructor
 public class LedgerController {
 
     private final LedgerRepository ledgerRepository;
 
-    @GetMapping("/{gstin}")
+    @GetMapping
     public ResponseEntity<Ledger> getLedgersByGstin(@PathVariable String gstin) {
         return ledgerRepository.findByGstinIgnoreCase(gstin)
                 .map(ResponseEntity::ok)
@@ -33,7 +32,7 @@ public class LedgerController {
                 });
     }
 
-    @PutMapping("/{gstin}")
+    @PutMapping
     public Ledger updateLedger(@PathVariable String gstin, @RequestBody Ledger updatedLedger) {
         updatedLedger.setGstin(gstin.toUpperCase());
         updatedLedger.setUpdatedAt(LocalDateTime.now());

@@ -20,6 +20,18 @@ fi
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+if ! JDK25_PREFIX="$(brew --prefix openjdk@25 2>/dev/null)"; then
+  echo "  ✗ Java 25 is required. Install it with: brew install openjdk@25" >&2
+  exit 1
+fi
+JAVA_HOME="$JDK25_PREFIX/libexec/openjdk.jdk/Contents/Home"
+if [[ ! -x "$JAVA_HOME/bin/java" ]]; then
+  echo "  ✗ Java 25 was not found at $JAVA_HOME" >&2
+  exit 1
+fi
+export JAVA_HOME
+export PATH="$JAVA_HOME/bin:$PATH"
+
 # Clean up any lingering processes on port 8080 and 5173 to prevent port collision
 echo "  ▶ Freeing ports 8080 and 5173..."
 lsof -ti :8080 | xargs kill -9 2>/dev/null || true

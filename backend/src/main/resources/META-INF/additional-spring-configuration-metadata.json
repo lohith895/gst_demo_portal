@@ -1,0 +1,44 @@
+{
+  "properties": [
+    {
+      "name": "stepway.main-portal.api-url",
+      "type": "java.lang.String",
+      "description": "Main Stepway Trainings portal base URL for single source of truth verification."
+    },
+    {
+      "name": "gst.payment.gateway.api-url",
+      "type": "java.lang.String",
+      "description": "Payment Gateway endpoint API URL."
+    },
+    {
+      "name": "gst.payment.gateway.merchant-id",
+      "type": "java.lang.String",
+      "description": "Merchant ID for payment gateway integration."
+    },
+    {
+      "name": "gst.payment.gateway.merchant-key",
+      "type": "java.lang.String",
+      "description": "Merchant secret key for payment gateway integration."
+    },
+    {
+      "name": "gst.payment.gateway.sha-secret",
+      "type": "java.lang.String",
+      "description": "SHA HMAC secret for checksum calculation."
+    },
+    {
+      "name": "gst.payment.gateway.sha-algorithm",
+      "type": "java.lang.String",
+      "description": "SHA hashing algorithm (e.g. SHA-256, SHA-512)."
+    },
+    {
+      "name": "gst.payment.gateway.callback-url",
+      "type": "java.lang.String",
+      "description": "Callback URL after payment gateway response."
+    },
+    {
+      "name": "gst.payment.gateway.mode",
+      "type": "java.lang.String",
+      "description": "Mode of payment gateway (e.g. SIMULATED, LIVE, TEST)."
+    }
+  ]
+}

@@ -450,3 +450,80 @@ body.high-contrast .gov-table tr:hover {
   }
 }
 
+/* Visible Horizontal Scrollbar for Wide Ledger Data Tables */
+.gst-table-scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #64748B #E2E8F0;
+}
+
+.gst-table-scroller::-webkit-scrollbar {
+  height: 10px;
+}
+
+.gst-table-scroller::-webkit-scrollbar-track {
+  background: #F1F5F9;
+  border-radius: 4px;
+}
+
+.gst-table-scroller::-webkit-scrollbar-thumb {
+  background: #94A3B8;
+  border-radius: 4px;
+  border: 2px solid #F1F5F9;
+}
+
+.gst-table-scroller::-webkit-scrollbar-thumb:hover {
+  background: #64748B;
+}
+
+/* Hide number input stepper arrows / spin buttons */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button,
+.gst-no-spinner::-webkit-inner-spin-button,
+.gst-no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0 !important;
+}
+
+input[type="number"],
+.gst-no-spinner {
+  -moz-appearance: textfield !important;
+  appearance: textfield !important;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gstDottedSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gstDotPulse {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.35;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.gst-refresh-spin {
+  display: inline-block !important;
+  animation: spin 0.7s linear infinite !important;
+}
+
+

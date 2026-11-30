@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Info, Volume2, RotateCw, Key } from 'lucide-react';
 import NumericCaptchaBox, { generateNumericCaptchaCode } from './NumericCaptchaBox';
+import { getRealtimeISTTimestamp } from '../../utils/dateTimeUtils';
 
 export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHome, onNavigateRegister }) {
   const [username, setUsername] = useState('');
@@ -60,11 +61,17 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
 
     setTimeout(() => {
       const trimmedUser = username.trim();
-      let matched = taxpayers.find(t => 
+      let matched = taxpayers.find(t =>
         (t.gstin && t.gstin.toLowerCase() === trimmedUser.toLowerCase()) ||
         (t.pan && t.pan.toLowerCase() === trimmedUser.toLowerCase()) ||
         (t.legalName && t.legalName.toLowerCase() === trimmedUser.toLowerCase()) ||
-        (t.tradeName && t.tradeName.toLowerCase() === trimmedUser.toLowerCase())
+        (t.tradeName && t.tradeName.toLowerCase() === trimmedUser.toLowerCase()) ||
+        (trimmedUser.toLowerCase() === 'apex_tech' && t.gstin === '27AABCA1234F1Z8') ||
+        (trimmedUser.toLowerCase() === 'bharat_retail' && t.gstin === '07ABCDE5678G1Z2') ||
+        (trimmedUser.toLowerCase() === 'kalyan_sweets' && t.gstin === '29AADCK9988H1Z4') ||
+        (trimmedUser.toLowerCase() === 'vanguard_tech' && t.gstin === '24AABCV5678K1Z3') ||
+        (trimmedUser.toLowerCase() === 'sunrise_logistics' && t.gstin === '33AABCS8912M1Z7') ||
+        (trimmedUser.toLowerCase() === 'royal_heritage' && t.gstin === '09AABCR3456N1Z1')
       );
 
       // If no exact match found, dynamically create or adopt taxpayer based on user input
@@ -164,6 +171,72 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
             annualAggregateTurnover: 12500000.0,
             natureOfBusiness: 'Retail & Wholesale Food Products'
           };
+        } else if (trimmedUser.toLowerCase().includes('vanguard')) {
+          matched = {
+            id: 'vanguard-tech',
+            gstin: '24AABCV5678K1Z3',
+            pan: 'AABCV5678K',
+            legalName: 'Vanguard Electronics & Infotech Private Limited',
+            tradeName: 'Vanguard Electronics',
+            constitution: 'Private Limited Company',
+            regDate: '2021-04-10',
+            status: 'Active',
+            taxpayerType: 'Regular',
+            stateCode: '24',
+            stateName: 'Gujarat',
+            centerJurisdiction: 'Ahmedabad South, Division 2, Range 5',
+            stateJurisdiction: 'Ghatak 14, Ahmedabad',
+            address: 'Plot 45-46, Electronics Zone, GIDC Gandhinagar, Gujarat - 382028',
+            pincode: '382028',
+            email: 'finance@vanguardtech.in',
+            mobile: '9825012345',
+            annualAggregateTurnover: 45000000.0,
+            natureOfBusiness: 'Manufacturer & Service Provider of Electronics & Software'
+          };
+        } else if (trimmedUser.toLowerCase().includes('sunrise')) {
+          matched = {
+            id: 'sunrise-logistics',
+            gstin: '33AABCS8912M1Z7',
+            pan: 'AABCS8912M',
+            legalName: 'Sunrise Logistics & Supply Chain LLP',
+            tradeName: 'Sunrise Logistics',
+            constitution: 'Limited Liability Partnership',
+            regDate: '2020-09-15',
+            status: 'Active',
+            taxpayerType: 'Regular',
+            stateCode: '33',
+            stateName: 'Tamil Nadu',
+            centerJurisdiction: 'Chennai Central, Division 1, Range 3',
+            stateJurisdiction: 'Assessment Circle, Chennai North',
+            address: 'SF No. 102, Guindy Industrial Estate, Guindy, Chennai, Tamil Nadu - 600032',
+            pincode: '600032',
+            email: 'accounts@sunriselogistics.in',
+            mobile: '9840123456',
+            annualAggregateTurnover: 28000000.0,
+            natureOfBusiness: 'Logistics, Warehousing and Freight Transport'
+          };
+        } else if (trimmedUser.toLowerCase().includes('royal')) {
+          matched = {
+            id: 'royal-heritage',
+            gstin: '09AABCR3456N1Z1',
+            pan: 'AABCR3456N',
+            legalName: 'Royal Heritage Hospitality & Foods',
+            tradeName: 'Royal Heritage Foods',
+            constitution: 'Partnership',
+            regDate: '2022-01-20',
+            status: 'Active',
+            taxpayerType: 'Regular',
+            stateCode: '09',
+            stateName: 'Uttar Pradesh',
+            centerJurisdiction: 'Lucknow Central, Division 4, Range 2',
+            stateJurisdiction: 'Sector 5 Circle, Lucknow',
+            address: '14/3, Gomti Nagar Extension, Lucknow, Uttar Pradesh - 226010',
+            pincode: '226010',
+            email: 'info@royalheritagefoods.in',
+            mobile: '9839012345',
+            annualAggregateTurnover: 18000000.0,
+            natureOfBusiness: 'Hospitality, Catering and Food Processing'
+          };
         } else if (trimmedUser.toLowerCase() !== 'user' && trimmedUser.length > 2) {
           // Dynamic custom name entered by user!
           const cleanName = trimmedUser.toUpperCase();
@@ -196,10 +269,11 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
         }
       }
 
-      // Dynamic login timestamp and IP
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const dynamicTimestamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      // Dynamic real-time login timestamp in IST and IP
+      const dynamicTimestamp = getRealtimeISTTimestamp(true);
+      try {
+        sessionStorage.setItem('gst_last_login_time', dynamicTimestamp);
+      } catch {}
 
       const sessionTaxpayer = {
         ...matched,
@@ -214,11 +288,11 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
 
   return (
     <div style={{ background: '#F0F3F7', minHeight: '82vh', fontFamily: 'Helvetica, Arial, sans-serif' }}>
-      
+
       {/* Breadcrumb matching Screenshot: Home > Login directly beneath navigation */}
       <div className="container" style={{ padding: '12px 15px 14px 15px', fontSize: '13px' }}>
-        <span 
-          onClick={onNavigateHome} 
+        <span
+          onClick={onNavigateHome}
           style={{ color: '#2C4E86', cursor: 'pointer', fontWeight: 500 }}
         >
           Home
@@ -228,7 +302,7 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
       </div>
 
       <div className="container" style={{ padding: '0 15px 45px 15px' }}>
-        
+
         {/* Main Login Card matching Screenshot */}
         <div style={{
           background: '#FFFFFF',
@@ -238,7 +312,7 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
           padding: '24px 36px 30px 36px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
         }}>
-          
+
           {/* Card Title */}
           <h2 style={{ fontSize: '20px', fontWeight: 600, color: '#2D3748', margin: '0 0 10px 0' }}>
             Login
@@ -259,14 +333,14 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
           )}
 
           <form onSubmit={handleLoginSubmit}>
-            
+
             {/* Field 1: Username• matching Screenshot */}
             <div style={{ marginBottom: '18px' }}>
               <label style={{ display: 'block', fontSize: '13px', color: '#334155', fontWeight: 600, marginBottom: '6px' }}>
                 Username <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
               </label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 placeholder="Enter Username"
                 value={username}
                 onChange={handleUsernameChange}
@@ -289,8 +363,8 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
               <label style={{ display: 'block', fontSize: '13px', color: '#334155', fontWeight: 600, marginBottom: '6px' }}>
                 Password <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
               </label>
-              <input 
-                type="password" 
+              <input
+                type="password"
                 placeholder="Enter Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -316,9 +390,9 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
                 <label style={{ display: 'block', fontSize: '13px', color: '#334155', fontWeight: 600, marginBottom: '6px' }}>
                   Type the characters you see in the image below <span style={{ color: '#E02020', fontWeight: 'bold' }}>•</span>
                 </label>
-                
-                <input 
-                  type="text" 
+
+                <input
+                  type="text"
                   placeholder="Enter Characters shown below"
                   value={captchaInput}
                   onChange={(e) => setCaptchaInput(e.target.value)}
@@ -337,17 +411,17 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
                 />
 
                 {/* Visual Numerical Captcha Display matching official portal */}
-                <NumericCaptchaBox 
-                  code={captchaCode} 
-                  onRefresh={refreshCaptcha} 
-                  onAutoFill={(c) => setCaptchaInput(c)} 
+                <NumericCaptchaBox
+                  code={captchaCode}
+                  onRefresh={refreshCaptcha}
+                  onAutoFill={(c) => setCaptchaInput(c)}
                 />
               </div>
             )}
 
             {/* Action Button: LOGIN (Left aligned, compact navy button matching Screenshot) */}
             <div style={{ marginBottom: '22px' }}>
-              <button 
+              <button
                 type="submit"
                 disabled={loading}
                 style={{
@@ -370,16 +444,16 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
 
             {/* Links Row: Forgot Username (Left) & Forgot Password (Right) matching Screenshot */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '22px' }}>
-              <a 
-                href="#forgot-username" 
+              <a
+                href="#forgot-username"
                 onClick={(e) => { e.preventDefault(); alert('Username recovery details have been dispatched to registered mobile/email.'); }}
                 style={{ color: '#2563EB', fontSize: '13px', textDecoration: 'none', fontWeight: 500 }}
               >
                 Forgot Username
               </a>
 
-              <a 
-                href="#forgot-password" 
+              <a
+                href="#forgot-password"
                 onClick={(e) => { e.preventDefault(); alert('Password reset link dispatched to registered mobile/email.'); }}
                 style={{ color: '#2563EB', fontSize: '13px', textDecoration: 'none', fontWeight: 500 }}
               >
@@ -392,8 +466,8 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
               <Info size={15} color="#334155" style={{ flexShrink: 0, marginTop: '2px' }} />
               <span>
                 <strong>First time login:</strong> If you are logging in for the first time, click{' '}
-                <span 
-                  onClick={onNavigateRegister} 
+                <span
+                  onClick={onNavigateRegister}
                   style={{ color: '#2563EB', textDecoration: 'underline', cursor: 'pointer', fontWeight: 500 }}
                 >
                   here
@@ -422,9 +496,9 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
               Fresh Demo Taxpayer Credentials (Click Any to Auto-Fill & Test)
             </h3>
           </div>
-          
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div 
+            <div
               onClick={() => {
                 setUsername('apex_tech');
                 setPassword('Password@123');
@@ -458,7 +532,7 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
               </span>
             </div>
 
-            <div 
+            <div
               onClick={() => {
                 setUsername('bharat_retail');
                 setPassword('Password@123');
@@ -492,7 +566,7 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
               </span>
             </div>
 
-            <div 
+            <div
               onClick={() => {
                 setUsername('kalyan_sweets');
                 setPassword('Password@123');
@@ -525,8 +599,110 @@ export default function LoginPage({ taxpayers = [], onLoginSuccess, onNavigateHo
                 Auto-Fill
               </span>
             </div>
+
+            <div
+              onClick={() => {
+                setUsername('vanguard_tech');
+                setPassword('Password@123');
+                setCaptchaInput(captchaCode);
+                setError('');
+              }}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '10px 14px',
+                background: '#F8FAFC',
+                border: '1px solid #CBD5E1',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#1E427B'; e.currentTarget.style.background = '#EFF6FF'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#CBD5E1'; e.currentTarget.style.background = '#F8FAFC'; }}
+            >
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: '#0F172A' }}>
+                  Vanguard Electronics & Infotech Private Limited
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '2px' }}>
+                  GSTIN: <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#1E427B' }}>24AABCV5678K1Z3</span> | User: <span style={{ fontFamily: 'monospace' }}>vanguard_tech</span>
+                </div>
+              </div>
+              <span style={{ fontSize: '12px', color: '#1E427B', fontWeight: 600, background: '#DBEAFE', padding: '4px 10px', borderRadius: '3px' }}>
+                Auto-Fill
+              </span>
+            </div>
+
+            <div
+              onClick={() => {
+                setUsername('sunrise_logistics');
+                setPassword('Password@123');
+                setCaptchaInput(captchaCode);
+                setError('');
+              }}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '10px 14px',
+                background: '#F8FAFC',
+                border: '1px solid #CBD5E1',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#1E427B'; e.currentTarget.style.background = '#EFF6FF'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#CBD5E1'; e.currentTarget.style.background = '#F8FAFC'; }}
+            >
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: '#0F172A' }}>
+                  Sunrise Logistics & Supply Chain LLP
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '2px' }}>
+                  GSTIN: <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#1E427B' }}>33AABCS8912M1Z7</span> | User: <span style={{ fontFamily: 'monospace' }}>sunrise_logistics</span>
+                </div>
+              </div>
+              <span style={{ fontSize: '12px', color: '#1E427B', fontWeight: 600, background: '#DBEAFE', padding: '4px 10px', borderRadius: '3px' }}>
+                Auto-Fill
+              </span>
+            </div>
+
+            <div
+              onClick={() => {
+                setUsername('royal_heritage');
+                setPassword('Password@123');
+                setCaptchaInput(captchaCode);
+                setError('');
+              }}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '10px 14px',
+                background: '#F8FAFC',
+                border: '1px solid #CBD5E1',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#1E427B'; e.currentTarget.style.background = '#EFF6FF'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#CBD5E1'; e.currentTarget.style.background = '#F8FAFC'; }}
+            >
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: '#0F172A' }}>
+                  Royal Heritage Hospitality & Foods
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '2px' }}>
+                  GSTIN: <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#1E427B' }}>09AABCR3456N1Z1</span> | User: <span style={{ fontFamily: 'monospace' }}>royal_heritage</span>
+                </div>
+              </div>
+              <span style={{ fontSize: '12px', color: '#1E427B', fontWeight: 600, background: '#DBEAFE', padding: '4px 10px', borderRadius: '3px' }}>
+                Auto-Fill
+              </span>
+            </div>
           </div>
-          
+
           <div style={{ marginTop: '12px', fontSize: '12px', color: '#64748B', textAlign: 'center' }}>
             Password for all accounts: <code style={{ background: '#F1F5F9', padding: '2px 6px', borderRadius: '3px', color: '#1E293B', fontWeight: 600 }}>Password@123</code>
           </div>

@@ -5,7 +5,7 @@ export default function GstStatisticsPage({ onNavigateHome, onNavigateDownloads 
 
   const handleDownload = (category, year) => {
     const filename = `GST_Statistics_${category.replace(/[^a-zA-Z0-9]/g, '_')}_${year ? year.replace(/[^a-zA-Z0-9]/g, '_') : 'Report'}.csv`;
-    const dummyContent = `GST Statistics Report - Government of India\nCategory: ${category}\nPeriod: ${year || 'Comprehensive'}\nGenerated Date: ${new Date().toLocaleDateString('en-IN')}\n\nState/UT,Active Taxpayers,Gross Revenue (INR Cr),Net Revenue (INR Cr),Return Filing Percentage\nDelhi,345020,4892.40,4321.10,92.4%\nMaharashtra,1589340,24890.15,22150.80,94.1%\nKarnataka,984210,13420.50,11980.20,93.8%\nTamil Nadu,1094320,11890.30,10540.90,91.9%\nGujarat,1145200,12940.80,11420.30,92.7%\nUttar Pradesh,1678940,9420.10,8120.40,89.5%\nTotal All India,14589230,187042.80,165430.20,93.2%`;
+    const dummyContent = `GST Statistics Report - Stepway Trainings\nCategory: ${category}\nPeriod: ${year || 'Comprehensive'}\nGenerated Date: ${new Date().toLocaleDateString('en-IN')}\n\nState/UT,Active Taxpayers,Gross Revenue (INR Cr),Net Revenue (INR Cr),Return Filing Percentage\nDelhi,345020,4892.40,4321.10,92.4%\nMaharashtra,1589340,24890.15,22150.80,94.1%\nKarnataka,984210,13420.50,11980.20,93.8%\nTamil Nadu,1094320,11890.30,10540.90,91.9%\nGujarat,1145200,12940.80,11420.30,92.7%\nUttar Pradesh,1678940,9420.10,8120.40,89.5%\nTotal All India,14589230,187042.80,165430.20,93.2%`;
 
     const blob = new Blob([dummyContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

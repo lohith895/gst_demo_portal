@@ -30,26 +30,26 @@ import { api } from '../../services/api';
 
 export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = [], onNavigate }) {
   // Determine active taxpayer from props / DB
-  const activeGstin = currentTaxpayer?.gstin || '36CBLPB4378Q1ZY';
+  const activeGstin = currentTaxpayer?.gstin || '37AAICG1062F1ZT';
 
   // Live taxpayer state fetched from MongoDB
   const [taxpayerData, setTaxpayerData] = useState(
     currentTaxpayer || taxpayers.find(t => t.gstin === activeGstin) || {
-      gstin: '36CBLPB4378Q1ZY',
-      pan: 'CBLPB4378Q',
-      legalName: 'BHUKYA NAVEEN KUMAR',
-      tradeName: 'NP ENGINEERING WORKS',
-      constitution: 'Proprietorship',
+      gstin: '37AAICG1062F1ZT',
+      pan: 'AAICG1062F',
+      legalName: 'GNCS PRIVATE LIMITED',
+      tradeName: 'GNCS PRIVATE LIMITED',
+      constitution: 'Private Limited Company',
       taxpayerType: 'Regular',
-      regDate: '2019-12-04',
-      stateName: 'Telangana',
-      district: 'Khammam',
+      regDate: '2017-07-01',
+      stateName: 'Andhra Pradesh',
+      district: 'NTR',
       panCreationDate: '11/12/2014'
     }
   );
 
-  // Active tab state: defaults to 'promoters' (Image 1: Details of Person In charge)
-  const [activeTab, setActiveTab] = useState('promoters');
+  // Active tab state: defaults to 'rep' (Image 1: Details of Authorized Representative)
+  const [activeTab, setActiveTab] = useState('rep');
 
   // Tab 3 Authorized Signatory view mode: 'table' (Image 2 & 5) | 'edit' (Image 3) | 'add' (Image 4)
   const [signatoryViewMode, setSignatoryViewMode] = useState('table');
@@ -143,6 +143,8 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
     fax: ''
   });
   const [mapErrorDismissed, setMapErrorDismissed] = useState(false);
+  const [goodsOrServicesTab, setGoodsOrServicesTab] = useState('goods');
+  const [hsnSearchQuery, setHsnSearchQuery] = useState('');
 
   // Track if we are editing a promoter in Tab 2 (Image 4 vs Image 3)
   const [isEditingPromoter, setIsEditingPromoter] = useState(false);
@@ -355,22 +357,28 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
     showToast('GST Practitioner details retrieved from database');
   };
 
-  // Image 2 / Image 3 -> Image 4 transition (User requirement: "When I click on continue from image 2 I need to get image4")
+  // Image 2 -> Image 3 transition (User requirement: "when I click on continue from image2 I need to image 3")
   const handleContinueFromImage2Or3 = () => {
     showToast('Authorized Representative saved. Navigating to Principal Place of Business...');
     setActiveTab('principal');
   };
 
-  // Image 4 -> Image 5 transition (User requirement: "When I click on continue from image 4 I need to get image5")
+  // Image 3 -> Image 4 transition (User requirement: "and when I clcik on continue on image 3 I need to get image 4")
   const handleContinueFromImage4 = () => {
     showToast('Principal Place of Business verified. Navigating to Additional Places of Business...');
     setActiveTab('additional');
   };
 
-  // Image 5 continue
+  // Image 4 -> Image 5 transition (User requirement: "when I click on continue from image4 I need to get image 5")
   const handleContinueFromImage5 = () => {
-    showToast('Additional Places of Business reviewed');
+    showToast('Additional Places of Business reviewed. Navigating to Goods and Services...');
     setActiveTab('goods');
+  };
+
+  // Image 5 save & continue
+  const handleContinueFromImage6 = () => {
+    showToast('Goods and Services details saved successfully.');
+    setActiveTab('bank');
   };
 
   const tp = taxpayerData || {};
@@ -468,11 +476,11 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
           </div>
           <div>
             <div style={{ fontSize: '14px', color: '#212529', marginBottom: '4px' }}>GSTIN</div>
-            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>{tp.gstin || '36CBLPB4378Q1ZY'}</div>
+            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>{tp.gstin || '37AAICG1062F1ZT'}</div>
           </div>
           <div>
             <div style={{ fontSize: '14px', color: '#212529', marginBottom: '4px' }}>Name of Business</div>
-            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>{tp.legalName || 'BHUKYA NAVEEN KUMAR'}</div>
+            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>{tp.legalName || 'GNCS PRIVATE LIMITED'}</div>
           </div>
 
           <div>
@@ -481,11 +489,11 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
           </div>
           <div>
             <div style={{ fontSize: '14px', color: '#212529', marginBottom: '4px' }}>Due Date to Complete</div>
-            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>23/10/2026</div>
+            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>24/10/2026</div>
           </div>
           <div>
             <div style={{ fontSize: '14px', color: '#212529', marginBottom: '4px' }}>Last Modified</div>
-            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>08/10/2026</div>
+            <div style={{ fontSize: '16px', fontWeight: 500, color: '#212529' }}>09/10/2026</div>
           </div>
         </div>
 
@@ -513,18 +521,15 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
             let showCheckmark = false;
             let checkmarkColor = '#FFFFFF';
 
-            if (isCurrent) {
-              bg = '#FFFFFF';
-              fg = '#234982';
-              if (['promoters', 'principal'].includes(t.id)) {
-                showCheckmark = true;
-                checkmarkColor = '#000000';
-              }
-            } else if (isCompletedTab) {
+            if (isCompletedTab) {
               bg = '#234982';
               fg = '#FFFFFF';
               showCheckmark = true;
               checkmarkColor = '#FFFFFF';
+            } else if (isCurrent) {
+              bg = '#FFFFFF';
+              fg = '#234982';
+              showCheckmark = false;
             } else {
               bg = '#FFFFFF';
               fg = '#64748B';
@@ -3711,10 +3716,9 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
           )}
 
           {/* ======================================================================= */}
-          {/* TAB 5: Principal Place of Business (EXACT IMAGE 4)                       */}
+          {/* TAB 5: Principal Place of Business (EXACT IMAGE 3)                       */}
           {/* ======================================================================= */}
           {activeTab === 'principal' && (() => {
-            const pob = tp.placesOfBusiness?.[0] || {};
             return (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
@@ -3727,9 +3731,9 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                   </div>
                 </div>
 
-                {/* Yellow Notice Box matching Image 4 */}
+                {/* Yellow Notice Box matching Image 3 */}
                 <div style={{
-                  backgroundColor: '#FEFCE8',
+                  backgroundColor: '#FFFDF2',
                   border: '1px solid #FEF08A',
                   padding: '10px 14px',
                   borderRadius: '2px',
@@ -3751,7 +3755,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                   Address
                 </h4>
 
-                {/* MapmyIndia / Mappls Vector Map Canvas matching Image 4 */}
+                {/* MapmyIndia / Mappls Vector Map Canvas of Vijayawada / Tadigadapa matching Image 3 */}
                 <div style={{
                   height: '270px',
                   width: '100%',
@@ -3759,68 +3763,58 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                   border: '1px solid #CBD5E1',
                   borderRadius: '2px',
                   overflow: 'hidden',
-                  backgroundColor: '#A2D2E2',
+                  backgroundColor: '#E8EDF2',
                   marginBottom: '18px'
                 }}>
-                  <svg width="100%" height="100%" viewBox="0 0 1000 320" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, left: 0 }}>
-                    <defs>
-                      <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#A2D2E2" />
-                        <stop offset="100%" stopColor="#89C4DA" />
-                      </linearGradient>
-                    </defs>
-                    <rect width="1000" height="320" fill="url(#oceanGrad)" />
+                  <svg width="100%" height="100%" viewBox="0 0 1000 300" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, left: 0 }}>
+                    {/* Base Background */}
+                    <rect width="1000" height="300" fill="#E8EDF2" />
 
-                    {/* Landmass Polygons */}
-                    {/* Middle East & West Asia */}
-                    <path d="M 0,0 L 260,0 L 250,90 L 210,120 L 160,150 L 120,240 L 80,240 L 70,200 L 40,160 L 0,140 Z" fill="#EFE8D6" stroke="#D1C7B7" strokeWidth="1" />
-                    {/* Central Asia & China */}
-                    <path d="M 260,0 L 1000,0 L 1000,160 L 880,180 L 800,160 L 750,130 L 680,130 L 620,110 L 520,80 L 420,60 L 320,50 L 260,0 Z" fill="#EFE8D6" stroke="#D1C7B7" strokeWidth="1" />
-                    {/* Indian Subcontinent */}
-                    <path d="M 390,75 L 430,70 L 480,95 L 530,110 L 560,130 L 610,140 L 630,175 L 590,195 L 570,220 L 530,285 L 500,285 L 470,240 L 420,200 L 400,150 L 380,110 Z" fill="#F4EFE2" stroke="#CBD5E1" strokeWidth="1.2" />
-                    {/* Southeast Asia */}
-                    <path d="M 640,150 L 740,150 L 790,210 L 750,270 L 710,240 L 670,200 Z" fill="#EFE8D6" stroke="#D1C7B7" strokeWidth="1" />
-                    {/* Sri Lanka */}
-                    <circle cx="525" cy="305" r="5" fill="#EFE8D6" stroke="#D1C7B7" strokeWidth="1" />
+                    {/* Green patches & plots */}
+                    <rect x="340" y="20" width="160" height="70" fill="#E0F2E9" rx="3" />
+                    <rect x="620" y="70" width="130" height="60" fill="#E0F2E9" rx="3" />
+                    <rect x="160" y="150" width="160" height="80" fill="#E0F2E9" rx="3" />
+                    <rect x="430" y="160" width="120" height="85" fill="#E0F2E9" rx="3" />
+                    <rect x="760" y="210" width="120" height="70" fill="#E0F2E9" rx="3" />
 
-                    {/* Regional Labels */}
-                    <text x="65" y="70" fill="#64748B" fontSize="9" fontWeight="600" letterSpacing="0.5">TURKEY</text>
-                    <text x="110" y="105" fill="#64748B" fontSize="8" fontWeight="600">SYRIA</text>
-                    <text x="160" y="125" fill="#64748B" fontSize="8" fontWeight="600">IRAQ</text>
-                    <text x="240" y="110" fill="#64748B" fontSize="9" fontWeight="600" letterSpacing="0.5">IRAN</text>
-                    <text x="310" y="55" fill="#64748B" fontSize="8" fontWeight="600">TAJIKISTAN</text>
-                    <text x="340" y="100" fill="#64748B" fontSize="8" fontWeight="600">AFGHANISTAN</text>
-                    <text x="410" y="140" fill="#64748B" fontSize="9" fontWeight="600" letterSpacing="0.5">PAKISTAN</text>
-                    <text x="500" y="195" fill="#334155" fontSize="16" fontWeight="700" letterSpacing="3">INDIA</text>
-                    <text x="525" y="128" fill="#64748B" fontSize="8" fontWeight="600">NEPAL</text>
-                    <text x="590" y="132" fill="#64748B" fontSize="7" fontWeight="600">BHUTAN</text>
-                    <text x="590" y="165" fill="#64748B" fontSize="8" fontWeight="600">BANGLADESH</text>
-                    <text x="660" y="175" fill="#64748B" fontSize="8" fontWeight="600">MYANMAR</text>
-                    <text x="725" y="215" fill="#64748B" fontSize="8" fontWeight="600">THAILAND</text>
-                    <text x="740" y="80" fill="#64748B" fontSize="13" fontWeight="600" letterSpacing="2">CHINA</text>
+                    {/* Bandar Canal running diagonally from top-right to bottom */}
+                    <path d="M 730,0 C 760,80 810,140 870,195 C 930,245 970,275 1000,300" stroke="#7DD3FC" strokeWidth="24" fill="none" />
+                    <text x="825" y="150" fill="#0284C7" fontSize="10.5" fontStyle="italic" fontWeight="600" transform="rotate(38, 825, 150)">Bandar Canal</text>
 
-                    {/* Water bodies */}
-                    <text x="390" y="240" fill="#0284C7" fontSize="9" fontStyle="italic">Arabian Sea</text>
-                    <text x="620" y="245" fill="#0284C7" fontSize="9" fontStyle="italic">Bay of Bengal</text>
+                    {/* Secondary roads */}
+                    <path d="M 270,0 L 310,300" stroke="#FFFFFF" strokeWidth="9" fill="none" />
+                    <path d="M 680,0 L 660,300" stroke="#FFFFFF" strokeWidth="9" fill="none" />
+                    <path d="M 500,0 L 500,300" stroke="#FFFFFF" strokeWidth="11" fill="none" />
+                    <path d="M 120,65 L 820,65" stroke="#FFFFFF" strokeWidth="8" fill="none" />
+                    <path d="M 40,235 L 750,235" stroke="#FFFFFF" strokeWidth="8" fill="none" />
+                    <path d="M 320,110 L 660,110" stroke="#FFFFFF" strokeWidth="7" fill="none" />
 
-                    {/* Cities */}
-                    <circle cx="495" cy="145" r="2.5" fill="#1E293B" />
-                    <text x="468" y="138" fontSize="8.5" fontWeight="600" fill="#1E293B">New Delhi</text>
-                    <circle cx="585" cy="180" r="2" fill="#475569" />
-                    <text x="590" y="183" fontSize="7.5" fill="#475569">Kolkata</text>
-                    <circle cx="445" cy="210" r="2" fill="#475569" />
-                    <text x="410" y="213" fontSize="7.5" fill="#475569">Mumbai</text>
-                    <circle cx="505" cy="230" r="2" fill="#475569" />
-                    <text x="510" y="233" fontSize="7.5" fill="#475569">Hyderabad</text>
-                    <circle cx="485" cy="265" r="2" fill="#475569" />
-                    <text x="440" y="268" fontSize="7.5" fill="#475569">Bengaluru</text>
+                    {/* Main street: Tadigadapa Yanamalakuduru Donka Road */}
+                    <path d="M 0,165 Q 280,150 490,152 T 760,138 L 1000,120" stroke="#CBD5E1" strokeWidth="16" fill="none" />
+                    <path d="M 0,165 Q 280,150 490,152 T 760,138 L 1000,120" stroke="#FFFFFF" strokeWidth="13" fill="none" />
+
+                    {/* Place labels matching Image 3 */}
+                    <text x="180" y="55" fill="#475569" fontSize="9.5" fontWeight="700">ROYYURU</text>
+                    <text x="440" y="38" fill="#64748B" fontSize="8.5">Sri Krishna Residency</text>
+                    <text x="370" y="138" fill="#475569" fontSize="8.5">Ganganamma Temple</text>
+                    <text x="480" y="105" fill="#475569" fontSize="8.5" fontWeight="600">ANJANEYAWADI NAGAR</text>
+                    <text x="495" y="132" fill="#1E293B" fontSize="9.5" fontWeight="700">Green Fields Apartments</text>
+                    <text x="635" y="112" fill="#475569" fontSize="8.5">Vignan Bharat Public School</text>
+                    <circle cx="682" cy="74" r="2.5" fill="#B45309" />
+                    <text x="670" y="85" fill="#B45309" fontSize="8.5" fontWeight="600">Balaji Hotel</text>
+                    <text x="735" y="110" fill="#475569" fontSize="8.5">TSRK NAGAR</text>
+                    <text x="750" y="128" fill="#64748B" fontSize="8.5">Ramapuram Colony</text>
+                    <text x="460" y="210" fill="#475569" fontSize="8.5">Kwality Walls Ice Cream Factory</text>
+                    <text x="875" y="180" fill="#475569" fontSize="8.5">PENUMALURU</text>
+                    <text x="915" y="195" fill="#475569" fontSize="8.5">Mee Seva Centre</text>
+                    <text x="50" y="215" fill="#475569" fontSize="8.5">SRI NAGAR COLONY</text>
                   </svg>
 
-                  {/* Marker and Tooltip above New Delhi */}
+                  {/* Marker and Tooltip above prefilled address (Tadigadapa) */}
                   <div style={{
                     position: 'absolute',
-                    top: '46%',
-                    left: '49.5%',
+                    top: '47%',
+                    left: '50%',
                     transform: 'translate(-50%, -100%)',
                     display: 'flex',
                     flexDirection: 'column',
@@ -3832,7 +3826,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       <div style={{
                         background: '#FFFFFF',
                         border: '1px solid #71717A',
-                        borderRadius: '14px',
+                        borderRadius: '12px',
                         padding: '2px 8px',
                         marginBottom: '4px',
                         boxShadow: '0 2px 4px rgba(0,0,0,0.18)',
@@ -3840,10 +3834,10 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                         display: 'flex',
                         alignItems: 'center',
                         gap: '6px',
-                        fontSize: '11px',
+                        fontSize: '10.5px',
                         color: '#1E293B'
                       }}>
-                        <span>Map Data Not available</span>
+                        <span>Marker Pointing to prefilled address</span>
                         <span 
                           onClick={(e) => { e.stopPropagation(); setMapErrorDismissed(true); }}
                           style={{ cursor: 'pointer', color: '#64748B', fontWeight: 'bold', fontSize: '9px' }}
@@ -3852,7 +3846,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                         </span>
                       </div>
                     )}
-                    {/* Green Location Pin matching Image 4 */}
+                    {/* Green Location Pin matching Image 3 */}
                     <div style={{
                       width: '18px',
                       height: '24px',
@@ -3887,8 +3881,8 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
 
                   {/* Scale bar bottom-left */}
                   <div style={{ position: 'absolute', bottom: '6px', left: '10px', fontSize: '9px', color: '#1E293B' }}>
-                    <div style={{ width: '50px', borderBottom: '2px solid #334155', borderLeft: '2px solid #334155', borderRight: '2px solid #334155', height: '4px', marginBottom: '2px' }} />
-                    <span>600 km</span>
+                    <div style={{ width: '42px', borderBottom: '2px solid #334155', borderLeft: '2px solid #334155', borderRight: '2px solid #334155', height: '4px', marginBottom: '2px' }} />
+                    <span>300 m</span>
                   </div>
 
                   {/* Mappls / MapmyIndia Watermark */}
@@ -3902,14 +3896,14 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                   </div>
                 </div>
 
-                {/* Address Fields Grid (Row 1) */}
+                {/* Address Fields Grid (Row 1) matching Image 3 */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '14px' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#475569' }}>
                       <span>PIN Code</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.pincode || '507182'}
+                      521137
                     </div>
                   </div>
                   <div>
@@ -3917,7 +3911,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       <span>State</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.state || 'Telangana'}
+                      Andhra Pradesh
                     </div>
                   </div>
                   <div>
@@ -3925,19 +3919,19 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       <span>District</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.district || 'Khammam'}
+                      NTR
                     </div>
                   </div>
                 </div>
 
-                {/* Address Fields Grid (Row 2) */}
+                {/* Address Fields Grid (Row 2) matching Image 3 */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '14px' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#475569' }}>
                       <span>City / Town / Village</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.cityTownVillage || 'KAMEPALLY MANADAL/KHAMMAM'}
+                      Vijayawada
                     </div>
                   </div>
                   <div>
@@ -3945,7 +3939,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       <span>Locality/Sub Locality</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.locality && pob.locality !== '-' ? pob.locality : ''}
+                      Tadigadapa
                     </div>
                   </div>
                   <div>
@@ -3953,19 +3947,18 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       <span>Road / Street</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.roadStreet || 'GOVINDRLA'}
+                      Tadigadapa Yanamalakuduru Donka Road
                     </div>
                   </div>
                 </div>
 
-                {/* Address Fields Grid (Row 3) */}
+                {/* Address Fields Grid (Row 3) matching Image 3 */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '14px' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#475569' }}>
                       <span>Name of the Premises / Building</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.premisesBuildingName && pob.premisesBuildingName !== '-' ? pob.premisesBuildingName : ''}
                     </div>
                   </div>
                   <div>
@@ -3973,7 +3966,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       <span>Building No. / Flat No.</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.buildingFlatNo || '4-76/A'}
+                      12-8-19/11
                     </div>
                   </div>
                   <div>
@@ -3981,36 +3974,35 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       <span>Floor No.</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.floorNo && pob.floorNo !== '-' ? pob.floorNo : ''}
+                      Ground Floor
                     </div>
                   </div>
                 </div>
 
-                {/* Address Fields Grid (Row 4) */}
+                {/* Address Fields Grid (Row 4) matching Image 3 */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '16px' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#475569' }}>
                       <span>Nearby Landmark</span> <Info size={11} color="#64748B" />
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.nearbyLandmark && pob.nearbyLandmark !== '-' ? pob.nearbyLandmark : ''}
                     </div>
                   </div>
                   <div>
                     <div style={{ fontSize: '12px', color: '#475569' }}>Latitude</div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.latitude && pob.latitude !== '-' ? pob.latitude : ''}
+                      16.4701919823943
                     </div>
                   </div>
                   <div>
                     <div style={{ fontSize: '12px', color: '#475569' }}>Longitude</div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                      {pob.longitude && pob.longitude !== '-' ? pob.longitude : ''}
+                      80.6974946748881
                     </div>
                   </div>
                 </div>
 
-                {/* State Jurisdiction Box matching Image 4 */}
+                {/* State Jurisdiction Box matching Image 3 */}
                 <div style={{
                   backgroundColor: '#F8FAFC',
                   border: '1px solid #F1F5F9',
@@ -4020,32 +4012,32 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                 }}>
                   <div style={{ fontSize: '12px', color: '#475569', marginBottom: '2px' }}>State Jurisdiction</div>
                   <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529', marginBottom: '14px' }}>
-                    circle, {pob.wardCircleChargeUnit || 'KHAMMAM-I'}
+                    circle, IBRAHIMPATNAM
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
                     <div>
                       <div style={{ fontSize: '12px', color: '#475569' }}>Commissionerate Code</div>
                       <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529' }}>
-                        {pob.commissionerateCode || 'RANGAREDDY'}
+                        GUNTUR
                       </div>
                     </div>
                     <div>
                       <div style={{ fontSize: '12px', color: '#475569' }}>Division Code</div>
                       <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529' }}>
-                        {pob.divisionCode || 'KHAMMAM'}
+                        VIJAYAWADA
                       </div>
                     </div>
                     <div>
                       <div style={{ fontSize: '12px', color: '#475569' }}>Range Code</div>
                       <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529' }}>
-                        {pob.rangeCode || 'KHAMMAM RURAL'}
+                        AUTO NAGAR RANGE
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Contact Information matching Image 4 */}
+                {/* Contact Information matching Image 3 */}
                 <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '14px', marginBottom: '16px' }}>
                   <h4 style={{ fontSize: '13.5px', fontWeight: 600, color: '#1B365D', margin: '0 0 10px 0' }}>
                     Contact Information
@@ -4057,7 +4049,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                         <span>Office Email Address</span>
                       </div>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                        {pob.officeEmail || tp.email || 'npengineeringworks22@gmail.com'}
+                        stepwaysolution@gmail.com
                       </div>
                     </div>
                     <div>
@@ -4066,7 +4058,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                         <span>Mobile Number</span>
                       </div>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                        +91 {pob.mobileNumber || tp.mobile || '9573453273'}
+                        +91 9652371594
                       </div>
                     </div>
                   </div>
@@ -4074,19 +4066,17 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                     <div>
                       <div style={{ fontSize: '12px', color: '#475569' }}>Office Telephone Number (with STD Code)</div>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                        {pob.officePhone && pob.officePhone !== '-' ? pob.officePhone : ''}
                       </div>
                     </div>
                     <div>
                       <div style={{ fontSize: '12px', color: '#475569' }}>Office FAX Number (with STD Code)</div>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529', marginTop: '2px' }}>
-                        {pob.officeFax && pob.officeFax !== '-' ? pob.officeFax : ''}
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Nature of possession & Document Upload matching Image 4 */}
+                {/* Nature of possession & Document Upload matching Image 3 */}
                 <div style={{
                   borderTop: '1px solid #E2E8F0',
                   paddingTop: '16px',
@@ -4100,7 +4090,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                       Nature of possession of premises
                     </div>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#212529' }}>
-                      {pob.natureOfPossession === 'Rented' ? 'REN' : (pob.natureOfPossession || 'REN')}
+                      REN
                     </div>
                   </div>
                   <div>
@@ -4109,16 +4099,16 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <FileText size={15} color="#0284C7" />
+                        <Camera size={14} color="#16A34A" />
                         <span 
-                          onClick={() => showToast('Opening Electricity Bill')}
+                          onClick={() => showToast('Opening Property Tax Receipt')}
                           style={{ color: '#0B5CAB', fontSize: '12.5px', textDecoration: 'none', cursor: 'pointer' }}
                         >
-                          Electricity Bill
+                          Property Tax Receipt
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <FileText size={15} color="#DC2626" />
+                        <FileText size={14} color="#DC2626" />
                         <span 
                           onClick={() => showToast('Opening Rent receipt with NOC')}
                           style={{ color: '#0B5CAB', fontSize: '12.5px', textDecoration: 'none', cursor: 'pointer' }}
@@ -4126,23 +4116,46 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                           Rent receipt with NOC (In case of no/expired agreement)
                         </span>
                       </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <FileText size={14} color="#DC2626" />
+                        <span 
+                          onClick={() => showToast('Opening Property Tax Receipt')}
+                          style={{ color: '#0B5CAB', fontSize: '12.5px', textDecoration: 'none', cursor: 'pointer' }}
+                        >
+                          Property Tax Receipt
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <FileText size={14} color="#DC2626" />
+                        <span 
+                          onClick={() => showToast('Opening Rent / Lease agreement')}
+                          style={{ color: '#0B5CAB', fontSize: '12.5px', textDecoration: 'none', cursor: 'pointer' }}
+                        >
+                          Rent / Lease agreement
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Nature of Business Activity matching Image 4 */}
+                {/* Nature of Business Activity matching Image 3 */}
                 <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '16px', marginBottom: '24px' }}>
                   <div style={{ fontSize: '13px', color: '#1B365D', fontWeight: 600, marginBottom: '8px' }}>
                     Nature of Business Activity being carried out at above mentioned premises
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px 16px', marginBottom: '8px' }}>
+                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529' }}>Retail Business</div>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529' }}>Works Contract</div>
+                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529' }}>Office / Sale Office</div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px 16px' }}>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529' }}>Supplier of Services</div>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: '#212529' }}>Recipient of Goods or Services</div>
+                    <div></div>
                   </div>
                 </div>
 
-                {/* Bottom Buttons matching Image 4: BACK and CONTINUE */}
+                {/* Bottom Buttons matching Image 3: BACK and CONTINUE */}
                 <div style={{
                   display: 'flex',
                   justifyContent: 'flex-end',
@@ -4153,7 +4166,10 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                 }}>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('rep')}
+                    onClick={() => {
+                      setActiveTab('rep');
+                      setHasAuthRep(true);
+                    }}
                     style={{
                       background: '#FFFFFF',
                       color: '#234982',
@@ -4189,7 +4205,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
           })()}
 
           {/* ======================================================================= */}
-          {/* TAB 6: Additional Places of Business (EXACT IMAGE 5)                    */}
+          {/* TAB 6: Additional Places of Business (EXACT IMAGE 4)                    */}
           {/* ======================================================================= */}
           {activeTab === 'additional' && (
             <div>
@@ -4197,7 +4213,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                 Details of Additional Places of your Business
               </h3>
 
-              {/* Message Box matching Image 5 */}
+              {/* Message Box matching Image 4 */}
               <div style={{
                 backgroundColor: '#F8FAFC',
                 border: '1px solid #E2E8F0',
@@ -4211,7 +4227,7 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
                 No records added for Additional Place of Business.
               </div>
 
-              {/* Bottom Buttons matching Image 5: BACK and CONTINUE */}
+              {/* Bottom Buttons matching Image 4: BACK and CONTINUE */}
               <div style={{
                 display: 'flex',
                 justifyContent: 'flex-end',
@@ -4255,14 +4271,131 @@ export default function AmendmentNonCoreModule({ currentTaxpayer, taxpayers = []
             </div>
           )}
 
-          {/* Fallback for other tabs (goods, bank, state, verification) */}
-          {!['business', 'promoters', 'signatory', 'rep', 'principal', 'additional'].includes(activeTab) && (
+          {/* ======================================================================= */}
+          {/* TAB 7: Goods and Services (EXACT IMAGE 5)                                */}
+          {/* ======================================================================= */}
+          {activeTab === 'goods' && (
+            <div>
+              {/* Sub-tabs: Goods vs Services matching Image 5 */}
+              <div style={{ display: 'flex', gap: '24px', borderBottom: '1px solid #E2E8F0', marginBottom: '16px' }}>
+                <div
+                  onClick={() => setGoodsOrServicesTab('goods')}
+                  style={{
+                    padding: '8px 4px',
+                    fontSize: '13.5px',
+                    fontWeight: goodsOrServicesTab === 'goods' ? 600 : 500,
+                    color: goodsOrServicesTab === 'goods' ? '#0B5CAB' : '#64748B',
+                    borderBottom: goodsOrServicesTab === 'goods' ? '2.5px solid #0B5CAB' : '2.5px solid transparent',
+                    cursor: 'pointer',
+                    userSelect: 'none'
+                  }}
+                >
+                  Goods
+                </div>
+                <div
+                  onClick={() => setGoodsOrServicesTab('services')}
+                  style={{
+                    padding: '8px 4px',
+                    fontSize: '13.5px',
+                    fontWeight: goodsOrServicesTab === 'services' ? 600 : 500,
+                    color: goodsOrServicesTab === 'services' ? '#0B5CAB' : '#64748B',
+                    borderBottom: goodsOrServicesTab === 'services' ? '2.5px solid #0B5CAB' : '2.5px solid transparent',
+                    cursor: 'pointer',
+                    userSelect: 'none'
+                  }}
+                >
+                  Services
+                </div>
+              </div>
+
+              {/* Title and Subtitle matching Image 5 */}
+              <h3 style={{ fontSize: '15px', fontWeight: 600, color: '#1B365D', margin: '0 0 10px 0' }}>
+                {goodsOrServicesTab === 'goods'
+                  ? 'Details of Goods / Commodities supplied by the business'
+                  : 'Details of Services supplied by the business'}
+              </h3>
+              <div style={{ fontSize: '13px', color: '#334155', paddingBottom: '14px', borderBottom: '1px solid #CBD5E1', marginBottom: '18px' }}>
+                {goodsOrServicesTab === 'goods'
+                  ? 'Please specify top 5 Commodities'
+                  : 'Please specify top 5 Services'}
+              </div>
+
+              {/* Search HSN Chapter field matching Image 5 */}
+              <div style={{ maxWidth: '440px', marginBottom: '40px' }}>
+                <label style={{ display: 'block', fontSize: '13px', color: '#334155', fontWeight: 500, marginBottom: '6px' }}>
+                  {goodsOrServicesTab === 'goods' ? 'Search HSN Chapter by Name or Code' : 'Search SAC by Name or Code'}
+                </label>
+                <input
+                  type="text"
+                  placeholder={goodsOrServicesTab === 'goods' ? 'Search HSN Chapter' : 'Search SAC'}
+                  value={hsnSearchQuery}
+                  onChange={(e) => setHsnSearchQuery(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    fontSize: '13px',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '2px',
+                    outline: 'none',
+                    backgroundColor: '#FFFFFF',
+                    color: '#334155'
+                  }}
+                />
+              </div>
+
+              {/* Bottom Buttons matching Image 5: BACK and SAVE & CONTINUE */}
+              <div style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                alignItems: 'center',
+                gap: '12px',
+                paddingTop: '20px',
+                borderTop: '1px solid #E2E8F0'
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('additional')}
+                  style={{
+                    background: '#FFFFFF',
+                    color: '#234982',
+                    border: '1px solid #234982',
+                    padding: '8px 24px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    borderRadius: '2px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  BACK
+                </button>
+                <button
+                  type="button"
+                  onClick={handleContinueFromImage6}
+                  style={{
+                    background: '#234982',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    padding: '8px 26px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    borderRadius: '2px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  SAVE & CONTINUE
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Fallback for other tabs (bank, state, verification) */}
+          {!['business', 'promoters', 'signatory', 'rep', 'principal', 'additional', 'goods'].includes(activeTab) && (
             <div style={{ padding: '30px 20px', textAlign: 'center', color: '#475569' }}>
               <h4 style={{ fontSize: '15px', fontWeight: 600, color: '#1B365D', marginBottom: '8px' }}>
                 {wizardTabs.find(t => t.id === activeTab)?.label}
               </h4>
               <p style={{ fontSize: '13px', color: '#64748B' }}>
-                Information registered under Form GST REG-01 for {tp.legalName} ({tp.gstin}).
+                Information registered under Form GST REG-01 for {tp.legalName || 'GNCS PRIVATE LIMITED'} ({tp.gstin || '37AAICG1062F1ZT'}).
               </p>
             </div>
           )}

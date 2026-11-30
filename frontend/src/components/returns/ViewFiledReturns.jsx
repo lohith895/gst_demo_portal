@@ -24,36 +24,67 @@ const PERIOD_OPTIONS = [
   'Monthly'
 ];
 
-const RETURN_TYPE_OPTIONS = [
-  'Select',
-  'GSTR1',
-  'SRM-I',
-  'SRM-II',
-  'GSTR3B',
-  'GSTR4',
-  'GSTR9',
-  'GSTR9A',
-  'GSTR9C',
-  'GSTR10',
-  'TDS/TCS Credit Received',
-  'TRAN1',
-  'TRAN2',
-  'TRAN3',
-  'ITC01-18(1)(a)',
-  'ITC01-18(1)(b)',
-  'ITC01-18(1)(c)',
-  'ITC01-18(1)(d)',
-  'ITC02',
-  'ITC02A',
-  'ITC-03- 18(4)-Comp',
-  'ITC03- 18(4)-Exmpt',
-  'ITC04',
-  'CMP08'
-];
+const SUB_PERIOD_CONFIG = {
+  'Half Yearly': {
+    label: 'Half Yearly',
+    options: ['Apr-Sep', 'Oct-Mar'],
+    default: 'Apr-Sep'
+  },
+  'Quarterly': {
+    label: 'Quarter',
+    options: ['Quarter 1 (Apr - Jun)', 'Quarter 2 (Jul - Sep)', 'Quarter 3 (Oct - Dec)', 'Quarter 4 (Jan - Mar)'],
+    default: 'Quarter 1 (Apr - Jun)'
+  },
+  'Monthly': {
+    label: 'Month',
+    options: [
+      'April', 'May', 'June', 'July', 'August', 'September',
+      'October', 'November', 'December', 'January', 'February', 'March'
+    ],
+    default: 'April'
+  }
+};
+
+const getReturnTypeOptions = (period) => {
+  if (period === 'Half Yearly') {
+    // Exactly matches Image 3 reference: Select, ITC04
+    return ['Select', 'ITC04'];
+  }
+  if (period === 'Annual') {
+    return [
+      'Select',
+      'GSTR-4 (Annual)',
+      'GSTR9',
+      'GSTR9A',
+      'GSTR9C',
+      'GSTR10',
+      'ITC01-18(1)(c)',
+      'ITC04'
+    ];
+  }
+  if (period === 'Quarterly') {
+    return ['Select', 'GSTR1', 'CMP08', 'GSTR4'];
+  }
+  if (period === 'Monthly') {
+    return ['Select', 'GSTR1', 'GSTR3B'];
+  }
+  // Default / 'Select'
+  return [
+    'Select',
+    'GSTR-4 (Annual)',
+    'GSTR9',
+    'GSTR9A',
+    'GSTR9C',
+    'GSTR10',
+    'ITC01-18(1)(c)',
+    'ITC04'
+  ];
+};
 
 export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackToWorkspace }) {
-  const [financialYear, setFinancialYear] = useState('Select');
-  const [filingPeriod, setFilingPeriod] = useState('Select');
+  const [financialYear, setFinancialYear] = useState('2025-26');
+  const [filingPeriod, setFilingPeriod] = useState('Annual');
+  const [subPeriod, setSubPeriod] = useState('Apr-Sep');
   const [returnType, setReturnType] = useState('Select');
   const [hasSearched, setHasSearched] = useState(false);
   const [dbFilings, setDbFilings] = useState([]);
@@ -212,6 +243,111 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
       totalTaxLiability: 2500,
       taxPaidCash: 2500,
       taxPaidItc: 0
+    },
+    {
+      id: 'ret-11',
+      returnType: 'GSTR-4 (Annual)',
+      financialYear: '2025-26',
+      returnPeriod: 'Annual',
+      periodType: 'Annual',
+      filedDate: '2026-04-28T14:20:00',
+      arn: 'AA3704260023819',
+      status: 'FILED',
+      verificationMode: 'EVC_OTP',
+      totalOutwardTaxable: 1250000,
+      totalTaxLiability: 12500,
+      taxPaidCash: 12500,
+      taxPaidItc: 0
+    },
+    {
+      id: 'ret-12',
+      returnType: 'GSTR9A',
+      financialYear: '2024-25',
+      returnPeriod: 'Annual',
+      periodType: 'Annual',
+      filedDate: '2025-11-20T11:45:00',
+      arn: 'AA3711250049182',
+      status: 'FILED',
+      verificationMode: 'DSC',
+      totalOutwardTaxable: 840000,
+      totalTaxLiability: 8400,
+      taxPaidCash: 8400,
+      taxPaidItc: 0
+    },
+    {
+      id: 'ret-13',
+      returnType: 'GSTR9C',
+      financialYear: '2025-26',
+      returnPeriod: 'Annual',
+      periodType: 'Annual',
+      filedDate: '2025-12-30T17:15:00',
+      arn: 'AA3712250091044',
+      status: 'FILED',
+      verificationMode: 'DSC',
+      totalOutwardTaxable: 18500000,
+      totalTaxLiability: 3330000,
+      taxPaidCash: 1250000,
+      taxPaidItc: 2080000
+    },
+    {
+      id: 'ret-14',
+      returnType: 'GSTR10',
+      financialYear: '2025-26',
+      returnPeriod: 'Final Return',
+      periodType: 'Annual',
+      filedDate: '2026-01-15T15:10:00',
+      arn: 'AA3701260058321',
+      status: 'FILED',
+      verificationMode: 'DSC',
+      totalOutwardTaxable: 0,
+      totalTaxLiability: 25000,
+      taxPaidCash: 25000,
+      taxPaidItc: 0
+    },
+    {
+      id: 'ret-15',
+      returnType: 'ITC01-18(1)(c)',
+      financialYear: '2025-26',
+      returnPeriod: 'Annual',
+      periodType: 'Annual',
+      filedDate: '2025-09-12T10:30:00',
+      arn: 'AA3709250031890',
+      status: 'FILED',
+      verificationMode: 'DSC',
+      totalOutwardTaxable: 0,
+      totalTaxLiability: 0,
+      taxPaidCash: 0,
+      taxPaidItc: 68500
+    },
+    {
+      id: 'ret-16a',
+      returnType: 'ITC04',
+      financialYear: '2025-26',
+      returnPeriod: 'Apr-Sep',
+      periodType: 'Half Yearly',
+      filedDate: '2025-10-22T13:40:00',
+      arn: 'AA3710250041289',
+      status: 'FILED',
+      verificationMode: 'DSC',
+      totalOutwardTaxable: 0,
+      totalTaxLiability: 0,
+      taxPaidCash: 0,
+      taxPaidItc: 0
+    },
+    {
+      id: 'ret-16b',
+      returnType: 'ITC04',
+      financialYear: '2025-26',
+      returnPeriod: 'Oct-Mar',
+      periodType: 'Half Yearly',
+      filedDate: '2026-04-22T13:40:00',
+      arn: 'AA3704260067412',
+      status: 'FILED',
+      verificationMode: 'DSC',
+      totalOutwardTaxable: 0,
+      totalTaxLiability: 0,
+      taxPaidCash: 0,
+      taxPaidItc: 0
     }
   ];
 
@@ -241,13 +377,33 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
     setTimeout(() => setToastMessage(''), 3500);
   };
 
+  const handleFilingPeriodChange = (val) => {
+    setFilingPeriod(val);
+    if (SUB_PERIOD_CONFIG[val]) {
+      setSubPeriod(SUB_PERIOD_CONFIG[val].default);
+    }
+    const availableReturnTypes = getReturnTypeOptions(val);
+    if (!availableReturnTypes.includes(returnType)) {
+      setReturnType('Select');
+    }
+  };
+
   const handleSearch = (e) => {
     if (e) e.preventDefault();
     setHasSearched(true);
   };
 
-  // Combine live database filings and default historical filings
-  const allFilings = [...dbFilings, ...defaultHistoricalFilings];
+  // Use live database filings strictly for this taxpayer; fallback adapts to current taxpayer's state code and GSTIN
+  const allFilings = dbFilings && dbFilings.length > 0 
+    ? dbFilings 
+    : defaultHistoricalFilings.map(f => {
+        const stCode = (currentTaxpayer?.gstin && currentTaxpayer.gstin.length >= 2) ? currentTaxpayer.gstin.substring(0, 2) : '27';
+        return {
+          ...f,
+          gstin: currentTaxpayer?.gstin || f.gstin,
+          arn: f.arn ? f.arn.replace(/^AA\d{2}/, `AA${stCode}`) : f.arn
+        };
+      });
 
   // Remove duplicates based on ARN or id
   const uniqueFilings = [];
@@ -273,11 +429,21 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
     // 2. Return Filing Period filter
     if (filingPeriod !== 'Select') {
       if (f.periodType && f.periodType.toLowerCase() !== filingPeriod.toLowerCase()) {
-        // Also check if returnPeriod text mentions it
         const periodStr = (f.returnPeriod || '').toLowerCase();
-        if (filingPeriod.toLowerCase() === 'annual' && !periodStr.includes('annual')) return false;
+        if (filingPeriod.toLowerCase() === 'annual' && !periodStr.includes('annual') && !periodStr.includes('final')) return false;
         if (filingPeriod.toLowerCase() === 'monthly' && periodStr.includes('annual')) return false;
         if (filingPeriod.toLowerCase() === 'quarterly' && !periodStr.includes('q') && !periodStr.includes('quarter')) return false;
+        if (filingPeriod.toLowerCase() === 'half yearly' && !periodStr.includes('half') && !periodStr.includes('sep') && !periodStr.includes('mar')) return false;
+      }
+
+      // 2b. Sub-period filter (e.g. Apr-Sep vs Oct-Mar)
+      if (filingPeriod !== 'Annual' && subPeriod && f.returnPeriod) {
+        const cleanSub = subPeriod.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const cleanFilingPeriod = f.returnPeriod.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (filingPeriod === 'Half Yearly') {
+          if (cleanSub.includes('sep') && !cleanFilingPeriod.includes('sep')) return false;
+          if (cleanSub.includes('mar') && !cleanFilingPeriod.includes('mar')) return false;
+        }
       }
     }
 
@@ -285,7 +451,9 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
     if (returnType !== 'Select') {
       const cleanTarget = returnType.toUpperCase().replace(/[^A-Z0-9]/g, '');
       const cleanActual = (f.returnType || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (!cleanActual.includes(cleanTarget) && !cleanTarget.includes(cleanActual)) {
+      if (cleanTarget === 'GSTR4ANNUAL') {
+        if (!cleanActual.includes('GSTR4')) return false;
+      } else if (!cleanActual.includes(cleanTarget) && !cleanTarget.includes(cleanActual)) {
         return false;
       }
     }
@@ -371,7 +539,7 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
           View Filed Returns
         </h2>
 
-        {/* Yellow Notice Banner (Matches Image 1) */}
+        {/* Yellow Notice Banner (Matches Image 2 & 3) */}
         <div style={{
           backgroundColor: '#FFFDE7',
           border: '1px solid #FFF59D',
@@ -382,10 +550,10 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
           fontFamily: 'Arial, Roboto, sans-serif',
           lineHeight: '1.4'
         }}>
-          To view the filed GST ITC-01/02A/03, TRAN-1/2 forms; please select appropriate Return Type.
+          To view the filed GST ITC-01/02A/03, TRAN-1/2 forms; please click on 'Search' post selection of 'Financial Year' and 'Return Type'. Please do not select any value in 'Return Filing Period'.
         </div>
 
-        {/* Mandatory Fields Indicator (Matches Image 1) */}
+        {/* Mandatory Fields Indicator (Matches Image 1, 2, 3) */}
         <div style={{
           textAlign: 'right',
           marginBottom: '18px',
@@ -398,7 +566,7 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
           Indicates Mandatory Fields
         </div>
 
-        {/* Form Inputs (Matches Image 1, 2, 3, 4) */}
+        {/* Form Inputs (Matches Image 1 for Annual, Image 2 & 3 for Half Yearly / other periods) */}
         <div style={{
           display: 'flex',
           flexWrap: 'wrap',
@@ -406,7 +574,7 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
           alignItems: 'flex-start',
           marginBottom: '18px'
         }}>
-          {/* Dropdown 1: Financial year (Image 2) */}
+          {/* Dropdown 1: Financial year (Image 1, 2, 3) */}
           <div style={{ width: '225px' }}>
             <label style={{
               display: 'block',
@@ -420,6 +588,7 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
             <select
               value={financialYear}
               onChange={(e) => setFinancialYear(e.target.value)}
+              title="Select Financial Year"
               style={{
                 width: '100%',
                 height: '36px',
@@ -439,7 +608,7 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
             </select>
           </div>
 
-          {/* Dropdown 2: Return Filing Period (Image 3) */}
+          {/* Dropdown 2: Return Filing Period (Image 1, 2, 3) */}
           <div style={{ width: '225px' }}>
             <label style={{
               display: 'block',
@@ -452,7 +621,8 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
             </label>
             <select
               value={filingPeriod}
-              onChange={(e) => setFilingPeriod(e.target.value)}
+              onChange={(e) => handleFilingPeriodChange(e.target.value)}
+              title="Select Return Filing Period"
               style={{
                 width: '100%',
                 height: '36px',
@@ -472,7 +642,43 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
             </select>
           </div>
 
-          {/* Dropdown 3: Return Type (Image 4) */}
+          {/* Dropdown 3: Intermediate Sub-period (Shown when filingPeriod is NOT Annual and NOT Select - matches Image 2 & 3) */}
+          {filingPeriod !== 'Annual' && filingPeriod !== 'Select' && SUB_PERIOD_CONFIG[filingPeriod] && (
+            <div style={{ width: '225px' }}>
+              <label style={{
+                display: 'block',
+                fontSize: '13.5px',
+                fontWeight: 600,
+                color: '#2E384D',
+                marginBottom: '8px'
+              }}>
+                {SUB_PERIOD_CONFIG[filingPeriod].label}
+              </label>
+              <select
+                value={subPeriod}
+                onChange={(e) => setSubPeriod(e.target.value)}
+                title={SUB_PERIOD_CONFIG[filingPeriod].label}
+                style={{
+                  width: '100%',
+                  height: '36px',
+                  padding: '6px 10px',
+                  fontSize: '13px',
+                  border: '1px solid #A0B4C8',
+                  borderRadius: '3px',
+                  backgroundColor: '#FFFFFF',
+                  color: '#333333',
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                {SUB_PERIOD_CONFIG[filingPeriod].options.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Dropdown 4: Return Type (Image 1, 2, 3) */}
           <div style={{ width: '225px' }}>
             <label style={{
               display: 'block',
@@ -486,6 +692,7 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
             <select
               value={returnType}
               onChange={(e) => setReturnType(e.target.value)}
+              title="Return Type"
               style={{
                 width: '100%',
                 height: '36px',
@@ -499,7 +706,7 @@ export default function ViewFiledReturns({ currentTaxpayer, onNavigate, onBackTo
                 cursor: 'pointer'
               }}
             >
-              {RETURN_TYPE_OPTIONS.map((opt) => (
+              {getReturnTypeOptions(filingPeriod).map((opt) => (
                 <option key={opt} value={opt}>{opt}</option>
               ))}
             </select>
